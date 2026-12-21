@@ -13,6 +13,8 @@ Backend Rust (Tauri 2), giao diện React 19 + TypeScript.
 - **Settings**: ngôn ngữ vi / en, Theme dark / light / system, Accent (theo bìa hoặc cố định).
 - **Không có ở M1**: đăng nhập YouTube Music, lyrics, import Spotify, radio, EQ, tải offline, local files, podcast / audiobook, video mode, cast, stats, mini player, tray, media keys, phone remote.
 
+Toàn bộ tính năng của ShadeTube và mốc Kumo tương ứng (M1–M4 / Sau / Không làm): [`docs/FEATURES.md`](docs/FEATURES.md).
+
 ## Công nghệ
 
 | Tầng | Công nghệ |
@@ -36,6 +38,7 @@ kumo/
 ├─ assets/               tokens, icons, fonts (từ ShadeTube — xem THIRD_PARTY_NOTICES)
 ├─ design/               concept logo, SVG gốc
 ├─ docs/adr/             quyết định kiến trúc
+├─ docs/FEATURES.md      đối chiếu tính năng với ShadeTube + lộ trình
 ├─ GLOSSARY.md
 └─ THIRD_PARTY_NOTICES.md
 ```
