@@ -1,19 +1,22 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+﻿<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
   <defs>
-    <mask id="cut">
-      <rect width="512" height="512" fill="#000"/>
+    <linearGradient id="sky" gradientUnits="userSpaceOnUse" x1="0" y1="150" x2="0" y2="360">
+      <stop offset="0" stop-color="#B4ECFF"/>
+      <stop offset="0.5" stop-color="#7CD4FF"/>
+      <stop offset="1" stop-color="#3FA8FF"/>
+    </linearGradient>
+    <mask id="mark" maskUnits="userSpaceOnUse" x="0" y="0" width="512" height="512">
       <g fill="#fff">
-        <circle cx="256" cy="210" r="92"/>
-        <circle cx="170" cy="266" r="64"/>
-        <circle cx="342" cy="260" r="70"/>
-        <rect x="106" y="262" width="304" height="100" rx="50"/>
-      </g>
-      <g fill="#000">
-        <rect x="184" y="258" width="36" height="72" rx="18"/>
-        <rect x="238" y="208" width="36" height="122" rx="18"/>
-        <rect x="292" y="238" width="36" height="92" rx="18"/>
+        <rect x="60" y="316" width="20" height="44" rx="10"/>
+        <rect x="93" y="286" width="20" height="74" rx="10"/>
+        <rect x="126" y="252" width="20" height="108" rx="10"/>
+        <rect x="159" y="214" width="20" height="146" rx="10"/>
+        <rect x="192" y="170" width="20" height="190" rx="10"/>
+        <circle cx="323" cy="262" r="98"/>
+        <rect x="225" y="262" width="98" height="98"/>
+        <circle cx="398" cy="304" r="56"/>
       </g>
     </mask>
   </defs>
-  <rect width="512" height="512" fill="#7CD4FF" mask="url(#cut)"/>
+  <rect width="512" height="512" fill="url(#sky)" mask="url(#mark)" transform="translate(0,-8)"/>
 </svg>
