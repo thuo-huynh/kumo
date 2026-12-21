@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+  <defs>
+    <mask id="wave-cut">
+      <rect width="512" height="512" fill="#000"/>
+      <g fill="#fff">
+        <circle cx="256" cy="224" r="86"/>
+        <circle cx="178" cy="282" r="66"/>
+        <circle cx="336" cy="276" r="76"/>
+        <rect x="112" y="272" width="288" height="102" rx="51"/>
+      </g>
+      <path d="M150 318 Q 170 272 190 318 T 230 318 T 270 318 T 310 318 T 350 318" fill="none" stroke="#000" stroke-width="26" stroke-linecap="round"/>
+    </mask>
+  </defs>
+  <rect width="512" height="512" rx="116" fill="#0B0E12"/>
+  <rect width="512" height="512" rx="116" fill="#7CD4FF" mask="url(#wave-cut)"/>
+</svg>
