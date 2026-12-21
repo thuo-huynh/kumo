@@ -1,0 +1,46 @@
+# Kumo
+
+Trình phát nhạc desktop cho Windows: nghe catalog YouTube Music không cần tài khoản, thư viện lưu trên máy.
+Backend Rust (Tauri 2), giao diện React 19 + TypeScript.
+
+> **Trạng thái**: đã chốt thiết kế, bắt đầu M1 (scaffold + spike YouTube).
+
+## Phạm vi M1
+
+- **Catalog** (anonymous, không đăng nhập): Home feed, Search (top result + songs / albums / artists / playlists), Artist (top songs, albums, singles), Album, Catalog playlist.
+- **Phát nhạc**: stream audio, play / pause, seek, volume, next / prev, Queue (Play next / Add to queue), Shuffle, Repeat off / all / one.
+- **Library local**: Liked Songs, Library playlist (tạo, đổi tên, xoá, thêm / xoá bài), Saved album, Followed artist.
+- **Settings**: ngôn ngữ vi / en, Theme dark / light / system, Accent (theo bìa hoặc cố định).
+- **Không có ở M1**: đăng nhập YouTube Music, lyrics, import Spotify, radio, EQ, tải offline, local files, podcast / audiobook, video mode, cast, stats, mini player, tray, media keys, phone remote.
+
+## Công nghệ
+
+| Tầng | Công nghệ |
+|---|---|
+| Vỏ app | Tauri 2.13 (stable 2.x), WebView2 evergreen |
+| Backend | Rust, tokio, reqwest, serde, rusqlite (bundled), tracing |
+| Catalog / audio | InnerTube crates (`innertube-rs`, `ytmusic-rs` / `ytmusicapi`, `tydle`) → fallback `yt-dlp` sidecar + port parser |
+| Frontend | React 19, TypeScript, Vite, Tailwind CSS 4, Zustand, TanStack Query, React Router, Radix UI, Motion, i18next |
+| Audio M1 | HTML5 `<audio>` + Web Audio API trong WebView2 sau interface `AudioEngine` |
+| Lưu trữ | `%LOCALAPPDATA%\Kumo\kumo.db` (SQLite), `settings.json`, `cache\images\` |
+| Test | cargo test + fixtures ShadeTube, Vitest + Testing Library, clippy, `tsc --noEmit` |
+
+Chi tiết quyết định: [`docs/adr/`](docs/adr/). Thuật ngữ domain: [`GLOSSARY.md`](GLOSSARY.md).
+
+## Cấu trúc repo (dự kiến)
+
+```
+kumo/
+├─ src/                  React + TypeScript
+├─ src-tauri/            Rust (Tauri backend)
+├─ assets/               tokens, icons, fonts (từ ShadeTube — xem THIRD_PARTY_NOTICES)
+├─ design/               concept logo, SVG gốc
+├─ docs/adr/             quyết định kiến trúc
+├─ GLOSSARY.md
+└─ THIRD_PARTY_NOTICES.md
+```
+
+## License
+
+Repo đang ở chế độ private; license cho mã nguồn Kumo chưa được chọn.
+Thành phần tái sử dụng từ ShadeTube theo BSD-4-Clause — xem [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).

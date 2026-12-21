@@ -1,0 +1,93 @@
+# Kumo
+
+Từ vựng domain của Kumo — trình phát nhạc desktop đọc catalog YouTube Music và lưu thư viện của người dùng trên máy.
+Chỉ chứa ngôn ngữ domain, không chứa chi tiết kỹ thuật.
+
+## Language
+
+### Catalog
+
+**Catalog**:
+Nguồn dữ liệu công khai của YouTube Music mà Kumo đọc (trang chủ, tìm kiếm, album, nghệ sĩ, playlist). Không gồm dữ liệu người dùng.
+_Avoid_: Thư viện, library, nguồn
+
+**Track**:
+Một bài hát trong Catalog hoặc trong Library, có tiêu đề, Artist, Album, thời lượng và ảnh bìa. Khi phát, mỗi Track được gắn với một video YouTube.
+_Avoid_: Song, bài, item, media
+
+**Artist**:
+Nghệ sĩ biểu diễn trong Catalog, có trang riêng với các bài hát hàng đầu, album và đĩa đơn.
+_Avoid_: Ca sĩ, performer, creator
+
+**Album**:
+Tập hợp các Track được phát hành cùng nhau bởi một Artist.
+_Avoid_: Đĩa, release
+
+**Catalog playlist**:
+Playlist có sẵn trên YouTube Music; chỉ đọc, người dùng không sửa được trong Kumo.
+_Avoid_: Playlist (khi nói về playlist của YouTube Music), YT playlist
+
+### Library
+
+**Library** (Thư viện):
+Toàn bộ dữ liệu người dùng lưu trên máy: Liked Songs, Library playlist, Saved album và Followed artist.
+_Avoid_: Bộ sưu tập, collection, tài khoản
+
+**Library playlist**:
+Playlist do người dùng tạo và sở hữu trong Kumo; sửa được (thêm, xoá, đổi tên, sắp xếp lại Track).
+_Avoid_: Playlist (khi nói về playlist người dùng), custom playlist
+
+**Liked Songs**:
+Library playlist đặc biệt, luôn tồn tại, chứa mọi Track người dùng đã thích; không xoá được.
+_Avoid_: Favorites, yêu thích, heart list
+
+**Like** (Thích):
+Hành động thêm một Track vào Liked Songs; bỏ Like thì xoá Track khỏi đó.
+
+**Saved album**:
+Album của Catalog được người dùng lưu vào Library.
+_Avoid_: Album đã lưu, followed album
+
+**Followed artist**:
+Artist của Catalog được người dùng theo dõi trong Library.
+_Avoid_: Artist đã lưu, subscribed artist
+
+### Phát nhạc
+
+**Player**:
+Thành phần sở hữu Queue và trạng thái phát (đang phát, tạm dừng, đang tải).
+_Avoid_: Engine, audio engine (đó là thành phần phát âm thanh)
+
+**Queue** (Hàng đợi):
+Danh sách Track sẽ được phát, luôn có đúng một Track hiện tại trừ khi rỗng; người dùng thay đổi được thứ tự, thêm hoặc bỏ Track.
+_Avoid_: Playlist phát, danh sách phát
+
+**Play next**:
+Chèn Track vào ngay sau Track hiện tại trong Queue.
+_Avoid_: Phát tiếp, queue next
+
+**Add to queue**:
+Thêm Track vào cuối Queue.
+_Avoid_: Thêm vào hàng đợi, enqueue
+
+**Shuffle**:
+Trạng thái phát trong đó thứ tự phát của Queue được ngẫu nhiên hoá mà không làm mất thứ tự gốc.
+_Avoid_: Trộn bài, random
+
+**Repeat**:
+Chế độ lặp của Queue: off (hết Queue thì dừng), all (lặp lại cả Queue) hoặc one (lặp lại Track hiện tại).
+_Avoid_: Loop, lặp lại
+
+**Now Playing**:
+Trạng thái và màn hình của Track đang phát: tiêu đề, Artist, ảnh bìa, tiến độ và điều khiển phát.
+_Avoid_: Đang phát, player (khi nói về màn hình hoặc trạng thái)
+
+### Giao diện
+
+**Accent**:
+Màu nhấn của giao diện, lấy từ ảnh bìa của Track đang phát hoặc do người dùng chọn cố định.
+_Avoid_: Màu chính, primary color, highlight
+
+**Theme**:
+Bộ màu và phong cách giao diện: dark, light hoặc system (theo Windows).
+_Avoid_: Chế độ tối, skin, palette
