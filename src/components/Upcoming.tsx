@@ -1,0 +1,63 @@
+/** Releases still to come from Followed artists. Asked for, as it sends their names out. */
+import { useState } from "react";
+import { useTranslation } from "react-i18next";
+import { api, toApiError, type ArtistSummary, type Upcoming as Release } from "../lib/api";
+import { toast } from "../stores/ui";
+import { secondaryButton } from "./ui";
+
+/** Whole days from today to a `YYYY-MM-DD` date. */
+export function daysUntil(date: string, now = new Date()): number {
+  const [y, m, d] = date.split("-").map(Number);
+  return Math.round((Date.UTC(y, m - 1, d) - Date.UTC(now.getFullYear(), now.getMonth(), now.getDate())) / 86_400_000);
+}
+
+const pause = () => new Promise((resolve) => setTimeout(resolve, 1100));
+
+export function Upcoming({ artists }: { artists: ArtistSummary[] }) {
+  const { t } = useTranslation();
+  const [found, setFound] = useState<Release[] | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const check = async () => {
+    setBusy(true);
+    try {
+      const releases: Release[] = [];
+      for (const [i, artist] of artists.entries()) {
+        // MusicBrainz allows one request a second.
+        if (i > 0) await pause();
+        releases.push(...(await api.upcoming(artist.name)));
+      }
+      setFound(releases.sort((a, b) => a.date.localeCompare(b.date)));
+    } catch (error) {
+      toast(t(`error.${toApiError(error).code}`), "error");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <section className="mt-8 max-w-xl">
+      <h2 className="font-display text-[22px] font-bold">{t("upcoming.title")}</h2>
+      <p className="mt-1 mb-2 text-[13px] text-fg-tertiary">{t("upcoming.hint")}</p>
+      <button type="button" className={secondaryButton} disabled={busy} onClick={() => void check()}>
+        {t(busy ? "upcoming.checking" : "upcoming.check")}
+      </button>
+      {found?.length === 0 && <p className="mt-3 text-fg-secondary">{t("upcoming.none")}</p>}
+      <ul className="mt-2">
+        {found?.map((release) => (
+          <li key={`${release.artist}:${release.title}:${release.date}`} className="flex justify-between gap-3 py-2">
+            <span className="min-w-0">
+              <span className="block truncate font-semibold">{release.title}</span>
+              <span className="block truncate text-[13px] text-fg-tertiary">
+                {release.artist} · {release.date}
+              </span>
+            </span>
+            <span className="font-mono text-[12px] whitespace-nowrap">
+              {t("upcoming.days", { count: daysUntil(release.date) })}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}

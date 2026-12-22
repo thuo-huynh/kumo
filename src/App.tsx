@@ -4,6 +4,7 @@ import { useEffect } from "react";
 import { createHashRouter, Outlet, useLocation, type RouteObject } from "react-router";
 import { AddToPlaylistDialog } from "./components/dialogs";
 import { CommandPalette } from "./components/CommandPalette";
+import { CreditsDialog } from "./components/CreditsDialog";
 import { MiniPlayer, useMiniWindow } from "./components/MiniPlayer";
 import { NowPlaying } from "./components/NowPlaying";
 import { PlayerBar } from "./components/PlayerBar";
@@ -70,6 +71,7 @@ export function Shell() {
       </div>
       <AddToPlaylistDialog />
       <SourceDialog />
+      <CreditsDialog />
       <CommandPalette />
       <Welcome />
       <Toaster />

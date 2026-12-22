@@ -44,3 +44,6 @@ Còn chưa rõ: một lần trước khi sửa, seek tới 70% thì nhạc đứ
 - [ ] Proxy HTTP và SOCKS5, có và không password: Home, ảnh bìa, phát nhạc, lyrics.
 - [ ] `tools\portable.ps1`; bản portable ghi vào `.\data`.
 - [ ] Gỡ bản cài không xoá `kumo.db` (thư mục cài per-user trùng `%LOCALAPPDATA%\Kumo`).
+- [ ] `cargo test --test live -- --ignored upcoming` (MusicBrainz).
+- [ ] Nguồn dự phòng: có `yt-dlp.exe` cạnh `kumo.exe` hoặc trên PATH thì bài vẫn phát khi cách đọc chính lỗi.
+- [ ] Menu bài > Thông tin bài hát; Library > Nghệ sĩ > Sắp phát hành.

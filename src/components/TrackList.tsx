@@ -77,6 +77,9 @@ export function TrackMenu({ track }: { track: Track }) {
           <DropdownMenu.Item className={menuItem} onSelect={() => useUi.setState({ sourceTrack: track })}>
             {t("track.wrongAudio")}
           </DropdownMenu.Item>
+          <DropdownMenu.Item className={menuItem} onSelect={() => useUi.setState({ creditsTrack: track })}>
+            {t("track.credits")}
+          </DropdownMenu.Item>
           <DropdownMenu.Item className={menuItem} onSelect={() => block("track", track.videoId, track.title, 30)}>
             {t("track.snooze")}
           </DropdownMenu.Item>

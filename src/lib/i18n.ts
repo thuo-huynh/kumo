@@ -46,7 +46,7 @@ const vi = {
     asList: "Dạng danh sách", asGrid: "Dạng lưới",
   },
   track: {
-    wrongAudio: "Phát sai bài?", snooze: "Ẩn 30 ngày", block: "Chặn bài này", blockArtist: "Chặn nghệ sĩ",
+    wrongAudio: "Phát sai bài?", credits: "Thông tin bài hát", snooze: "Ẩn 30 ngày", block: "Chặn bài này", blockArtist: "Chặn nghệ sĩ",
     snoozed: "Đã ẩn {{name}} trong 30 ngày", blocked: "Đã chặn {{name}}",
     count_one: "{{count}} bài",
     count_other: "{{count}} bài",
@@ -146,6 +146,8 @@ const vi = {
     accent: "Accent", radius: "Bo góc", font: "Font", export: "Xuất theme", import: "Nhập theme",
     badFile: "File theme không hợp lệ.",
   },
+  credits: { title: "Ai làm “{{title}}”", none: "YouTube không có thông tin cho bài này." },
+  upcoming: { title: "Sắp phát hành", hint: "Gửi tên các nghệ sĩ bạn theo dõi tới MusicBrainz để tìm.", check: "Kiểm tra", checking: "Đang kiểm tra…", none: "Chưa thấy gì sắp ra.", days_one: "còn {{count}} ngày", days_other: "còn {{count}} ngày" },
   source: { title: "Chọn audio khác cho “{{title}}”", reset: "Dùng audio gốc", changed: "Đã đổi audio." },
   blocks: { title: "Đã chặn", empty: "Chưa chặn gì.", track: "bài hát", artist: "nghệ sĩ", until: "ẩn tới {{date}}", allow: "Bỏ chặn", remove: "Bỏ chặn {{name}}" },
   proxy: {
@@ -231,7 +233,7 @@ const en: typeof vi = {
     asList: "Show as list", asGrid: "Show as grid",
   },
   track: {
-    wrongAudio: "Wrong audio?", snooze: "Snooze for 30 days", block: "Block this track", blockArtist: "Block artist",
+    wrongAudio: "Wrong audio?", credits: "Song credits", snooze: "Snooze for 30 days", block: "Block this track", blockArtist: "Block artist",
     snoozed: "Snoozed {{name}} for 30 days", blocked: "Blocked {{name}}",
     count_one: "{{count}} track",
     count_other: "{{count}} tracks",
@@ -331,6 +333,8 @@ const en: typeof vi = {
     accent: "Accent", radius: "Corners", font: "Font", export: "Export theme", import: "Import theme",
     badFile: "That theme file is not valid.",
   },
+  credits: { title: "Credits for “{{title}}”", none: "YouTube has no credits for this track." },
+  upcoming: { title: "Upcoming releases", hint: "Sends the names of the artists you follow to MusicBrainz.", check: "Check", checking: "Checking…", none: "Nothing announced yet.", days_one: "in {{count}} day", days_other: "in {{count}} days" },
   source: { title: "Pick other audio for “{{title}}”", reset: "Use the original audio", changed: "Audio changed." },
   blocks: { title: "Blocked", empty: "Nothing is blocked.", track: "track", artist: "artist", until: "snoozed until {{date}}", allow: "Allow", remove: "Allow {{name}}" },
   proxy: {
