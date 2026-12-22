@@ -111,11 +111,15 @@ impl Runtime {
 
     /// Lets go of the output, keeping the place in the stream.
     fn close(&mut self) {
-        if self.sink.is_some() {
+        if let Some(sink) = &self.sink {
+            // All of it was heard: seeking there would lose that it ended.
+            let finished = self.core.has_ended() && sink.queued() == 0;
             let heard = self.position();
             self.sink = None;
             (self.ending, self.starving) = (false, false);
-            self.core.seek(heard);
+            if !finished {
+                self.core.seek(heard);
+            }
         }
     }
 

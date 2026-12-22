@@ -232,6 +232,28 @@ fn the_spectrum_is_sent_only_while_asked_and_playing() {
 }
 
 #[test]
+fn giving_an_exclusive_device_back_after_the_end_still_replays_from_the_start() {
+    let engine = engine(false);
+    engine.send(Command::Output {
+        device: None,
+        exclusive: true,
+    });
+    engine.play("opus");
+    engine.until("playing");
+    engine.send(Command::Seek {
+        seconds: 11.5,
+        session: 1,
+    });
+    engine.until("ended");
+    // Long enough paused for the device to be let go.
+    engine.send(Command::Pause);
+    std::thread::sleep(Duration::from_millis(900));
+    engine.drain();
+    engine.send(Command::Play);
+    assert!(engine.until("timeupdate").position < 6.0);
+}
+
+#[test]
 fn a_refused_exclusive_mode_plays_shared_and_says_so_once() {
     let engine = engine(true);
     engine.send(Command::Output {

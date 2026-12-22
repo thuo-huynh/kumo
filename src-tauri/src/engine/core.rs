@@ -170,6 +170,11 @@ impl Core {
             .unwrap_or(0.0)
     }
 
+    /// The stream played to its end; Play starts it over.
+    pub fn has_ended(&self) -> bool {
+        self.ended
+    }
+
     pub fn is_playing(&self) -> bool {
         self.playing
     }
