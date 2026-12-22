@@ -3,12 +3,12 @@ import { act, cleanup, fireEvent, render, screen, within } from "@testing-librar
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Providers, routes } from "./App";
-import { api, ApiError, DEFAULT_SETTINGS, toApiError, type Track } from "./lib/api";
+import { api, ApiError, DEFAULT_SETTINGS, toApiError, type Settings, type Track } from "./lib/api";
 import i18n from "./lib/i18n";
 import { useJam } from "./player/jam";
 import { useRemoteOutput } from "./player/remote";
 import { usePlayer, useProgress } from "./player/store";
-import { useSettings } from "./stores/settings";
+import { updateSettings, useSettings } from "./stores/settings";
 import { useUi } from "./stores/ui";
 import { emptyQueue } from "./lib/queue";
 
@@ -641,5 +641,122 @@ describe("Jam", () => {
     fireEvent.click(screen.getByRole("button", { name: "Join" }));
     expect(await button("Leave")).toBeInTheDocument();
     expect(called("jam_join").at(-1)).toEqual({ code: "kumo://jam/KJ1-abc", name: "" });
+  });
+});
+
+describe("Equalizer", () => {
+  const settings = () => called("settings_set").at(-1) as { settings: Settings };
+  beforeEach(() => useSettings.setState({ ...DEFAULT_SETTINGS, welcomed: true, language: "en" }));
+
+  it("is not offered for the WebView2 engine", async () => {
+    open("/settings");
+    expect(await screen.findByText(/WebView2 does not support it/)).toBeInTheDocument();
+    expect(screen.getByRole("checkbox", { name: "Turn the Equalizer on" })).toBeDisabled();
+    expect(called("engine_sound")).toEqual([]);
+  });
+
+  it("shapes the sound of the native engine and keeps the user's preset", async () => {
+    useSettings.setState({ audioEngine: "native", language: "en" });
+    open("/settings");
+    fireEvent.change(await screen.findByRole("slider", { name: "1 kHz" }), { target: { value: "5" } });
+    expect(settings().settings.eqGains[5]).toBe(5);
+    // Off: the engine stays flat.
+    expect((called("engine_sound").at(-1) as { sound: { eq: number[] } }).sound.eq[5]).toBe(0);
+    fireEvent.click(screen.getByRole("checkbox", { name: "Turn the Equalizer on" }));
+    expect((called("engine_sound").at(-1) as { sound: { eq: number[] } }).sound.eq[5]).toBe(5);
+    fireEvent.change(screen.getByRole("textbox", { name: "Preset name" }), { target: { value: "Mine" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save preset" }));
+    expect(settings().settings.eqPresets).toEqual([{ name: "Mine", gains: [0, 0, 0, 0, 0, 5, 0, 0, 0, 0] }]);
+    const preset = screen.getByRole("combobox", { name: /Preset/ });
+    fireEvent.change(preset, { target: { value: "bass" } });
+    expect(settings().settings.eqGains[0]).toBe(6);
+    fireEvent.change(preset, { target: { value: "own:Mine" } });
+    expect(settings().settings.eqGains[5]).toBe(5);
+    fireEvent.click(screen.getByRole("button", { name: "Delete this preset" }));
+    expect(settings().settings.eqPresets).toEqual([]);
+  });
+});
+
+describe("Playback speed", () => {
+  it("is chosen in Settings and told to the engine that plays", async () => {
+    useSettings.setState({ ...DEFAULT_SETTINGS, welcomed: true, language: "en", audioEngine: "native" });
+    open("/settings");
+    fireEvent.change(await screen.findByRole("combobox", { name: "Playback speed" }), { target: { value: "150" } });
+    expect(called("settings_set").at(-1)).toMatchObject({ settings: { playbackSpeed: 150 } });
+    act(() => usePlayer.getState().playQueue([track("a")]));
+    await vi.waitFor(() => expect(called("engine_speed").at(-1)).toEqual({ speed: 1.5 }));
+    fireEvent.change(screen.getByRole("combobox", { name: "Playback speed" }), { target: { value: "100" } });
+    await vi.waitFor(() => expect(called("engine_speed").at(-1)).toEqual({ speed: 1 }));
+    act(() => usePlayer.setState({ queue: emptyQueue(), status: "idle" }));
+    await act(() => updateSettings({ audioEngine: "webview" }));
+  });
+});
+
+describe("AutoMix", () => {
+  it("is turned on in Settings, for the native engine only", async () => {
+    useSettings.setState({ ...DEFAULT_SETTINGS, welcomed: true, language: "en" });
+    open("/settings");
+    const toggle = () => screen.getByRole("checkbox", { name: "AutoMix (Native engine)" });
+    await screen.findByRole("checkbox", { name: "AutoMix (Native engine)" });
+    expect(toggle()).toBeDisabled();
+    await act(() => updateSettings({ audioEngine: "native" }));
+    fireEvent.click(toggle());
+    expect(called("settings_set").at(-1)).toMatchObject({ settings: { autoMix: true } });
+    await act(() => updateSettings({ audioEngine: "webview", autoMix: false }));
+  });
+});
+
+describe("Smart reorder", () => {
+  const songs = [track("a"), track("b"), track("c"), track("d")];
+  const tone = (videoId: string, bpm: number) => ({ videoId, bpm, key: 0 });
+  const tones = [tone("a", 90), tone("b", 120), tone("c", 92), tone("d", 118)];
+  const titles = () => {
+    const { items, order } = usePlayer.getState().queue;
+    return order.map((i) => items[i].videoId);
+  };
+
+  it("previews, applies and restores the order of the Queue after the current Track", async () => {
+    replies.analysis_get = tones.filter((t) => t.videoId !== "c");
+    replies.analysis_run = null;
+    replies.analysis_stop = null;
+    open("/library");
+    act(() => usePlayer.getState().playQueue(songs));
+    fireEvent.click(await button("Queue"));
+    fireEvent.click(await button("Smart reorder"));
+    const dialog = await screen.findByRole("dialog");
+    const preview = await within(dialog).findByRole("list", { name: "New order" });
+    const listed = () => within(preview).getAllByRole("listitem").map((li) => li.firstChild!.textContent);
+    // From b: d is nearest; c has nothing known and stays at the end.
+    expect(listed()).toEqual(["Song b", "Song d", "Song c"]);
+    expect(within(dialog).getByText(/1 Track has no BPM/)).toBeInTheDocument();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Analyze now" }));
+    expect(called("analysis_run")).toEqual([{ videoIds: ["c"] }]);
+    fireEvent.click(within(dialog).getByRole("button", { name: "Stop" }));
+    expect(called("analysis_stop")).toHaveLength(1);
+    fireEvent.click(within(dialog).getByRole("button", { name: "Apply" }));
+    expect(titles()).toEqual(["a", "b", "d", "c"]);
+    fireEvent.click(await button("Restore the previous order"));
+    expect(titles()).toEqual(["a", "b", "c", "d"]);
+    act(() => useUi.setState({ queueOpen: false }));
+  });
+
+  it("reorders a Library playlist and can put it back", async () => {
+    let stored = songs;
+    replies.library_playlist_get = () => ({ playlist, tracks: stored });
+    replies.library_playlist_reorder = (args: { videoIds: string[] }) => {
+      stored = args.videoIds.map((id) => songs.find((s) => s.videoId === id)!);
+      return null;
+    };
+    replies.analysis_get = tones;
+    open("/library/playlist/p1");
+    fireEvent.click(await button("Smart reorder"));
+    fireEvent.click(await within(await screen.findByRole("dialog")).findByRole("button", { name: "Apply" }));
+    await vi.waitFor(() =>
+      expect(called("library_playlist_reorder")).toEqual([{ id: "p1", videoIds: ["a", "c", "d", "b"] }]),
+    );
+    fireEvent.click(await button("Restore the previous order"));
+    await vi.waitFor(() =>
+      expect(called("library_playlist_reorder").at(-1)).toEqual({ id: "p1", videoIds: ["a", "b", "c", "d"] }),
+    );
   });
 });

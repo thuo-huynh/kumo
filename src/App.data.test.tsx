@@ -247,6 +247,22 @@ describe("Rule-based playlists", () => {
     );
   });
 
+  it("takes a tempo range", async () => {
+    replies.rules_list = [];
+    replies.rules_save = "r1";
+    open("/library?tab=rules");
+    fireEvent.click(await button("New rule playlist"));
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.change(within(dialog).getByRole("textbox", { name: "Playlist name" }), { target: { value: "Run" } });
+    fireEvent.change(within(dialog).getByRole("combobox", { name: "Condition" }), { target: { value: "bpm" } });
+    fireEvent.change(within(dialog).getByRole("spinbutton", { name: "BPM from" }), { target: { value: "160" } });
+    fireEvent.change(within(dialog).getByRole("spinbutton", { name: "BPM to" }), { target: { value: "180" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
+    await vi.waitFor(() =>
+      expect(called("rules_save")).toEqual([{ id: null, name: "Run", rules: [{ kind: "bpm", min: 160, max: 180 }] }]),
+    );
+  });
+
   it("lists what matches now, and loads again after a listen", async () => {
     let tracks = [track("a")];
     replies.rules_list = [saved];

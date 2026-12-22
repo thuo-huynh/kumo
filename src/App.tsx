@@ -18,9 +18,11 @@ import { Skeleton } from "./components/PageState";
 import { useAccentFromCover } from "./lib/accent";
 import i18n from "./lib/i18n";
 import "./lib/i18nData";
+import "./lib/i18nSound";
 import { usePasteLink } from "./lib/usePasteLink";
 import { useShortcuts } from "./lib/useShortcuts";
 import { useQueueStorage } from "./player/persist";
+import { useSoundSettings } from "./player/sound";
 import { usePlayer } from "./player/store";
 import { toast, useUi } from "./stores/ui";
 
@@ -52,6 +54,7 @@ export function Shell() {
   usePasteLink();
   useMiniWindow();
   useQueueStorage();
+  useSoundSettings();
   const playbackError = usePlayer((s) => (s.status === "error" ? s.error : null));
   useEffect(() => {
     // Not `t`: it changes with the language, which would repeat the toast.

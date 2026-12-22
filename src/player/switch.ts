@@ -1,4 +1,5 @@
-import type { AudioEngine, EngineEvent } from "./engine";
+import type { Transition } from "../lib/api";
+import type { AudioEngine, EngineEvent, EngineHandler } from "./engine";
 
 export type EngineKind = "webview" | "native";
 
@@ -10,6 +11,7 @@ const EVENTS: EngineEvent[] = [
   "playing",
   "waiting",
   "error",
+  "advanced",
 ];
 
 /**
@@ -18,12 +20,13 @@ const EVENTS: EngineEvent[] = [
  */
 export class SwitchableEngine implements AudioEngine {
   private engines = new Map<EngineKind, AudioEngine>();
-  private handlers = new Map<EngineEvent, (() => void)[]>();
+  private handlers = new Map<EngineEvent, EngineHandler[]>();
   private kind: EngineKind = "webview";
   private url = "";
   private wantPlay = false;
   private volume = 1;
   private muted = false;
+  private speed = 1;
 
   constructor(private make: Record<EngineKind, () => AudioEngine>) {}
 
@@ -33,7 +36,7 @@ export class SwitchableEngine implements AudioEngine {
       const made = this.make[this.kind]();
       for (const event of EVENTS) {
         // The one switched away from stays quiet.
-        made.on(event, () => this.engines.get(this.kind) === made && this.emit(event));
+        made.on(event, (url) => this.engines.get(this.kind) === made && this.emit(event, url));
       }
       this.engines.set(this.kind, made);
       engine = made;
@@ -41,9 +44,10 @@ export class SwitchableEngine implements AudioEngine {
     return engine;
   }
 
-  private emit(event: EngineEvent) {
+  private emit(event: EngineEvent, url?: string) {
     if (event === "ended") this.wantPlay = false;
-    for (const handler of this.handlers.get(event) ?? []) handler();
+    if (url !== undefined) this.url = url;
+    for (const handler of this.handlers.get(event) ?? []) handler(url);
   }
 
   select(kind: EngineKind) {
@@ -60,6 +64,7 @@ export class SwitchableEngine implements AudioEngine {
     const next = this.active;
     next.setVolume(this.volume);
     next.setMuted(this.muted);
+    next.setSpeed?.(this.speed);
     next.load(this.url);
     if (position > 0) next.seek(position);
     if (this.wantPlay) next.play().catch(() => this.emit("error"));
@@ -70,7 +75,12 @@ export class SwitchableEngine implements AudioEngine {
     const engine = this.active;
     engine.setVolume(this.volume);
     engine.setMuted(this.muted);
+    engine.setSpeed?.(this.speed);
     engine.load(url);
+  }
+
+  prepare(url: string | null, transition?: Transition) {
+    this.engines.get(this.kind)?.prepare?.(url, transition);
   }
 
   play() {
@@ -97,6 +107,11 @@ export class SwitchableEngine implements AudioEngine {
     this.engines.get(this.kind)?.setMuted(muted);
   }
 
+  setSpeed(speed: number) {
+    this.speed = speed;
+    this.engines.get(this.kind)?.setSpeed?.(speed);
+  }
+
   getPosition() {
     return this.engines.get(this.kind)?.getPosition() ?? 0;
   }
@@ -113,7 +128,7 @@ export class SwitchableEngine implements AudioEngine {
     return this.engines.get(this.kind)?.getErrorCode?.();
   }
 
-  on(event: EngineEvent, handler: () => void) {
+  on(event: EngineEvent, handler: EngineHandler) {
     this.handlers.set(event, [...(this.handlers.get(event) ?? []), handler]);
   }
 }

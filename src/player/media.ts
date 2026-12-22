@@ -4,6 +4,7 @@ import { getCurrentWindow, ProgressBarStatus } from "@tauri-apps/api/window";
 import { api } from "../lib/api";
 import { currentTrack } from "../lib/queue";
 import { useSettings } from "../stores/settings";
+import { speedOf } from "../lib/speed";
 import type { createPlayer } from "./store";
 
 type Player = ReturnType<typeof createPlayer>;
@@ -52,7 +53,11 @@ export function connectMediaSession(
   });
   useProgress.subscribe(({ positionSec, durationSec }) => {
     if (durationSec > 0)
-      session.setPositionState?.({ duration: durationSec, position: Math.min(positionSec, durationSec) });
+      session.setPositionState?.({
+        duration: durationSec,
+        position: Math.min(positionSec, durationSec),
+        playbackRate: speedOf(useSettings.getState().playbackSpeed),
+      });
   });
 }
 

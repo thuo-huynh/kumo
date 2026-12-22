@@ -3,6 +3,7 @@ import { useParams } from "react-router";
 import { api, toApiError, type Track } from "../lib/api";
 import { useLibraryMutation, useLiked, usePlaylist } from "../lib/queries";
 import { Empty, ErrorState, Skeleton } from "../components/PageState";
+import { SmartReorder } from "../components/SmartReorder";
 import { PlayButtons, TrackList } from "../components/TrackList";
 import { PageTitle } from "../components/ui";
 
@@ -43,6 +44,13 @@ export default function LibraryPlaylist() {
       <p className="mt-1 text-fg-secondary">{t("track.count", { count: tracks.length })}</p>
       <div className="my-4">
         <PlayButtons tracks={tracks} />
+      </div>
+      <div className="mb-4">
+        <SmartReorder
+          list={`playlist:${id}`}
+          tracks={tracks}
+          reorder={(ordered) => reorder.mutate(ordered.map((x) => x.videoId))}
+        />
       </div>
       {tracks.length === 0 ? (
         <Empty text={t("library.emptyPlaylist")} />

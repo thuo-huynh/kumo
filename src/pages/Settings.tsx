@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
+import { Equalizer } from "../components/Equalizer";
 import { Backup } from "../components/Backup";
 import { HistorySettings } from "../components/History";
 import { Blocked, Proxy } from "../components/Network";
@@ -8,6 +9,7 @@ import { ThemeStudio } from "../components/ThemeStudio";
 import { JamSettings } from "../components/Jam";
 import { RemoteSettings } from "../components/Remote";
 import { Updates } from "../components/Updates";
+import { SPEEDS, speedOf } from "../lib/speed";
 import { ACTIONS, bindings, combo, type Action } from "../lib/shortcuts";
 import { api, type Settings as Model } from "../lib/api";
 import { toApiError } from "../lib/api";
@@ -58,7 +60,7 @@ function Toggle({
   label,
   disabled,
 }: {
-  name: "closeToTray" | "autostart" | "startHidden" | "notifyTrackChange" | "globalHotkeys" | "compact" | "sponsorBlock" | "skipExplicit";
+  name: "closeToTray" | "autostart" | "startHidden" | "notifyTrackChange" | "globalHotkeys" | "compact" | "sponsorBlock" | "skipExplicit" | "normalize" | "autoMix";
   label: string;
   disabled?: boolean;
 }) {
@@ -136,6 +138,9 @@ export default function Settings() {
   const info = useQuery({ queryKey: ["appInfo"], queryFn: () => api.appInfo().catch(() => null) });
   const version = info.data?.version ?? "";
   const autostart = useSettings((s) => s.autostart);
+  const engine = useSettings((s) => s.audioEngine);
+  const speed = useSettings((s) => s.playbackSpeed) || 100;
+  const crossfade = useSettings((s) => s.crossfadeSec);
   return (
     <>
       <PageTitle>{t("settings.title")}</PageTitle>
@@ -189,6 +194,36 @@ export default function Settings() {
         ]}
       />
       <p className="mt-2 max-w-xl text-[13px] text-fg-tertiary">{t("settings.engineHint")}</p>
+      <Toggle name="normalize" label={t("settings.normalize")} disabled={engine !== "native"} />
+      <label className={`mt-4 flex items-center gap-2 ${engine === "native" ? "" : "text-fg-disabled"}`}>
+        {t("settings.crossfade")}
+        <input
+          type="range"
+          min={0}
+          max={12}
+          step={1}
+          disabled={engine !== "native"}
+          value={crossfade}
+          onChange={(e) => void updateSettings({ crossfadeSec: Number(e.target.value) })}
+        />
+        {crossfade ? t("settings.seconds", { count: crossfade }) : t("settings.off")}
+      </label>
+      <Toggle name="autoMix" label={t("settings.autoMix")} disabled={engine !== "native"} />
+      <label className="mt-4 flex items-center gap-2">
+        {t("settings.speed")}
+        <select
+          className="h-9 rounded-control border border-hairline-control bg-bg-base px-2 text-[13px]"
+          value={speed}
+          onChange={(e) => void updateSettings({ playbackSpeed: Number(e.target.value) })}
+        >
+          {SPEEDS.map((percent) => (
+            <option key={percent} value={percent}>
+              {speedOf(percent)}×
+            </option>
+          ))}
+        </select>
+      </label>
+      <Equalizer />
       <Toggle name="sponsorBlock" label={t("settings.sponsorBlock")} />
       <Toggle name="skipExplicit" label={t("settings.skipExplicit")} />
       <Blocked />

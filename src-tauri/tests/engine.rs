@@ -1,16 +1,23 @@
 //! The engine core: fixtures and commands in, frames and events out, no device.
 
+use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use kumo_lib::engine::core::{Core, Event, Processor};
+use kumo_lib::engine::analysis::Analysis;
+use kumo_lib::engine::core::{Archive, Core, Event, Processor};
 use kumo_lib::engine::media::{FetchError, Limits, Network, Part};
 use kumo_lib::engine::runtime::{self, Command, Report};
 use kumo_lib::engine::sink::Sink;
+use kumo_lib::engine::sound::{Sound, Transition};
 use kumo_lib::error::{AppError, Code};
 
 const OPUS: &[u8] = include_bytes!("fixtures/audio/steps.webm");
 const AAC: &[u8] = include_bytes!("fixtures/audio/steps.m4a");
+const QUIET: &[u8] = include_bytes!("fixtures/audio/quiet.webm");
+const TAILED: &[u8] = include_bytes!("fixtures/audio/tail.webm");
+const BEAT122: &[u8] = include_bytes!("fixtures/audio/beat122.webm");
+const BEAT128: &[u8] = include_bytes!("fixtures/audio/beat128.webm");
 const RATE: u32 = 48_000;
 const LIMITS: Limits = Limits {
     chunk: 4096,
@@ -31,6 +38,10 @@ impl Network for Files {
         let file = match url {
             "opus" => OPUS,
             "aac" => AAC,
+            "quiet" => QUIET,
+            "tail" => TAILED,
+            "beat122" => BEAT122,
+            "beat128" => BEAT128,
             "junk" => &[7u8; 9000],
             _ => return Err(FetchError::Failed("no such file".into())),
         };
@@ -253,6 +264,7 @@ fn the_engine_thread_reports_what_is_heard_and_ends_after_the_last_of_it() {
     let heard = played.clone();
     let commands = runtime::spawn(
         Arc::new(Files::default()),
+        None,
         move || {
             Ok(Box::new(Memory {
                 queued: Default::default(),
@@ -374,6 +386,8 @@ fn a_far_seek_asks_for_that_part_and_not_for_what_is_before_it() {
         // Little read-ahead: four chunks.
         let limits = Limits { keep: 8, ..LIMITS };
         let mut core = Core::new(network.clone(), limits, RATE);
+        // Decoding ahead would read the middle before the seek is asked for.
+        core.set_hold(0.0);
         core.load(url.into());
         core.play();
         render(&mut core, 0.2);
@@ -452,4 +466,451 @@ fn a_dropped_network_is_retried_and_then_reported() {
     core.play();
     let (_, events) = render(&mut core, 20.0);
     assert!(matches!(events.last(), Some(Event::Ended)), "{events:?}");
+}
+
+fn rms(frames: &[f32], seconds: f64) -> f64 {
+    let from = (seconds * f64::from(RATE)) as usize * 2;
+    let window = &frames[from..from + RATE as usize / 5 * 2];
+    let sum: f64 = window.iter().map(|&s| f64::from(s) * f64::from(s)).sum();
+    (sum / window.len() as f64).sqrt()
+}
+
+fn sound(eq: [f32; 10]) -> Sound {
+    Sound {
+        eq,
+        ..Sound::default()
+    }
+}
+
+#[test]
+fn the_equalizer_changes_its_band_and_leaves_the_others() {
+    let mut plain = playing("opus");
+    let mut cut = playing("opus");
+    let mut eq = [0.0; 10];
+    eq[5] = -12.0; // 1 kHz, the tone of the fifth second.
+    cut.set_sound(&sound(eq));
+    let (flat, _) = render(&mut plain, 12.0);
+    let (shaped, _) = render(&mut cut, 12.0);
+    let change =
+        |second: f64| 20.0 * (rms(&shaped, second + 0.4) / rms(&flat, second + 0.4)).log10();
+    assert!((change(4.0) + 12.0).abs() < 0.5, "{}", change(4.0));
+    for far in [0.0, 11.0] {
+        assert!(change(far).abs() < 2.0, "{far}: {}", change(far));
+    }
+
+    // Flat again, the signal is what it was.
+    let mut again = playing("opus");
+    again.set_sound(&sound(eq));
+    again.set_sound(&sound([0.0; 10]));
+    let (out, _) = render(&mut again, 1.0);
+    assert_eq!(out[..], flat[..out.len()]);
+}
+
+#[test]
+fn a_new_equalizer_setting_glides_in_without_a_click() {
+    let mut plain = playing("opus");
+    let mut core = playing("opus");
+    let (flat, _) = render(&mut plain, 0.8);
+    let (mut out, _) = render(&mut core, 0.4);
+    core.set_sound(&sound([-12.0; 10]));
+    out.extend(render(&mut core, 0.4).0);
+    let steps = |frames: &[f32]| {
+        frames
+            .chunks(2)
+            .map(|f| f[0])
+            .collect::<Vec<_>>()
+            .windows(2)
+            .map(|w| (w[1] - w[0]).abs())
+            .fold(0.0f32, f32::max)
+    };
+    assert!(steps(&out) <= steps(&flat) * 1.05);
+    assert!(rms(&out, 0.6) < rms(&flat, 0.6) * 0.5);
+}
+
+/// Loads `url` with `sound`, waits for its measurement, then plays it all.
+fn normalized(url: &str, normalize: bool) -> Vec<f32> {
+    let mut core = core(Arc::new(Files::default()));
+    core.set_sound(&Sound {
+        normalize,
+        ..Sound::default()
+    });
+    core.load(url.into());
+    let deadline = Instant::now() + Duration::from_secs(10);
+    loop {
+        core.render(&mut []);
+        if !core.is_measuring() && !core.is_loading() {
+            break;
+        }
+        assert!(Instant::now() < deadline);
+        std::thread::sleep(Duration::from_millis(1));
+    }
+    core.play();
+    render(&mut core, 20.0).0
+}
+
+#[test]
+fn normalization_brings_a_loud_and_a_quiet_track_together_without_clipping() {
+    let loud = normalized("opus", true);
+    let quiet = normalized("quiet", true);
+    let level = |frames: &[f32]| 20.0 * rms(frames, 4.4).log10();
+    let before = level(&normalized("opus", false)) - level(&normalized("quiet", false));
+    let after = level(&loud) - level(&quiet);
+    assert!(before > 12.0, "{before}");
+    assert!(after.abs() < 3.5, "{after}");
+    assert!(loud.iter().chain(&quiet).all(|s| s.abs() <= 1.0));
+
+    // Off, the signal is exactly what was decoded.
+    let mut plain = playing("opus");
+    let (decoded, _) = render(&mut plain, 20.0);
+    assert_eq!(normalized("opus", false), decoded);
+}
+
+/// All of `url`, from the start.
+fn whole(url: &str) -> Vec<f32> {
+    render(&mut playing(url), 30.0).0
+}
+
+#[test]
+fn encoder_delay_and_padding_are_not_played() {
+    // Opus says how much to discard; 12 s come out to the sample.
+    assert_eq!(whole("opus").len(), 12 * RATE as usize * 2);
+    // AAC starts with 1024 samples of delay, and its padding is silence.
+    let aac = whole("aac");
+    let frames = aac.len() as i64 / 2;
+    assert!((frames - 12 * i64::from(RATE)).abs() < 300, "{frames}");
+    // The first tone is there from the first millisecond.
+    assert!(rms(&aac, 0.0) > 0.3);
+    assert!(aac[..96].iter().any(|s| s.abs() > 0.2));
+}
+
+#[test]
+fn the_prepared_stream_follows_without_a_gap() {
+    for (first, second) in [("opus", "aac"), ("aac", "quiet")] {
+        let apart = [whole(first), whole(second)].concat();
+        let mut core = playing(first);
+        core.prepare(Some(second.into()), Transition::default());
+        let (joined, events) = render(&mut core, 40.0);
+        assert_eq!(joined.len(), apart.len(), "{first} {second}");
+        assert!(joined == apart, "{first} {second}");
+        let advanced = events
+            .iter()
+            .filter(|e| matches!(e, Event::Advanced { .. }))
+            .count();
+        assert_eq!(advanced, 1);
+        assert!(matches!(events.last(), Some(Event::Ended)));
+    }
+}
+
+#[test]
+fn a_prepared_stream_can_be_changed_or_taken_back() {
+    let mut core = playing("opus");
+    core.prepare(Some("aac".into()), Transition::default());
+    render(&mut core, 1.0);
+    core.prepare(Some("quiet".into()), Transition::default());
+    let (out, _) = render(&mut core, 40.0);
+    assert_eq!(out.len(), 19 * RATE as usize * 2);
+
+    let mut core = playing("opus");
+    core.prepare(Some("aac".into()), Transition::default());
+    render(&mut core, 1.0);
+    core.prepare(None, Transition::default());
+    let (out, events) = render(&mut core, 40.0);
+    assert_eq!(out.len(), 11 * RATE as usize * 2);
+    assert!(!has(&events, |e| matches!(e, Event::Advanced { .. })));
+
+    // One that cannot be read is left to the usual load.
+    let mut core = playing("opus");
+    core.prepare(Some("junk".into()), Transition::default());
+    let (_, events) = render(&mut core, 40.0);
+    assert!(matches!(events.last(), Some(Event::Ended)), "{events:?}");
+}
+
+#[test]
+fn silence_at_the_end_of_a_track_is_left_out() {
+    // 2 s of tone and 3 s of nothing.
+    let out = whole("tail");
+    let seconds = out.len() as f64 / 2.0 / f64::from(RATE);
+    assert!((seconds - 2.0).abs() < 0.1, "{seconds}");
+}
+
+#[test]
+fn the_engine_thread_says_when_the_next_track_is_the_one_heard() {
+    let (report, reports) = std::sync::mpsc::channel();
+    let commands = runtime::spawn(
+        Arc::new(Files::default()),
+        None,
+        move || {
+            Ok(Box::new(Memory {
+                queued: Default::default(),
+                played: Default::default(),
+            }) as Box<dyn Sink>)
+        },
+        move |r: Report| {
+            let _ = report.send(r);
+        },
+    );
+    let send = |c| commands.send(c).unwrap();
+    send(Command::Load {
+        url: "opus".into(),
+        session: 1,
+    });
+    send(Command::Prepare {
+        url: Some("quiet".into()),
+        session: 2,
+        transition: Transition::default(),
+    });
+    send(Command::Play);
+    let mut all = Vec::new();
+    while all.last().is_none_or(|r: &Report| r.kind != "ended") {
+        all.push(reports.recv_timeout(Duration::from_secs(10)).unwrap());
+    }
+    let at = all.iter().position(|r| r.kind == "advanced").unwrap();
+    assert!(all[..at].iter().all(|r| r.session == 1));
+    assert!(all[at..].iter().all(|r| r.session == 2));
+    // The one before ran to its end; the new one starts at its own start.
+    assert!(all[..at]
+        .iter()
+        .all(|r| r.duration == 0.0 || r.duration > 11.0));
+    assert!(all[at].position < 0.3, "{:?}", all[at]);
+    assert!((all[at].duration - 8.0).abs() < 0.1, "{:?}", all[at]);
+    assert!((all.last().unwrap().position - 8.0).abs() < 0.1);
+}
+
+fn crossfade(seconds: f64) -> Transition {
+    Transition {
+        crossfade: seconds,
+        ..Transition::default()
+    }
+}
+
+#[test]
+fn a_crossfade_lasts_as_long_as_asked_along_an_equal_power_curve() {
+    let (first, second) = (whole("opus"), whole("quiet"));
+    for seconds in [2.0, 11.5] {
+        // Never more than half of the Track coming in , which says 8.008 s.
+        let fade = (f64::min(seconds, 8.008 / 2.0) * f64::from(RATE)) as usize;
+        let mut core = playing("opus");
+        core.prepare(Some("quiet".into()), crossfade(seconds));
+        let (mixed, events) = render(&mut core, 40.0);
+        let (first_frames, second_frames) = (first.len() / 2, second.len() / 2);
+        assert_eq!(mixed.len() / 2, first_frames + second_frames - fade);
+        let start = first_frames - fade;
+        for i in 0..mixed.len() / 2 {
+            let expected = if i < start {
+                first[i * 2]
+            } else if i < first_frames {
+                let angle = (i - start) as f32 / fade as f32 * std::f32::consts::FRAC_PI_2;
+                first[i * 2] * angle.cos() + second[(i - start) * 2] * angle.sin()
+            } else {
+                second[(i - start) * 2]
+            };
+            assert!((mixed[i * 2] - expected).abs() < 1e-5, "{seconds} at {i}");
+        }
+        assert!(has(&events, |e| matches!(e, Event::Advanced { .. })));
+    }
+}
+
+#[test]
+fn seeking_or_loading_during_a_crossfade_leaves_one_track_playing() {
+    for seek in [true, false] {
+        let mut core = playing("opus");
+        core.prepare(Some("quiet".into()), crossfade(4.0));
+        // A second into the fade.
+        render(&mut core, 9.0);
+        if seek {
+            core.seek(1.0);
+        } else {
+            core.load("quiet".into());
+            core.play();
+        }
+        let (out, _) = render(&mut core, 1.0);
+        let mut alone = playing("quiet");
+        if seek {
+            alone.seek(1.0);
+        }
+        assert_eq!(out, render(&mut alone, 1.0).0, "seek: {seek}");
+    }
+}
+
+#[test]
+fn speed_changes_how_long_a_track_takes_and_not_its_pitch() {
+    for speed in [0.75, 1.5, 2.0] {
+        let mut core = playing("opus");
+        core.set_speed(speed);
+        let (frames, events) = render(&mut core, 30.0);
+        let seconds = frames.len() as f64 / 2.0 / f64::from(RATE);
+        assert!((seconds - 12.0 / speed).abs() < 0.1, "{speed}: {seconds}");
+        for second in [1, 5, 9] {
+            // The tone of that second of the Track, heard sooner or later.
+            let expected = 200.0 * f64::from(second + 1);
+            let heard = hertz(&frames, (f64::from(second) + 0.5) / speed - 0.1);
+            assert!(
+                (heard - expected).abs() <= expected * 0.03,
+                "{speed} {second}: {heard}"
+            );
+        }
+        assert!(matches!(events.last(), Some(Event::Ended)));
+    }
+}
+
+#[test]
+fn position_is_in_track_time_and_normal_speed_returns_without_a_gap() {
+    let mut core = playing("opus");
+    core.set_speed(2.0);
+    render(&mut core, 2.0);
+    assert!((core.position() - 4.0).abs() < 0.1, "{}", core.position());
+    core.set_speed(1.0);
+    let (frames, _) = render(&mut core, 1.0);
+    assert!((core.position() - 5.0).abs() < 0.1, "{}", core.position());
+    assert!((hertz(&frames, 0.5) - 1000.0).abs() <= 10.0);
+    core.seek(8.0);
+    core.set_speed(1.5);
+    render(&mut core, 1.0);
+    assert!((core.position() - 9.5).abs() < 0.1, "{}", core.position());
+}
+
+#[derive(Default, Clone)]
+struct Kept(Arc<Mutex<HashMap<String, Analysis>>>);
+
+impl Archive for Kept {
+    fn known(&self, url: &str) -> Option<Analysis> {
+        self.0.lock().unwrap().get(url).copied()
+    }
+
+    fn keep(&self, url: &str, analysis: &Analysis) {
+        self.0.lock().unwrap().insert(url.into(), *analysis);
+    }
+}
+
+#[test]
+fn what_is_heard_is_analysed_once_and_kept() {
+    let kept = Kept::default();
+    // Read-ahead enough for the whole file, as the real limits are for a song.
+    let limits = Limits {
+        keep: 256,
+        ..LIMITS
+    };
+    let mut core = Core::new(Arc::new(Files::default()), limits, RATE);
+    core.load("beat122".into());
+    core.set_archive(Box::new(kept.clone()));
+    core.prepare(Some("beat128".into()), Transition::default());
+    let deadline = Instant::now() + Duration::from_secs(20);
+    let mut block = [0.0f32; 960];
+    core.pause();
+    while kept.0.lock().unwrap().len() < 2 {
+        core.render(&mut block);
+        std::thread::sleep(Duration::from_millis(1));
+        assert!(Instant::now() < deadline);
+    }
+    let first = kept.0.lock().unwrap()["beat122"];
+    assert!((first.bpm.unwrap() - 122.0).abs() < 0.3, "{first:?}");
+    assert!((first.downbeat.unwrap() - 0.35).abs() < 0.03, "{first:?}");
+    assert_eq!(first.key, Some(0), "C major");
+    let second = kept.0.lock().unwrap()["beat128"];
+    assert!((second.bpm.unwrap() - 128.0).abs() < 0.3, "{second:?}");
+
+    // What is known is not measured again.
+    let mut core = playing("beat122");
+    core.set_archive(Box::new(kept));
+    core.render(&mut block);
+    assert!(!core.is_measuring());
+}
+
+const AUTO_MIX: Transition = Transition {
+    crossfade: 0.0,
+    auto_mix: true,
+};
+
+/// Plays `first` into `second`, both analysed before the start.
+fn transition(first: &str, second: &str, transition: Transition) -> (Vec<f32>, Vec<Event>) {
+    let limits = Limits {
+        keep: 256,
+        ..LIMITS
+    };
+    let mut core = Core::new(Arc::new(Files::default()), limits, RATE);
+    core.set_archive(Box::new(Kept::default()));
+    core.load(first.into());
+    core.prepare(Some(second.into()), transition);
+    let deadline = Instant::now() + Duration::from_secs(30);
+    let mut block = [0.0f32; 960];
+    loop {
+        core.render(&mut block);
+        std::thread::sleep(Duration::from_millis(1));
+        assert!(Instant::now() < deadline);
+        if !core.is_measuring() && !core.is_loading() {
+            break;
+        }
+    }
+    core.play();
+    render(&mut core, 80.0)
+}
+
+/// Seconds at which a burst at `hz` starts.
+fn clicks(frames: &[f32], hz: f64) -> Vec<f64> {
+    const SIZE: usize = 480;
+    const HOP: usize = 48;
+    let left: Vec<f32> = frames.iter().step_by(2).copied().collect();
+    let turn = std::f64::consts::TAU * hz / f64::from(RATE);
+    let mut found = Vec::new();
+    let mut quiet = 100;
+    for start in (0..left.len().saturating_sub(SIZE)).step_by(HOP) {
+        let (mut re, mut im) = (0.0, 0.0);
+        for (i, &s) in left[start..start + SIZE].iter().enumerate() {
+            re += f64::from(s) * (turn * i as f64).cos();
+            im += f64::from(s) * (turn * i as f64).sin();
+        }
+        if 2.0 * re.hypot(im) / SIZE as f64 > 0.08 {
+            if quiet > 50 {
+                found.push((start + SIZE / 2) as f64 / f64::from(RATE));
+            }
+            quiet = 0;
+        } else {
+            quiet += 1;
+        }
+    }
+    found
+}
+
+#[test]
+fn automix_lines_the_beats_of_both_tracks_up_on_a_bar() {
+    let (out, events) = transition("beat128", "beat122", AUTO_MIX);
+    assert!(has(&events, |e| matches!(e, Event::Advanced { .. })));
+    assert!(matches!(events.last(), Some(Event::Ended)));
+    let (leaving, coming) = (clicks(&out, 1000.0), clicks(&out, 3000.0));
+    // The overlap: from the first click of the new one to the last of the old.
+    let (from, to) = (coming[0], *leaving.last().unwrap());
+    assert!(to - from > 5.0, "{from} to {to}");
+    let shared: Vec<f64> = coming.iter().copied().filter(|&t| t <= to).collect();
+    assert!(shared.len() > 10, "{shared:?}");
+    for beat in &shared {
+        let nearest = leaving
+            .iter()
+            .map(|t| (t - beat).abs())
+            .fold(f64::MAX, f64::min);
+        assert!(nearest < 0.03, "{beat}: {nearest}");
+    }
+    // The bass (a thump on each downbeat) stays on the bars of the one going out, also
+    // once it is the new one's: they share their bars, not only their beats.
+    let bar = 240.0 / 128.0;
+    let thumps: Vec<f64> = clicks(&out, 70.0)
+        .into_iter()
+        .filter(|&t| t > from && t < from + 8.0 * bar)
+        .collect();
+    assert!(thumps.len() >= 6, "{thumps:?}");
+    for thump in thumps {
+        let off = (thump - 0.2).rem_euclid(bar);
+        assert!(off.min(bar - off) < 0.06, "{thump}: {off}");
+    }
+    // Afterwards the new one is back at its own tempo.
+    let beats = &coming[coming.len() - 8..];
+    let spacing = (beats[7] - beats[0]) / 7.0;
+    assert!((spacing - 60.0 / 122.0).abs() < 0.003, "{spacing}");
+}
+
+#[test]
+fn automix_without_a_sure_beat_is_a_plain_crossfade() {
+    let (mixed, _) = transition("beat128", "quiet", AUTO_MIX);
+    let (faded, _) = transition("beat128", "quiet", crossfade(6.0));
+    assert!(mixed == faded);
+    assert!(mixed.len() < (34 + 8) * RATE as usize * 2);
 }

@@ -113,6 +113,8 @@ mod tests {
                 } else {
                     format!("{status} X\r\nContent-Length: 0\r\n\r\n")
                 };
+                // One request per connection, so the client must not keep it for the next.
+                let answer = answer.replacen("\r\n", "\r\nConnection: close\r\n", 1);
                 let _ = client.write_all(format!("HTTP/1.1 {answer}").as_bytes());
             }
         });

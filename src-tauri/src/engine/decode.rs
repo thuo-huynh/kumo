@@ -1,9 +1,9 @@
 //! One pass over a stream, from a position to the end, as stereo frames at its own rate.
 //! WebM-Opus and M4A-AAC, which are what YouTube serves.
 
-use std::io;
+use std::io::{self, Read, Seek, SeekFrom};
 
-use symphonia::core::codecs::audio::well_known::CODEC_ID_OPUS;
+use symphonia::core::codecs::audio::well_known::{CODEC_ID_AAC, CODEC_ID_OPUS};
 use symphonia::core::codecs::audio::{AudioCodecParameters, AudioDecoder, AudioDecoderOptions};
 use symphonia::core::codecs::registry::RegisterableAudioDecoder;
 use symphonia::core::errors::Error;
@@ -22,6 +22,10 @@ const PREROLL: f64 = 0.1;
 /// How far before the wanted position the container is asked to seek. WebM seeking can
 /// land a whole cue after the request, so an overshoot is retried further back.
 const MARGINS: [f64; 3] = [1.0, 11.0, 31.0];
+/// Frames of encoder delay at the start of AAC-LC without an edit list that says.
+const AAC_PRIMING: u64 = 1024;
+/// The end of the file searched for Opus end padding.
+const TAIL: u64 = 8192;
 
 pub struct Decode {
     format: Box<dyn FormatReader>,
@@ -34,6 +38,9 @@ pub struct Decode {
     offset: f64,
     /// Frames before this position are thrown away.
     start: f64,
+    /// AAC priming frames, which come before time zero.
+    priming: u64,
+    webm_opus: bool,
     interleaved: Vec<f32>,
     stereo: Vec<f32>,
 }
@@ -71,6 +78,49 @@ fn decoder(params: &AudioCodecParameters) -> Result<Box<dyn AudioDecoder>> {
 
 fn be(bytes: &[u8]) -> u64 {
     bytes.iter().fold(0, |n, &b| n << 8 | u64::from(b))
+}
+
+/// Where the audio starts, from the first edit that is not empty (`elst`).
+fn edit_start(head: &[u8]) -> Option<u64> {
+    let at = head.windows(4).position(|w| w == b"elst")? + 4;
+    let version = *head.get(at)?;
+    let count = be(head.get(at + 4..at + 8)?) as usize;
+    let wide = if version == 0 { 4 } else { 8 };
+    (0..count.min(8)).find_map(|entry| {
+        let from = at + 8 + entry * (2 * wide + 4) + wide;
+        let time = be(head.get(from..from + wide)?);
+        // All ones is -1: an empty edit.
+        (time >> (8 * wide - 1) == 0).then_some(time)
+    })
+}
+
+/// The nanoseconds of the `DiscardPadding` in the last block of a WebM file, given the
+/// file's end. It counts only when the file, or an element after the clusters, follows.
+fn discard_padding(tail: &[u8]) -> Option<u64> {
+    const AFTER: [&[u8]; 6] = [
+        &[0x1c, 0x53, 0xbb, 0x6b], // Cues
+        &[0x12, 0x54, 0xc3, 0x67], // Tags
+        &[0x10, 0x43, 0xa7, 0x70], // Chapters
+        &[0x11, 0x4d, 0x9b, 0x74], // SeekHead
+        &[0x1f, 0x43, 0xb6, 0x75], // Cluster
+        &[0xec],                   // Void
+    ];
+    (0..tail.len()).rev().find_map(|at| {
+        let rest = &tail[at..];
+        let [0x75, 0xa2, size, ..] = rest else {
+            return None;
+        };
+        let length = usize::from(size.checked_sub(0x80)?);
+        if !(1..=8).contains(&length) {
+            return None;
+        }
+        let value = rest.get(3..3 + length)?;
+        let after = &rest[3 + length..];
+        let ends = after.is_empty() || AFTER.iter().any(|id| after.starts_with(id));
+        // Signed; only padding at the end is ever written, and never a second of it.
+        let nanos = be(value);
+        (ends && value[0] < 0x80 && nanos < 1_000_000_000).then_some(nanos)
+    })
 }
 
 /// Bytes of a DASH M4A to leave out, so that reading starts at a later fragment.
@@ -184,7 +234,16 @@ impl Decode {
                 format = probe(media, cancel, None)?;
             }
         }
+        let priming = if params.codec == CODEC_ID_AAC {
+            let head = media.head(cancel).map_err(unreadable)?;
+            edit_start(&head).unwrap_or(AAC_PRIMING)
+        } else {
+            0
+        };
+        let duration = duration.map(|d| (d - priming as f64 / f64::from(rate)).max(0.0));
         Ok(Self {
+            priming,
+            webm_opus: params.codec == CODEC_ID_OPUS,
             decoder: decoder(params)?,
             format,
             track: track.id,
@@ -203,6 +262,24 @@ impl Decode {
             .calc_time(ts)
             .map_or(0.0, |t| t.as_secs_f64())
             + self.offset
+            - self.priming as f64 / f64::from(self.rate)
+    }
+
+    /// Frames at the end that the encoder added and the decoder gave out all the same.
+    pub fn end_padding(&self, media: &Media, cancel: &Cancel) -> usize {
+        if !self.webm_opus {
+            return 0;
+        }
+        let tail = || -> io::Result<Vec<u8>> {
+            let mut reader = media.reader(cancel.clone());
+            let length = reader.seek(SeekFrom::End(0))?;
+            reader.seek(SeekFrom::Start(length.saturating_sub(TAIL)))?;
+            let mut tail = Vec::new();
+            reader.read_to_end(&mut tail)?;
+            Ok(tail)
+        };
+        let nanos = tail().ok().and_then(|t| discard_padding(&t)).unwrap_or(0);
+        (nanos as f64 * f64::from(self.rate) / 1e9).round() as usize
     }
 
     /// The next stereo frames, interleaved; `None` at the end.
@@ -240,7 +317,7 @@ impl Decode {
             let channels = decoded.spec().channels().count().max(1);
             decoded.copy_to_vec_interleaved(&mut self.interleaved);
             let frames = self.interleaved.len() / channels;
-            let drop = if self.start > 0.0 {
+            let drop = if self.start > 0.0 || self.priming > 0 {
                 (((self.start - begins) * f64::from(self.rate))
                     .round()
                     .max(0.0) as usize)
@@ -263,7 +340,24 @@ impl Decode {
 
 #[cfg(test)]
 mod tests {
-    use super::fragment_at;
+    use super::{discard_padding, edit_start, fragment_at};
+
+    #[test]
+    fn reads_the_edit_list_and_the_end_padding() {
+        let mut elst = b"....elst\0\0\0\0\0\0\0\x02".to_vec();
+        // An empty edit, then the audio from sample 2112.
+        elst.extend([0, 0, 0, 9, 0xff, 0xff, 0xff, 0xff, 0, 1, 0, 0]);
+        elst.extend([0, 0, 0, 9, 0, 0, 0x08, 0x40, 0, 1, 0, 0]);
+        assert_eq!(edit_start(&elst), Some(2112));
+        assert_eq!(edit_start(b"no edits"), None);
+
+        let padding = [0x75, 0xa2, 0x83, 0x0f, 0x42, 0x40];
+        assert_eq!(discard_padding(&padding), Some(1_000_000));
+        let with_cues = [&padding[..], &[0x1c, 0x53, 0xbb, 0x6b, 0x80]].concat();
+        assert_eq!(discard_padding(&with_cues), Some(1_000_000));
+        // The same bytes by chance in the middle of a block are not it.
+        assert_eq!(discard_padding(&[&padding[..], &[1, 2, 3]].concat()), None);
+    }
 
     #[test]
     fn a_head_without_an_index_is_not_cut() {

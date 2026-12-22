@@ -7,9 +7,10 @@ use std::time::{Duration, Instant};
 
 use serde::Serialize;
 
-use super::core::{Core, Event};
+use super::core::{Archive, Core, Event};
 use super::media::{Limits, Network};
 use super::sink::Sink;
+use super::sound::{Sound, Transition};
 use crate::error::{Code, Result};
 
 #[derive(Debug, Clone, PartialEq)]
@@ -19,6 +20,12 @@ pub enum Command {
         url: String,
         session: u64,
     },
+    /// The stream to carry on with; its reports use `session` once it takes over.
+    Prepare {
+        url: Option<String>,
+        session: u64,
+        transition: Transition,
+    },
     Play,
     Pause,
     Seek {
@@ -26,6 +33,8 @@ pub enum Command {
         session: u64,
     },
     Volume(f32),
+    Speed(f64),
+    Sound(Sound),
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -51,6 +60,14 @@ const UPDATE: Duration = Duration::from_millis(250);
 /// Paused this long, the device is stopped.
 const IDLE: Duration = Duration::from_millis(500);
 
+/// The core has moved on, but the end of the last Track is still queued.
+struct Switch {
+    /// Frames written from the new one.
+    after: usize,
+    from: f64,
+    duration: f64,
+}
+
 type Open = Box<dyn FnMut() -> Result<Box<dyn Sink>>>;
 
 struct Runtime {
@@ -59,6 +76,9 @@ struct Runtime {
     sink: Option<Box<dyn Sink>>,
     report: Box<dyn Fn(Report)>,
     session: u64,
+    /// The session of the prepared stream.
+    prepared: u64,
+    switch: Option<Switch>,
     volume: f32,
     /// The core finished, but the last of it is still queued.
     ending: bool,
@@ -74,7 +94,10 @@ impl Runtime {
             session: self.session,
             kind,
             position: self.position(),
-            duration: self.core.duration(),
+            duration: self
+                .switch
+                .as_ref()
+                .map_or_else(|| self.core.duration(), |s| s.duration),
             message,
             code,
         });
@@ -83,7 +106,11 @@ impl Runtime {
     /// Where the listener is: the core is ahead by what is queued.
     fn position(&self) -> f64 {
         let queued = self.sink.as_ref().map_or(0, |s| s.queued());
-        (self.core.position() - queued as f64 / f64::from(self.core.rate())).max(0.0)
+        let (end, ahead) = match &self.switch {
+            Some(switch) => (switch.from, queued.saturating_sub(switch.after)),
+            None => (self.core.position(), queued),
+        };
+        (end - ahead as f64 * self.core.speed() / f64::from(self.core.rate())).max(0.0)
     }
 
     /// The output, opened again if the last one was lost.
@@ -106,6 +133,17 @@ impl Runtime {
         self.sink.is_some()
     }
 
+    /// The listener has reached the new Track.
+    fn switched(&mut self) {
+        if self.switch.take().is_some() {
+            self.session = self.session.max(self.prepared);
+            self.send("advanced", None, None);
+            if self.core.duration() > 0.0 {
+                self.send("durationchange", None, None);
+            }
+        }
+    }
+
     fn flush(&mut self) {
         (self.ending, self.starving) = (false, false);
         if let Some(sink) = &mut self.sink {
@@ -117,6 +155,7 @@ impl Runtime {
         match command {
             Command::Load { url, session } => {
                 self.session = session;
+                self.switch = None;
                 self.flush();
                 self.core.stop();
                 if self.output() {
@@ -137,11 +176,24 @@ impl Runtime {
                     sink.set_paused(true);
                 }
             }
+            Command::Prepare {
+                url,
+                session,
+                transition,
+            } => {
+                if url.is_some() {
+                    self.prepared = session;
+                }
+                self.core.prepare(url, transition);
+            }
             Command::Seek { seconds, session } => {
+                self.switched();
                 self.session = session;
                 self.flush();
                 self.core.seek(seconds);
             }
+            Command::Speed(speed) => self.core.set_speed(speed),
+            Command::Sound(sound) => self.core.set_sound(&sound),
             Command::Volume(volume) => {
                 self.volume = volume;
                 if let Some(sink) = &mut self.sink {
@@ -161,20 +213,46 @@ impl Runtime {
                 sink.set_paused(false);
             }
         }
-        let Some(sink) = &mut self.sink else {
+        let Some(mut sink) = self.sink.as_mut() else {
             return;
         };
+        let mut events = Vec::new();
         loop {
             let frames = sink.free().min(BLOCK);
             // Also while full or paused, so headers are read.
             let got = self.core.render(&mut self.block[..frames * 2]);
-            if got == 0 {
+            let mut after = got;
+            for event in self.core.take_events() {
+                if let Event::Advanced { at, from, duration } = event {
+                    after = got - at;
+                    self.switch = Some(Switch {
+                        after: 0,
+                        from,
+                        duration,
+                    });
+                } else {
+                    events.push(event);
+                }
+            }
+            if let Some(switch) = &mut self.switch {
+                switch.after += after;
+            }
+            if got > 0 {
+                sink.write(&self.block[..got * 2]);
+            }
+            let queued = sink.queued();
+            if self.switch.as_ref().is_some_and(|s| queued <= s.after) {
+                self.switched();
+            }
+            if got == 0 || self.sink.is_none() {
                 break;
             }
-            sink.write(&self.block[..got * 2]);
+            sink = self.sink.as_mut().expect("checked above");
         }
-        for event in self.core.take_events() {
+        for event in events {
             match event {
+                // The new Track's own come with "advanced".
+                Event::LoadedMetadata | Event::DurationChange if self.switch.is_some() => {}
                 Event::LoadedMetadata => self.send("loadedmetadata", None, None),
                 Event::DurationChange => self.send("durationchange", None, None),
                 Event::Playing => {
@@ -184,6 +262,7 @@ impl Runtime {
                 Event::Waiting => self.starving = true,
                 Event::Ended => self.ending = true,
                 Event::Failed(e) => self.send("error", Some(e.message), Some(e.code)),
+                Event::Advanced { .. } => {}
             }
         }
         // Only silence that is heard is worth a spinner.
@@ -237,17 +316,24 @@ impl Runtime {
 /// Starts the engine thread. It ends when the sender is dropped.
 pub fn spawn(
     network: Arc<dyn Network>,
+    archive: Option<Box<dyn Archive>>,
     open: impl FnMut() -> Result<Box<dyn Sink>> + Send + 'static,
     report: impl Fn(Report) + Send + 'static,
 ) -> Sender<Command> {
     let (sender, commands) = channel();
     std::thread::spawn(move || {
+        let mut core = Core::new(network, Limits::default(), 48_000);
+        if let Some(archive) = archive {
+            core.set_archive(archive);
+        }
         Runtime {
-            core: Core::new(network, Limits::default(), 48_000),
+            core,
             open: Box::new(open),
             sink: None,
             report: Box::new(report),
             session: 0,
+            prepared: 0,
+            switch: None,
             volume: 1.0,
             ending: false,
             updated: Instant::now(),

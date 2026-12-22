@@ -1,4 +1,5 @@
 /** The IPC for the user's own listening data; the rest of the door is in `api.ts`. */
+import type { Tone } from "./reorder";
 import { call, type Playlist, type Track } from "./api";
 import type { Play } from "../player/listen";
 import type { QueueState } from "./queue";
@@ -24,7 +25,8 @@ export interface Stats {
 export type Rule =
   | { kind: "liked"; value: boolean }
   | { kind: "plays"; op: "atLeast" | "atMost"; count: number; days: number | null }
-  | { kind: "artist"; name: string; exclude: boolean };
+  | { kind: "artist"; name: string; exclude: boolean }
+  | { kind: "bpm"; min: number; max: number };
 
 export interface RulePlaylist {
   id: string;
@@ -46,6 +48,9 @@ export const RESTORED = "kumo:restored";
 export const HISTORY_CHANGED = "kumo:history";
 
 export const dataApi = {
+  tones: (videoIds: string[]) => call<Tone[]>("analysis_get", { videoIds }),
+  runAnalysis: (videoIds: string[]) => call<void>("analysis_run", { videoIds }),
+  stopAnalysis: () => call<void>("analysis_stop"),
   mixes: () => call<{ mixes: Mix[]; discovery: boolean }>("mixes_list"),
   discovery: () => call<Track[]>("mixes_discovery"),
   saveMix: (name: string, tracks: Track[]) => call<Playlist>("mixes_save", { name, tracks }),

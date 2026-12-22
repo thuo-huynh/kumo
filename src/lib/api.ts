@@ -148,6 +148,37 @@ export interface Settings {
   skipExplicit: boolean;
   /** "native" is the Rust engine (ADR-0006). */
   audioEngine: "webview" | "native";
+  /** The equalizer is only heard through the native engine. */
+  eqEnabled: boolean;
+  /** dB per band, lowest first; empty is flat. */
+  eqGains: number[];
+  eqPresets: EqPreset[];
+  /** Every Track at about the same loudness (native engine). */
+  normalize: boolean;
+  /** Seconds of crossfade between Tracks (native engine); 0 is gapless. */
+  crossfadeSec: number;
+  /** Beat-matched transitions where both tempos are sure (native engine). */
+  autoMix: boolean;
+  /** Percent of normal speed; 0 means 100. */
+  playbackSpeed: number;
+}
+
+export interface EqPreset {
+  name: string;
+  gains: number[];
+}
+
+/** How the prepared Track is to follow the one playing. */
+export interface Transition {
+  /** Seconds; 0 is gapless. */
+  crossfade: number;
+  autoMix: boolean;
+}
+
+/** What the native engine is told about the sound. */
+export interface EngineSound {
+  eq: number[];
+  normalize: boolean;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -174,6 +205,13 @@ export const DEFAULT_SETTINGS: Settings = {
   proxy: "",
   skipExplicit: false,
   audioEngine: "webview",
+  eqEnabled: false,
+  eqGains: [],
+  eqPresets: [],
+  normalize: false,
+  crossfadeSec: 0,
+  autoMix: false,
+  playbackSpeed: 100,
 };
 
 export interface Accent {
@@ -327,10 +365,14 @@ export const api = {
   exportBackup: () => call<string>("backup_export"),
   restoreBackup: (data: Uint8Array) => call<void>("backup_restore", { data: Array.from(data) }),
   engineLoad: (url: string, session: number) => call<void>("engine_load", { url, session }),
+  enginePrepare: (url: string | null, session: number, transition: Transition) =>
+    call<void>("engine_prepare", { url, session, transition }),
   enginePlay: () => call<void>("engine_play"),
   enginePause: () => call<void>("engine_pause"),
   engineSeek: (seconds: number, session: number) => call<void>("engine_seek", { seconds, session }),
+  engineSpeed: (speed: number) => call<void>("engine_speed", { speed }),
   engineVolume: (volume: number) => call<void>("engine_volume", { volume }),
+  engineSound: (sound: EngineSound) => call<void>("engine_sound", { sound }),
   mediaControls: (now: NowPlayingInfo | null) => call<void>("media_controls", { now }),
   remoteStatus: () => call<RemoteStatus>("remote_status"),
   setRemoteEnabled: (enabled: boolean) => call<RemoteStatus>("remote_set_enabled", { enabled }),

@@ -113,6 +113,34 @@ export function isAtEnd(state: QueueState): boolean {
   return state.order.length === 0 || (state.position >= state.order.length - 1 && state.repeat !== "all");
 }
 
+/** Whether `next` is the Track after this one on the same Album, in the Album's order. */
+export function runsOn(state: QueueState, next: QueueState): boolean {
+  const here = state.order[state.position];
+  const there = next.order[next.position];
+  const album = (track?: Track) => track?.album && (track.album.browseId ?? track.album.title);
+  const same = album(state.items[here]);
+  return there === here + 1 && !!same && same === album(next.items[there]);
+}
+
+/** The Tracks after the current one, in play order. */
+export function upcoming(state: QueueState): Track[] {
+  return state.order.slice(state.position + 1).map((i) => state.items[i]);
+}
+
+/** Puts the Tracks after the current one in the order of `tracks`; the current stays. */
+export function reorderUpcoming(state: QueueState, tracks: Track[]): QueueState {
+  const later = state.order.slice(state.position + 1);
+  const taken = new Set<number>();
+  const found = tracks.flatMap((track) => {
+    const index = later.find((i) => !taken.has(i) && state.items[i].videoId === track.videoId);
+    if (index === undefined) return [];
+    taken.add(index);
+    return [index];
+  });
+  const rest = later.filter((i) => !taken.has(i));
+  return { ...state, order: [...state.order.slice(0, state.position + 1), ...found, ...rest] };
+}
+
 export function previous(state: QueueState): QueueState {
   if (state.order.length === 0) return state;
   if (state.position > 0) return { ...state, position: state.position - 1 };

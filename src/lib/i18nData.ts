@@ -14,7 +14,7 @@ const vi = {
     none: "Chưa có Track nào khớp.", save: "Lưu", add: "Thêm điều kiện", remove: "Bỏ điều kiện", invalid: "Hãy đặt tên, và điền tên Artist nếu dùng.",
     condition: "Điều kiện", liked: "Đã Like", plays: "Số lần nghe", artist: "Artist", is: "Có", isNot: "Không",
     comparison: "So sánh", atLeast: "Ít nhất", atMost: "Nhiều nhất", days: "Trong số ngày gần đây (trống: mọi lúc)",
-    contains: "Tên chứa", excludes: "Tên không chứa", artistName: "Tên Artist", deleteTitle: "Xoá “{{name}}”?",
+    contains: "Tên chứa", bpm: "BPM", min: "BPM từ", max: "BPM đến", excludes: "Tên không chứa", artistName: "Tên Artist", deleteTitle: "Xoá “{{name}}”?",
   },
   stats: {
     title: "Thống kê", week: "7 ngày", month: "30 ngày", all: "Tất cả",
@@ -56,7 +56,7 @@ const en: typeof vi = {
     none: "No Track matches yet.", save: "Save", add: "Add condition", remove: "Remove condition", invalid: "Give it a name, and an Artist name where one is asked.",
     condition: "Condition", liked: "Liked", plays: "Plays", artist: "Artist", is: "Is", isNot: "Is not",
     comparison: "Comparison", atLeast: "At least", atMost: "At most", days: "In the last days (empty: ever)",
-    contains: "Name contains", excludes: "Name does not contain", artistName: "Artist name", deleteTitle: "Delete “{{name}}”?",
+    bpm: "BPM", min: "BPM from", max: "BPM to", contains: "Name contains", excludes: "Name does not contain", artistName: "Artist name", deleteTitle: "Delete “{{name}}”?",
   },
   stats: {
     title: "Statistics", week: "7 days", month: "30 days", all: "All time",

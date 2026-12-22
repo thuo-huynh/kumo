@@ -2,13 +2,14 @@
  * Where the sound comes out. The Player only ever sees one `AudioEngine`; this one passes
  * it to the engine in use, so moving to a phone and back keeps the Track and the position.
  */
-import type { AudioEngine, EngineEvent } from "./engine";
+import type { Transition } from "../lib/api";
+import type { AudioEngine, EngineEvent, EngineHandler } from "./engine";
 
-const EVENTS: EngineEvent[] = ["ended", "timeupdate", "loadedmetadata", "durationchange", "playing", "waiting", "error"];
+const EVENTS: EngineEvent[] = ["ended", "timeupdate", "loadedmetadata", "durationchange", "playing", "waiting", "error", "advanced"];
 
 export class OutputEngine implements AudioEngine {
   private active: AudioEngine;
-  private handlers = new Map<EngineEvent, (() => void)[]>();
+  private handlers = new Map<EngineEvent, EngineHandler[]>();
   private attached = new WeakSet<AudioEngine>();
   private url = "";
   private wanted = false;
@@ -23,11 +24,12 @@ export class OutputEngine implements AudioEngine {
   private attach(engine: AudioEngine) {
     if (this.attached.has(engine)) return;
     this.attached.add(engine);
-    for (const event of EVENTS) engine.on(event, () => engine === this.active && this.emit(event));
+    for (const event of EVENTS) engine.on(event, (url) => engine === this.active && this.emit(event, url));
   }
 
-  private emit(event: EngineEvent) {
-    for (const handler of this.handlers.get(event) ?? []) handler();
+  private emit(event: EngineEvent, url?: string) {
+    if (url !== undefined) this.url = url;
+    for (const handler of this.handlers.get(event) ?? []) handler(url);
   }
 
   /** Moves playback to `next`, or back to this computer when omitted. */
@@ -49,6 +51,9 @@ export class OutputEngine implements AudioEngine {
     this.url = url;
     this.active.load(url);
   }
+  prepare(url: string | null, transition?: Transition) {
+    this.active.prepare?.(url, transition);
+  }
   play() {
     this.wanted = true;
     return this.active.play();
@@ -59,6 +64,10 @@ export class OutputEngine implements AudioEngine {
   }
   seek(sec: number) {
     this.active.seek(sec);
+  }
+  /** A phone plays at its own, normal speed. */
+  setSpeed(speed: number) {
+    this.local.setSpeed?.(speed);
   }
   setVolume(volume: number) {
     this.volume = volume;
@@ -80,7 +89,7 @@ export class OutputEngine implements AudioEngine {
   getErrorCode() {
     return this.active.getErrorCode?.();
   }
-  on(event: EngineEvent, handler: () => void) {
+  on(event: EngineEvent, handler: EngineHandler) {
     this.handlers.set(event, [...(this.handlers.get(event) ?? []), handler]);
   }
 }

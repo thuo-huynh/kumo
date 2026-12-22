@@ -1,6 +1,11 @@
 //! IPC for the user's own listening data.
 
-use tauri::State;
+use std::sync::Arc;
+
+use tauri::{Emitter, Manager, State};
+
+use crate::analysis::{self, TrackTone};
+use crate::engine::media::Cancel;
 
 use crate::error::Result;
 use crate::history::Play;
@@ -119,4 +124,64 @@ pub async fn mixes_discovery(state: State<'_, AppState>) -> Result<Vec<Track>> {
 #[tauri::command]
 pub fn mixes_save(state: State<AppState>, name: String, tracks: Vec<Track>) -> Result<Playlist> {
     state.library.save_as_playlist(&name, &tracks)
+}
+
+#[tauri::command]
+pub fn analysis_get(state: State<AppState>, video_ids: Vec<String>) -> Result<Vec<TrackTone>> {
+    state.library.tones(&video_ids)
+}
+
+/// The batch analysis under way, to stop it.
+#[derive(Default)]
+pub struct Analysing(std::sync::Mutex<Option<Cancel>>);
+
+impl Analysing {
+    fn replace(&self, next: Option<Cancel>) {
+        let mut current = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(old) = std::mem::replace(&mut *current, next) {
+            old.cancel();
+        }
+    }
+}
+
+#[derive(Clone, serde::Serialize)]
+struct Progress {
+    done: usize,
+    total: usize,
+}
+
+/// Fetches and analyses, in the background, those not analysed yet. Progress comes on
+/// the "analysis" event.
+#[tauri::command]
+pub fn analysis_run(
+    app: tauri::AppHandle,
+    analysing: State<Analysing>,
+    video_ids: Vec<String>,
+) -> Result<()> {
+    let network = Arc::new(crate::engine::ipc::network(&app)?);
+    let cancel = Cancel::default();
+    analysing.replace(Some(cancel.clone()));
+    std::thread::spawn(move || {
+        crate::engine::job::give_way();
+        let state = app.state::<AppState>();
+        let url_of = |video: &str| {
+            tauri::async_runtime::block_on(state.streams.resolve(video, false)).map(|s| s.url)
+        };
+        analysis::run(
+            &state.library,
+            &video_ids,
+            network,
+            url_of,
+            &cancel,
+            |done, total| {
+                let _ = app.emit("analysis", Progress { done, total });
+            },
+        );
+    });
+    Ok(())
+}
+
+#[tauri::command]
+pub fn analysis_stop(analysing: State<Analysing>) {
+    analysing.replace(None);
 }

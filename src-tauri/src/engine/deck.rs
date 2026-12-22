@@ -81,13 +81,32 @@ fn run(
     let mut resample = (decode.rate != rate)
         .then(|| Resample::new(decode.rate, rate))
         .transpose()?;
-    while let Some(block) = decode.next_block()? {
-        let audio = match &mut resample {
-            Some(resample) => resample.push(block)?,
-            None => block.to_vec(),
+    // The newest frames are held back: the end of the file may say some are padding.
+    let held = decode.rate as usize / 8 * 2;
+    let mut waiting: Vec<f32> = Vec::new();
+    loop {
+        let block = decode.next_block()?;
+        let ended = block.is_none();
+        waiting.extend_from_slice(block.unwrap_or_default());
+        let out = if ended {
+            let padding = decode.end_padding(media, cancel) * 2;
+            waiting.truncate(waiting.len().saturating_sub(padding));
+            waiting.len()
+        } else {
+            waiting.len().saturating_sub(held)
         };
-        if !audio.is_empty() && sender.send(Block::Audio(audio)).is_err() {
-            return Ok(());
+        if out > 0 {
+            let audio = match &mut resample {
+                Some(resample) => resample.push(&waiting[..out])?,
+                None => waiting[..out].to_vec(),
+            };
+            waiting.drain(..out);
+            if !audio.is_empty() && sender.send(Block::Audio(audio)).is_err() {
+                return Ok(());
+            }
+        }
+        if ended {
+            break;
         }
     }
     if let Some(mut resample) = resample {

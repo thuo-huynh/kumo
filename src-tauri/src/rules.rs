@@ -1,10 +1,5 @@
 //! Rule-based playlists: saved conditions, matched against the Library and the
 //! history every time the list is opened, so it is never stale.
-//!
-//! A BPM rule waits for the analysis of #74. It needs: a `bpm: Option<f64>` on
-//! `Candidate`, filled in `candidates` from the analysis table; a `Rule::Bpm { min, max }`
-//! variant (a Track not yet analysed does not match); and its row in the editor,
-//! `RuleEditor.tsx`.
 
 use std::collections::{BTreeMap, HashSet};
 
@@ -40,6 +35,11 @@ pub enum Rule {
         name: String,
         exclude: bool,
     },
+    /// Its tempo is in this range. A Track not analysed yet does not match.
+    Bpm {
+        min: u32,
+        max: u32,
+    },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
@@ -64,6 +64,8 @@ pub struct Candidate {
     pub liked_at: Option<i64>,
     /// The start of every listen that counted, oldest first.
     pub plays: Vec<i64>,
+    /// Once analysed, and only where there is a beat.
+    pub bpm: Option<f64>,
 }
 
 /// Every Track in a Library playlist or in the history, by videoId.
@@ -81,6 +83,7 @@ pub fn candidates(library: &LibraryRepo) -> Result<Vec<Candidate>> {
                 track: track_from(r)?,
                 liked_at: r.get("liked_at")?,
                 plays: Vec::new(),
+                bpm: None,
             })
         })?;
         for row in rows {
@@ -95,9 +98,16 @@ pub fn candidates(library: &LibraryRepo) -> Result<Vec<Candidate>> {
                 track: listen.track.clone(),
                 liked_at: None,
                 plays: Vec::new(),
+                bpm: None,
             });
         if listen.counted {
             candidate.plays.push(listen.started_at);
+        }
+    }
+    let ids: Vec<String> = all.keys().cloned().collect();
+    for tone in library.tones(&ids)? {
+        if let Some(candidate) = all.get_mut(&tone.video_id) {
+            candidate.bpm = tone.bpm;
         }
     }
     Ok(all.into_values().collect())
@@ -123,6 +133,10 @@ fn matches(rule: &Rule, c: &Candidate, now: i64) -> bool {
                 .any(|a| a.to_lowercase().contains(&wanted));
             found != *exclude
         }
+        Rule::Bpm { min, max } => c.bpm.is_some_and(|bpm| {
+            // As shown, which is rounded.
+            (f64::from(*min)..=f64::from(*max)).contains(&bpm.round())
+        }),
     }
 }
 
@@ -308,6 +322,23 @@ mod tests {
         assert_eq!(repo.rule_page(&saved).unwrap().tracks.len(), 2);
         repo.toggle_liked(&track("liked", "Kumo Band")).unwrap();
         assert_eq!(repo.rule_page(&saved).unwrap().tracks.len(), 1);
+    }
+
+    #[test]
+    fn a_tempo_rule_matches_only_what_was_analysed() {
+        let (_dir, repo) = repo();
+        for id in ["slow", "fast", "unknown"] {
+            repo.toggle_liked(&track(id, "A")).unwrap();
+        }
+        for (id, bpm) in [("slow", 89.6), ("fast", 140.0)] {
+            let analysis = crate::engine::analysis::Analysis {
+                bpm: Some(bpm),
+                ..Default::default()
+            };
+            repo.save_analysis(id, &analysis).unwrap();
+        }
+        let range = Rule::Bpm { min: 90, max: 100 };
+        assert_eq!(ids(&repo, &[range]), ["slow"]);
     }
 
     #[test]

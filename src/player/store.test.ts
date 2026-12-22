@@ -11,7 +11,7 @@ class FakeAudioEngine implements AudioEngine {
   duration = 100;
   volume = 1;
   muted = false;
-  private handlers = new Map<EngineEvent, () => void>();
+  private handlers = new Map<EngineEvent, (url?: string) => void>();
   load(url: string) {
     this.url = url;
     this.position = 0;
@@ -41,11 +41,11 @@ class FakeAudioEngine implements AudioEngine {
   getError() {
     return "MediaError 4";
   }
-  on(event: EngineEvent, handler: () => void) {
+  on(event: EngineEvent, handler: (url?: string) => void) {
     this.handlers.set(event, handler);
   }
-  emit(event: EngineEvent) {
-    this.handlers.get(event)?.();
+  emit(event: EngineEvent, url?: string) {
+    this.handlers.get(event)?.(url);
   }
 }
 
@@ -378,5 +378,156 @@ describe("several Queues", () => {
     expect(t.state().activeQueue).toBe(first);
     expect(t.current()).toBe("a");
     expect(t.state().queues).toHaveLength(1);
+  });
+});
+
+describe("the next Track, prepared ahead", () => {
+  /** An engine that can carry straight on into what it was given. */
+  class Gapless extends FakeAudioEngine {
+    prepared: string | null = null;
+    loads = 0;
+    load(url: string) {
+      super.load(url);
+      this.loads++;
+      this.prepared = null;
+    }
+    fade = 0;
+    prepare(url: string | null, transition?: { crossfade: number }) {
+      this.prepared = url;
+      this.fade = transition?.crossfade ?? 0;
+    }
+    /** Carries on into the prepared stream, as the native engine does by itself. */
+    advance() {
+      this.url = this.prepared!;
+      this.prepared = null;
+      this.position = 0;
+      this.emit("advanced", this.url);
+    }
+  }
+  const open = async (skip: string[] = []) => {
+    const engine = new Gapless();
+    const record = vi.fn();
+    const player = createPlayer(
+      engine,
+      async (id) => ({ url: `u:${id}`, mimeType: "audio/webm" }),
+      undefined,
+      (t) => skip.includes(t.videoId),
+      record,
+    ).usePlayer;
+    const state = () => player.getState();
+    state().playQueue(tracks, 0);
+    await flush();
+    const playTo = async (sec: number) => {
+      for (let at = engine.position + 1; at <= sec; at++) {
+        engine.position = at;
+        engine.emit("timeupdate");
+      }
+      await flush();
+    };
+    const current = () => currentTrack(state().queue)?.videoId;
+    return { engine, record, state, playTo, current, skip };
+  };
+
+  it("is prepared past halfway and taken over without a load", async () => {
+    const t = await open();
+    await t.playTo(30);
+    expect(t.engine.prepared).toBeNull();
+    await t.playTo(99);
+    expect(t.engine.prepared).toBe("u:b");
+    t.engine.advance();
+    expect([t.current(), t.state().status, t.engine.loads]).toEqual(["b", "playing", 1]);
+    // The one before was heard to its end.
+    expect(t.record.mock.calls.at(-1)![0]).toMatchObject({ track: { videoId: "a" }, finished: true });
+  });
+
+  it("follows changes to the Queue made after it was prepared", async () => {
+    const t = await open();
+    await t.playTo(60);
+    t.state().playNext({ ...tracks[0], videoId: "x" });
+    await flush();
+    expect(t.engine.prepared).toBe("u:x");
+    t.state().removeAt(1);
+    await flush();
+    expect(t.engine.prepared).toBe("u:b");
+    t.state().jumpTo(2);
+    await flush();
+    await t.playTo(60);
+    // The last Track of the Queue: nothing follows it, until Repeat does.
+    expect(t.engine.prepared).toBeNull();
+    t.state().cycleRepeat();
+    await flush();
+    expect(t.engine.prepared).toBe("u:a");
+    t.state().cycleRepeat();
+    await flush();
+    expect(t.engine.prepared).toBe("u:c");
+    t.engine.advance();
+    expect(t.current()).toBe("c");
+  });
+
+  it("follows Shuffle and passes over what is blocked", async () => {
+    const t = await open(["b"]);
+    await t.playTo(60);
+    expect(t.engine.prepared).toBe("u:c");
+    t.skip.length = 0;
+    await t.playTo(61);
+    expect(t.engine.prepared).toBe("u:b");
+    vi.spyOn(Math, "random").mockReturnValue(0);
+    t.state().toggleShuffle();
+    await flush();
+    const { order, items, position } = t.state().queue;
+    expect(t.engine.prepared).toBe(`u:${items[order[position + 1]].videoId}`);
+    vi.restoreAllMocks();
+  });
+
+  it("loads the right Track if the engine carried on into a stale one", async () => {
+    const t = await open();
+    await t.playTo(60);
+    const stale = t.engine.prepared!;
+    t.state().playNext({ ...tracks[0], videoId: "x" });
+    // The engine moved on before it heard of the change.
+    t.engine.prepared = stale;
+    t.engine.advance();
+    await flush();
+    expect([t.current(), t.engine.url, t.state().status]).toEqual(["x", "u:x", "playing"]);
+  });
+});
+
+describe("crossfade", () => {
+  const onAlbum = (videoId: string, album?: string): Track => ({
+    ...tracks[0],
+    videoId,
+    ...(album && { album: { browseId: album, title: album } }),
+  });
+
+  it("is asked for, except between Tracks that follow each other on an Album", async () => {
+    const engine = new FakeAudioEngine();
+    const prepare = vi.fn();
+    Object.assign(engine, { prepare });
+    let seconds = 6;
+    const player = createPlayer(
+      engine,
+      async (id) => ({ url: `u:${id}`, mimeType: "audio/webm" }),
+      undefined,
+      undefined,
+      undefined,
+      () => ({ crossfade: seconds, autoMix: true }),
+    ).usePlayer;
+    const prepared = async (queue: Track[], at = 0) => {
+      player.getState().playQueue(queue, at);
+      await flush();
+      engine.position = 60;
+      engine.emit("timeupdate");
+      await flush();
+      return prepare.mock.calls.at(-1)![1];
+    };
+    const straight = { crossfade: 0, autoMix: false };
+    expect(await prepared([onAlbum("a", "X"), onAlbum("b", "X")])).toEqual(straight);
+    expect(await prepared([onAlbum("a", "X"), onAlbum("b", "Y")])).toEqual({ crossfade: 6, autoMix: true });
+    expect(await prepared([onAlbum("a"), onAlbum("b")])).toEqual({ crossfade: 6, autoMix: true });
+    // A change of the setting is heard at the next Track change.
+    seconds = 3;
+    engine.emit("timeupdate");
+    await flush();
+    expect(prepare.mock.calls.at(-1)![1].crossfade).toBe(3);
   });
 });

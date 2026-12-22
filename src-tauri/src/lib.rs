@@ -1,4 +1,5 @@
 pub mod accent;
+pub mod analysis;
 pub mod backup;
 pub mod catalog;
 mod commands;
@@ -17,8 +18,8 @@ pub mod model;
 pub mod output;
 pub mod proxy;
 pub mod queues;
-pub mod rules;
 pub mod remote;
+pub mod rules;
 pub mod settings;
 pub mod sponsor;
 pub mod stats;
@@ -189,6 +190,7 @@ pub fn run() {
                 relay,
             });
             app.manage(engine::ipc::Handle::default());
+            app.manage(data_commands::Analysing::default());
             let remote =
                 remote::commands::Remote::new(app.handle(), &app.state::<AppState>().data_dir);
             app.manage(remote);

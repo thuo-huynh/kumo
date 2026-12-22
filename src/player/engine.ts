@@ -1,4 +1,4 @@
-import type { ErrorCode } from "../lib/api";
+import type { ErrorCode, Transition } from "../lib/api";
 
 export type EngineEvent =
   | "ended"
@@ -7,7 +7,12 @@ export type EngineEvent =
   | "durationchange"
   | "playing"
   | "waiting"
-  | "error";
+  | "error"
+  /** The prepared stream took over; the handler is given its URL. */
+  | "advanced";
+
+/** What an engine tells; only "advanced" says more than that it happened. */
+export type EngineHandler = (url?: string) => void;
 
 export interface AudioEngine {
   load(url: string): void;
@@ -24,7 +29,14 @@ export interface AudioEngine {
   getErrorCode?(): ErrorCode | undefined;
   /** Lets go of the stream, when another engine takes over. */
   release?(): void;
-  on(event: EngineEvent, handler: () => void): void;
+  on(event: EngineEvent, handler: EngineHandler): void;
+  /**
+   * The stream to carry straight on with when this one ends, or null to take that back.
+   * An engine without it just ends.
+   */
+  /** Plays faster or slower, the pitch staying as it is. */
+  setSpeed?(speed: number): void;
+  prepare?(url: string | null, transition?: Transition): void;
 }
 
 /** HTML5 audio. The WebView streams with HTTP Range requests; nothing is written to disk. */
@@ -58,6 +70,12 @@ export class HtmlAudioEngine implements AudioEngine {
 
   setMuted(muted: boolean) {
     this.audio.muted = muted;
+  }
+
+  setSpeed(speed: number) {
+    // `load` puts the rate back to the default one. Pitch is preserved by default.
+    this.audio.defaultPlaybackRate = speed;
+    this.audio.playbackRate = speed;
   }
 
   release() {
