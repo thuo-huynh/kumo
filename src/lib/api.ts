@@ -349,6 +349,7 @@ export const api = {
   exportBackup: () => call<string>("backup_export"),
   restoreBackup: (data: Uint8Array) => call<void>("backup_restore", { data: Array.from(data) }),
   engineLoad: (url: string, session: number) => call<void>("engine_load", { url, session }),
+  enginePrepare: (url: string | null, session: number) => call<void>("engine_prepare", { url, session }),
   enginePlay: () => call<void>("engine_play"),
   enginePause: () => call<void>("engine_pause"),
   engineSeek: (seconds: number, session: number) => call<void>("engine_seek", { seconds, session }),

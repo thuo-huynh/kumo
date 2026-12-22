@@ -62,6 +62,16 @@ pub fn engine_load(app: AppHandle, handle: State<Handle>, url: String, session: 
 }
 
 #[tauri::command]
+pub fn engine_prepare(
+    app: AppHandle,
+    handle: State<Handle>,
+    url: Option<String>,
+    session: u64,
+) -> Result<()> {
+    send(app, handle, Command::Prepare { url, session })
+}
+
+#[tauri::command]
 pub fn engine_play(app: AppHandle, handle: State<Handle>) -> Result<()> {
     send(app, handle, Command::Play)
 }

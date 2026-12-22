@@ -13,6 +13,7 @@ use kumo_lib::error::{AppError, Code};
 const OPUS: &[u8] = include_bytes!("fixtures/audio/steps.webm");
 const AAC: &[u8] = include_bytes!("fixtures/audio/steps.m4a");
 const QUIET: &[u8] = include_bytes!("fixtures/audio/quiet.webm");
+const TAILED: &[u8] = include_bytes!("fixtures/audio/tail.webm");
 const RATE: u32 = 48_000;
 const LIMITS: Limits = Limits {
     chunk: 4096,
@@ -34,6 +35,7 @@ impl Network for Files {
             "opus" => OPUS,
             "aac" => AAC,
             "quiet" => QUIET,
+            "tail" => TAILED,
             "junk" => &[7u8; 9000],
             _ => return Err(FetchError::Failed("no such file".into())),
         };
@@ -377,6 +379,8 @@ fn a_far_seek_asks_for_that_part_and_not_for_what_is_before_it() {
         // Little read-ahead: four chunks.
         let limits = Limits { keep: 8, ..LIMITS };
         let mut core = Core::new(network.clone(), limits, RATE);
+        // Decoding ahead would read the middle before the seek is asked for.
+        core.set_hold(0.0);
         core.load(url.into());
         core.play();
         render(&mut core, 0.2);
@@ -552,4 +556,112 @@ fn normalization_brings_a_loud_and_a_quiet_track_together_without_clipping() {
     let mut plain = playing("opus");
     let (decoded, _) = render(&mut plain, 20.0);
     assert_eq!(normalized("opus", false), decoded);
+}
+
+/// All of `url`, from the start.
+fn whole(url: &str) -> Vec<f32> {
+    render(&mut playing(url), 30.0).0
+}
+
+#[test]
+fn encoder_delay_and_padding_are_not_played() {
+    // Opus says how much to discard; 12 s come out to the sample.
+    assert_eq!(whole("opus").len(), 12 * RATE as usize * 2);
+    // AAC starts with 1024 samples of delay, and its padding is silence.
+    let aac = whole("aac");
+    let frames = aac.len() as i64 / 2;
+    assert!((frames - 12 * i64::from(RATE)).abs() < 300, "{frames}");
+    // The first tone is there from the first millisecond.
+    assert!(rms(&aac, 0.0) > 0.3);
+    assert!(aac[..96].iter().any(|s| s.abs() > 0.2));
+}
+
+#[test]
+fn the_prepared_stream_follows_without_a_gap() {
+    for (first, second) in [("opus", "aac"), ("aac", "quiet")] {
+        let apart = [whole(first), whole(second)].concat();
+        let mut core = playing(first);
+        core.prepare(Some(second.into()));
+        let (joined, events) = render(&mut core, 40.0);
+        assert_eq!(joined.len(), apart.len(), "{first} {second}");
+        assert!(joined == apart, "{first} {second}");
+        let advanced = events
+            .iter()
+            .filter(|e| matches!(e, Event::Advanced { .. }))
+            .count();
+        assert_eq!(advanced, 1);
+        assert!(matches!(events.last(), Some(Event::Ended)));
+    }
+}
+
+#[test]
+fn a_prepared_stream_can_be_changed_or_taken_back() {
+    let mut core = playing("opus");
+    core.prepare(Some("aac".into()));
+    render(&mut core, 1.0);
+    core.prepare(Some("quiet".into()));
+    let (out, _) = render(&mut core, 40.0);
+    assert_eq!(out.len(), 19 * RATE as usize * 2);
+
+    let mut core = playing("opus");
+    core.prepare(Some("aac".into()));
+    render(&mut core, 1.0);
+    core.prepare(None);
+    let (out, events) = render(&mut core, 40.0);
+    assert_eq!(out.len(), 11 * RATE as usize * 2);
+    assert!(!has(&events, |e| matches!(e, Event::Advanced { .. })));
+
+    // One that cannot be read is left to the usual load.
+    let mut core = playing("opus");
+    core.prepare(Some("junk".into()));
+    let (_, events) = render(&mut core, 40.0);
+    assert!(matches!(events.last(), Some(Event::Ended)), "{events:?}");
+}
+
+#[test]
+fn silence_at_the_end_of_a_track_is_left_out() {
+    // 2 s of tone and 3 s of nothing.
+    let out = whole("tail");
+    let seconds = out.len() as f64 / 2.0 / f64::from(RATE);
+    assert!((seconds - 2.0).abs() < 0.1, "{seconds}");
+}
+
+#[test]
+fn the_engine_thread_says_when_the_next_track_is_the_one_heard() {
+    let (report, reports) = std::sync::mpsc::channel();
+    let commands = runtime::spawn(
+        Arc::new(Files::default()),
+        move || {
+            Ok(Box::new(Memory {
+                queued: Default::default(),
+                played: Default::default(),
+            }) as Box<dyn Sink>)
+        },
+        move |r: Report| {
+            let _ = report.send(r);
+        },
+    );
+    let send = |c| commands.send(c).unwrap();
+    send(Command::Load {
+        url: "opus".into(),
+        session: 1,
+    });
+    send(Command::Prepare {
+        url: Some("quiet".into()),
+        session: 2,
+    });
+    send(Command::Play);
+    let mut all = Vec::new();
+    while all.last().is_none_or(|r: &Report| r.kind != "ended") {
+        all.push(reports.recv_timeout(Duration::from_secs(10)).unwrap());
+    }
+    let at = all.iter().position(|r| r.kind == "advanced").unwrap();
+    assert!(all[..at].iter().all(|r| r.session == 1));
+    assert!(all[at..].iter().all(|r| r.session == 2));
+    // The one before ran to its end; the new one starts at its own start.
+    assert!((all[at - 1].position - 12.0).abs() < 0.5);
+    assert!(all[at - 1].duration > 11.0);
+    assert!(all[at].position < 0.3, "{:?}", all[at]);
+    assert!((all[at].duration - 8.0).abs() < 0.1, "{:?}", all[at]);
+    assert!((all.last().unwrap().position - 8.0).abs() < 0.1);
 }

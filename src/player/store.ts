@@ -58,12 +58,16 @@ export function createPlayer(
   /** Kept apart so a new second does not re-render the Queue or Library (ADR-0004). */
   const useProgress = create(() => ({ positionSec: 0, durationSec: 0 }));
 
+  let onQueue = () => {};
   const usePlayer = create<PlayerState>()((set, get) => {
     let generation = 0;
     let wantPlay = false;
     /** The stream for the current Track is in the engine. */
     let loaded = false;
-    let prefetched = false;
+    /** Past halfway: what comes next is kept ready. */
+    let armed = false;
+    /** What was made ready, and its URL once the engine has it. */
+    let ready: { id: string; url?: string } | null = null;
     /** The current Track waits, not loaded, until Play is pressed. */
     let parked = false;
     /** Where the Track being loaded is to start. */
@@ -90,7 +94,8 @@ export function createPlayer(
       const track = q.currentTrack(get().queue);
       const mine = ++generation;
       loaded = false;
-      prefetched = false;
+      armed = false;
+      ready = null;
       parked = false;
       startAt = at;
       engine.pause();
@@ -164,10 +169,36 @@ export function createPlayer(
       return true;
     };
 
-    const nextTrack = () => {
-      const { queue } = get();
-      const next = passing(queue, q.next);
-      return next.position === queue.position ? undefined : q.currentTrack(next);
+    /** The Queue as it will be when the current Track ends; null if it stops there. */
+    const following = (queue: q.QueueState) => {
+      if (queue.repeat === "one") return queue;
+      if (q.isAtEnd(queue)) return null;
+      const next = passing(queue, q.advance);
+      return next === queue ? null : next;
+    };
+
+    /**
+     * Keeps the resolver and the engine ready for what the current Track leads to. An
+     * engine that cannot carry on by itself only gets the resolver's cache warmed.
+     */
+    const prepare = () => {
+      if (!armed || !loaded) return;
+      const next = following(get().queue);
+      const id = next ? q.currentTrack(next)!.videoId : "";
+      if (ready?.id === id) return;
+      // Taken back at once, so the engine never carries on into the wrong one.
+      if (ready?.url) engine.prepare?.(null);
+      const wanted: typeof ready = (ready = { id });
+      const mine = generation;
+      if (!id) return;
+      resolve(id).then(
+        (stream) => {
+          if (ready !== wanted || mine !== generation) return;
+          wanted.url = stream.url;
+          engine.prepare?.(stream.url);
+        },
+        () => {},
+      );
     };
 
     const syncProgress = () => {
@@ -183,12 +214,29 @@ export function createPlayer(
       const duration = engine.getDuration();
       const playing = q.currentTrack(get().queue);
       if (playing && get().status === "playing") listen.tick(playing, engine.getPosition(), duration);
-      if (!prefetched && duration > 0 && engine.getPosition() / duration >= 0.5) {
-        prefetched = true;
-        const upcoming = nextTrack();
-        // Warms the resolver's cache only; no audio bytes are fetched.
-        if (upcoming) resolve(upcoming.videoId).catch(() => {});
+      if (duration > 0 && engine.getPosition() / duration >= 0.5) armed = true;
+      // Each time, as what is blocked can change under it.
+      prepare();
+    });
+    engine.on("advanced", (url) => {
+      if (!loaded) return;
+      listen.end(true);
+      const next = following(get().queue);
+      const expected = ready?.url;
+      armed = false;
+      ready = null;
+      if (!next) {
+        engine.pause();
+        wantPlay = false;
+        set({ status: "paused" });
+        return;
       }
+      set({ queue: next });
+      // The Queue changed as the engine was carrying on into the old choice.
+      if (url !== expected) return void load();
+      generation++;
+      startAt = 0;
+      syncProgress();
     });
     engine.on("durationchange", () => loaded && syncProgress());
     engine.on("loadedmetadata", () => loaded && syncProgress());
@@ -222,6 +270,7 @@ export function createPlayer(
         }
       }
     });
+    onQueue = prepare;
     document.addEventListener("visibilitychange", () => {
       if (!document.hidden && loaded) syncProgress();
     });
@@ -325,18 +374,15 @@ export function createPlayer(
       },
       toggleShuffle() {
         set({ queue: q.toggleShuffle(get().queue) });
-        prefetched = false;
       },
       cycleRepeat() {
         const { queue } = get();
         set({ queue: q.setRepeat(queue, REPEAT[(REPEAT.indexOf(queue.repeat) + 1) % REPEAT.length]) });
-        prefetched = false;
       },
       playNext(track) {
         const { queue } = get();
         if (queue.order.length === 0) return get().playQueue([track]);
         set({ queue: q.playNext(queue, track) });
-        prefetched = false;
       },
       addToQueue(track) {
         const { queue } = get();
@@ -349,7 +395,6 @@ export function createPlayer(
         const wasLast = position === queue.order.length - 1;
         const playing = wantPlay;
         set({ queue: q.removeAt(queue, position) });
-        prefetched = false;
         if (!current) return;
         // Removing the current Track moves on; past the end it stays stopped.
         void load();
@@ -366,6 +411,8 @@ export function createPlayer(
       },
     };
   });
+
+  usePlayer.subscribe((state, before) => state.queue !== before.queue && onQueue());
 
   return { usePlayer, useProgress };
 }

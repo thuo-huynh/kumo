@@ -15,3 +15,4 @@ pub mod media;
 pub mod runtime;
 pub mod sink;
 pub mod sound;
+mod stream;

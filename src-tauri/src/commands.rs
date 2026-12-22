@@ -538,6 +538,7 @@ pub fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static 
         backup_export,
         backup_restore,
         crate::engine::ipc::engine_load,
+        crate::engine::ipc::engine_prepare,
         crate::engine::ipc::engine_play,
         crate::engine::ipc::engine_pause,
         crate::engine::ipc::engine_seek,
