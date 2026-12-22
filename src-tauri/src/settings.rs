@@ -1,6 +1,7 @@
 use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 
 use crate::error::{AppError, Code, Result};
 
@@ -37,6 +38,21 @@ pub struct Settings {
     pub accent_mode: AccentMode,
 }
 
+/// Applies the stored fields one at a time, so a bad one cannot reset the others.
+fn lenient(stored: serde_json::Map<String, Value>) -> Settings {
+    let mut settings = Settings::default();
+    for (key, value) in stored {
+        let Ok(Value::Object(mut candidate)) = serde_json::to_value(settings) else {
+            break;
+        };
+        candidate.insert(key, value);
+        if let Ok(next) = serde_json::from_value(Value::Object(candidate)) {
+            settings = next;
+        }
+    }
+    settings
+}
+
 pub struct SettingsRepo {
     path: PathBuf,
 }
@@ -46,11 +62,13 @@ impl SettingsRepo {
         Self { path }
     }
 
-    /// A missing or unreadable file, or an unknown value, gives the defaults.
+    /// A missing or unreadable file gives the defaults. A value this version does not
+    /// understand resets only its own field.
     pub fn get(&self) -> Settings {
         std::fs::read(&self.path)
             .ok()
             .and_then(|bytes| serde_json::from_slice(&bytes).ok())
+            .map(lenient)
             .unwrap_or_default()
     }
 
@@ -88,7 +106,11 @@ mod tests {
         assert!(!path.with_extension("json.tmp").exists());
         std::fs::write(&path, "{ nope").unwrap();
         assert_eq!(repo.get(), Settings::default());
-        std::fs::write(&path, r#"{"language":"fr"}"#).unwrap();
-        assert_eq!(repo.get(), Settings::default());
+        std::fs::write(&path, r#"{"language":"fr","theme":"light","gone":1}"#).unwrap();
+        let kept = Settings {
+            theme: Theme::Light,
+            ..Settings::default()
+        };
+        assert_eq!(repo.get(), kept);
     }
 }

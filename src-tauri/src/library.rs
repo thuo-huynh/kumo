@@ -171,16 +171,10 @@ fn playlist_from(row: &Row) -> rusqlite::Result<Playlist> {
     })
 }
 
-impl LibraryRepo {
-    pub fn open(path: &Path) -> Result<Self> {
-        if let Some(parent) = path.parent() {
-            std::fs::create_dir_all(parent)?;
-        }
-        let db = Connection::open(path)?;
-        db.pragma_update(None, "foreign_keys", true)?;
-        db.query_row("PRAGMA journal_mode = WAL", [], |_| Ok(()))?;
-        db.execute_batch(
-            "CREATE TABLE IF NOT EXISTS tracks (
+/// Schema steps in order. `PRAGMA user_version` counts the ones already applied, so a
+/// step is never edited once released: add a new one. The first is the M1 schema,
+/// which M1 created without a version, hence `IF NOT EXISTS`.
+const MIGRATIONS: &[&str] = &["CREATE TABLE IF NOT EXISTS tracks (
                 video_id TEXT PRIMARY KEY, title TEXT NOT NULL, artists_json TEXT NOT NULL,
                 artist_id TEXT, album_browse_id TEXT, album_title TEXT,
                 duration_sec INTEGER NOT NULL, thumbnail_url TEXT, explicit INTEGER NOT NULL);
@@ -199,8 +193,28 @@ impl LibraryRepo {
                 channel_id TEXT PRIMARY KEY, name TEXT NOT NULL, thumbnail_url TEXT,
                 followed_at INTEGER NOT NULL);
              CREATE TABLE IF NOT EXISTS catalog_cache (
-                key TEXT PRIMARY KEY, payload_json TEXT NOT NULL, fetched_at INTEGER NOT NULL);",
-        )?;
+                key TEXT PRIMARY KEY, payload_json TEXT NOT NULL, fetched_at INTEGER NOT NULL);"];
+
+fn migrate(db: &Connection) -> Result<()> {
+    let applied: u32 = db.query_row("PRAGMA user_version", [], |r| r.get(0))?;
+    for (index, step) in MIGRATIONS.iter().enumerate().skip(applied as usize) {
+        let tx = db.unchecked_transaction()?;
+        tx.execute_batch(step)?;
+        tx.pragma_update(None, "user_version", index as u32 + 1)?;
+        tx.commit()?;
+    }
+    Ok(())
+}
+
+impl LibraryRepo {
+    pub fn open(path: &Path) -> Result<Self> {
+        if let Some(parent) = path.parent() {
+            std::fs::create_dir_all(parent)?;
+        }
+        let db = Connection::open(path)?;
+        db.pragma_update(None, "foreign_keys", true)?;
+        db.query_row("PRAGMA journal_mode = WAL", [], |_| Ok(()))?;
+        migrate(&db)?;
         db.execute(
             "INSERT OR IGNORE INTO playlists (id, name, is_liked, created_at, updated_at)
              VALUES (?1, 'Liked Songs', 1, ?2, ?2)",
@@ -468,6 +482,27 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let repo = LibraryRepo::open(&dir.path().join("kumo.db")).unwrap();
         (dir, repo)
+    }
+
+    #[test]
+    fn upgrades_an_unversioned_m1_database_and_keeps_its_data() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("kumo.db");
+        {
+            let db = Connection::open(&path).unwrap();
+            db.execute_batch(MIGRATIONS[0]).unwrap();
+            db.execute("INSERT INTO playlists VALUES ('p', 'Old', 0, 1, 1)", [])
+                .unwrap();
+        }
+        for _ in 0..2 {
+            let repo = LibraryRepo::open(&path).unwrap();
+            assert!(repo.playlists().unwrap().iter().any(|p| p.name == "Old"));
+            let version: u32 = repo
+                .db()
+                .query_row("PRAGMA user_version", [], |r| r.get(0))
+                .unwrap();
+            assert_eq!(version as usize, MIGRATIONS.len());
+        }
     }
 
     fn track(id: &str) -> Track {
