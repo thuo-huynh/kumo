@@ -108,6 +108,28 @@ export interface Accent {
   headerWash: string;
 }
 
+export interface LyricLine {
+  timeMs: number;
+  text: string;
+}
+
+export interface Lyrics {
+  status: "synced" | "plain" | "instrumental" | "none" | "disabled";
+  lines: LyricLine[];
+  plain?: string;
+  /** Added to every line's time; positive shows the words later. */
+  offsetMs: number;
+}
+
+export interface LyricsCandidate {
+  id: number;
+  title: string;
+  artist: string;
+  album?: string;
+  durationSec: number;
+  synced: boolean;
+}
+
 export interface StreamInfo {
   url: string;
   mimeType: string;
@@ -170,6 +192,13 @@ export const api = {
   toggleFollowedArtist: (artist: ArtistSummary) => call<boolean>("library_followed_artist_toggle", { artist }),
   settings: () => call<Settings>("settings_get"),
   saveSettings: (settings: Settings) => call<void>("settings_set", { settings }),
+  lyrics: (track: Track) => call<Lyrics>("lyrics_get", { track }),
+  lyricsCandidates: (track: Track) => call<LyricsCandidate[]>("lyrics_candidates", { track }),
+  chooseLyrics: (videoId: string, id: number) => call<void>("lyrics_choose", { videoId, id }),
+  importLyrics: (videoId: string, text: string) => call<void>("lyrics_import", { videoId, text }),
+  setLyricsOffset: (videoId: string, offsetMs: number) => call<void>("lyrics_set_offset", { videoId, offsetMs }),
+  setLyricsDisabled: (videoId: string, disabled: boolean) => call<void>("lyrics_set_disabled", { videoId, disabled }),
+  saveShareCard: (png: Uint8Array) => call<string>("lyrics_save_card", { png: Array.from(png) }),
   accentFromCover: (coverUrl: string, mode: "dark" | "light") =>
     call<Accent>("accent_from_cover", { coverUrl, mode }),
 };

@@ -1,0 +1,83 @@
+import { useEffect, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
+import CloseIcon from "../assets/icons/close.svg?react";
+import LyricsIcon from "../assets/icons/lyrics.svg?react";
+import { useNowTrack } from "../lib/useNowTrack";
+import { useUi } from "../stores/ui";
+import { Cover } from "./Cover";
+import { LyricsPanel } from "./Lyrics";
+import { Progress, Transport } from "./PlayerBar";
+import { IconButton } from "./ui";
+
+const close = () => useUi.setState({ nowPlaying: false });
+
+/** Covers the Shell below the title bar. A gradient, not a blur (ADR-0004). */
+export function NowPlaying() {
+  const { t } = useTranslation();
+  const track = useNowTrack();
+  const [showLyrics, setShowLyrics] = useState(true);
+  const [karaoke, setKaraoke] = useState(false);
+  const panel = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const before = document.activeElement as HTMLElement | null;
+    panel.current?.focus();
+    return () => before?.focus();
+  }, []);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      // An open menu or dialog takes its own Escape first.
+      if (e.key !== "Escape" || e.defaultPrevented) return;
+      if (karaoke) setKaraoke(false);
+      else close();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [karaoke]);
+
+  return (
+    <div
+      ref={panel}
+      role="dialog"
+      aria-label={t("nowPlaying.title")}
+      tabIndex={-1}
+      className="absolute inset-0 z-30 flex flex-col bg-bg-base outline-none"
+      style={{
+        backgroundImage:
+          "radial-gradient(120% 90% at 20% 10%, color-mix(in srgb, var(--k-accent-base) 28%, transparent), transparent 70%)",
+      }}
+    >
+      <div className="flex justify-end gap-1 p-3">
+        {track && (
+          <IconButton label={t("lyrics.title")} active={showLyrics} onClick={() => setShowLyrics(!showLyrics)}>
+            <LyricsIcon className="size-4" />
+          </IconButton>
+        )}
+        <IconButton label={t("nowPlaying.close")} onClick={close}>
+          <CloseIcon className="size-4" />
+        </IconButton>
+      </div>
+
+      <div className="flex min-h-0 flex-1 items-stretch justify-center gap-12 px-12">
+        {!karaoke && (
+          <div className="flex min-w-0 flex-col items-center justify-center gap-5">
+            {track && <Cover url={track.thumbnailUrl} size={360} alt={track.album?.title ?? track.title} />}
+            <div className="max-w-[360px] text-center">
+              <h2 className="font-display truncate text-[28px] font-extrabold">{track?.title ?? t("player.empty")}</h2>
+              <p className="truncate text-fg-secondary">{track?.artists.join(", ")}</p>
+            </div>
+          </div>
+        )}
+        {track && (showLyrics || karaoke) && (
+          <LyricsPanel key={track.videoId} track={track} karaoke={karaoke} onKaraoke={setKaraoke} />
+        )}
+      </div>
+
+      <div className="mx-auto flex w-full max-w-2xl flex-col items-center gap-2 px-6 pt-3 pb-6">
+        <Transport />
+        <Progress />
+      </div>
+    </div>
+  );
+}

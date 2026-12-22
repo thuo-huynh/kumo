@@ -11,6 +11,7 @@ import BackIcon from "./assets/icons/chevron-left.svg?react";
 import ForwardIcon from "./assets/icons/chevron-right.svg?react";
 import markUrl from "../assets/brand/kumo-mark.svg";
 import { AddToPlaylistDialog } from "./components/dialogs";
+import { NowPlaying } from "./components/NowPlaying";
 import { PlayerBar } from "./components/PlayerBar";
 import { QueuePanel } from "./components/QueuePanel";
 import { Skeleton } from "./components/PageState";
@@ -48,14 +49,17 @@ export function Shell() {
   const navigate = useNavigate();
   const queueOpen = useUi((s) => s.queueOpen);
   useAccentFromCover();
+  const nowPlaying = useUi((s) => s.nowPlaying);
   const playbackError = usePlayer((s) => (s.status === "error" ? s.error : null));
   useEffect(() => {
     // Not `t`: it changes with the language, which would repeat the toast.
     if (playbackError) toast(i18n.t(`error.${playbackError.code}`), "error");
   }, [playbackError]);
   return (
-    <div className="flex h-full flex-col bg-bg-base">
-      <div className="flex min-h-0 flex-1">
+    <div className="relative flex h-full flex-col bg-bg-base">
+      {nowPlaying && <NowPlaying />}
+      {/* Covered by Now Playing, so out of the tab order while it is open. */}
+      <div className="flex min-h-0 flex-1" inert={nowPlaying}>
         <aside className="flex w-60 shrink-0 flex-col gap-6 border-r border-hairline-subtle bg-bg-raised px-4 pt-6">
           <div className="flex items-center gap-2.5">
             <img src={markUrl} alt="" className="h-9 w-9" />
@@ -100,7 +104,9 @@ export function Shell() {
         </main>
         {queueOpen && <QueuePanel />}
       </div>
-      <PlayerBar />
+      <div inert={nowPlaying}>
+        <PlayerBar />
+      </div>
       <AddToPlaylistDialog />
       <Toaster />
     </div>

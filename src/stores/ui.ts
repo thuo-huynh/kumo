@@ -12,6 +12,7 @@ let nextId = 1;
 export const useUi = create(() => ({
   toasts: [] as Toast[],
   queueOpen: false,
+  nowPlaying: false,
   /** The Track waiting for the "add to Library playlist" dialog. */
   addingTrack: null as Track | null,
 }));

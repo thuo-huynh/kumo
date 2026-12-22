@@ -27,6 +27,16 @@ pub struct PlaylistPage {
     pub tracks: Vec<Track>,
 }
 
+/// What is remembered about one video's lyrics.
+#[derive(Debug, Clone, Default)]
+pub struct StoredLyrics {
+    pub synced: Option<String>,
+    pub plain: Option<String>,
+    pub instrumental: bool,
+    pub offset_ms: i64,
+    pub disabled: bool,
+}
+
 pub struct LibraryRepo {
     db: Mutex<Connection>,
 }
@@ -174,7 +184,8 @@ fn playlist_from(row: &Row) -> rusqlite::Result<Playlist> {
 /// Schema steps in order. `PRAGMA user_version` counts the ones already applied, so a
 /// step is never edited once released: add a new one. The first is the M1 schema,
 /// which M1 created without a version, hence `IF NOT EXISTS`.
-const MIGRATIONS: &[&str] = &["CREATE TABLE IF NOT EXISTS tracks (
+const MIGRATIONS: &[&str] = &[
+    "CREATE TABLE IF NOT EXISTS tracks (
                 video_id TEXT PRIMARY KEY, title TEXT NOT NULL, artists_json TEXT NOT NULL,
                 artist_id TEXT, album_browse_id TEXT, album_title TEXT,
                 duration_sec INTEGER NOT NULL, thumbnail_url TEXT, explicit INTEGER NOT NULL);
@@ -193,7 +204,12 @@ const MIGRATIONS: &[&str] = &["CREATE TABLE IF NOT EXISTS tracks (
                 channel_id TEXT PRIMARY KEY, name TEXT NOT NULL, thumbnail_url TEXT,
                 followed_at INTEGER NOT NULL);
              CREATE TABLE IF NOT EXISTS catalog_cache (
-                key TEXT PRIMARY KEY, payload_json TEXT NOT NULL, fetched_at INTEGER NOT NULL);"];
+                key TEXT PRIMARY KEY, payload_json TEXT NOT NULL, fetched_at INTEGER NOT NULL);",
+    "CREATE TABLE lyrics (
+        video_id TEXT PRIMARY KEY, synced TEXT, plain TEXT,
+        instrumental INTEGER NOT NULL DEFAULT 0, offset_ms INTEGER NOT NULL DEFAULT 0,
+        disabled INTEGER NOT NULL DEFAULT 0);",
+];
 
 fn migrate(db: &Connection) -> Result<()> {
     let applied: u32 = db.query_row("PRAGMA user_version", [], |r| r.get(0))?;
@@ -444,6 +460,41 @@ impl LibraryRepo {
             })?
             .collect::<rusqlite::Result<_>>()?;
         Ok(rows)
+    }
+
+    pub fn lyrics(&self, video_id: &str) -> Result<Option<StoredLyrics>> {
+        Ok(self
+            .db()
+            .query_row(
+                "SELECT synced, plain, instrumental, offset_ms, disabled
+                 FROM lyrics WHERE video_id = ?1",
+                [video_id],
+                |r| {
+                    Ok(StoredLyrics {
+                        synced: r.get(0)?,
+                        plain: r.get(1)?,
+                        instrumental: r.get(2)?,
+                        offset_ms: r.get(3)?,
+                        disabled: r.get(4)?,
+                    })
+                },
+            )
+            .optional()?)
+    }
+
+    pub fn save_lyrics(&self, video_id: &str, l: &StoredLyrics) -> Result<()> {
+        self.db().execute(
+            "INSERT OR REPLACE INTO lyrics VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+            params![
+                video_id,
+                l.synced,
+                l.plain,
+                l.instrumental,
+                l.offset_ms,
+                l.disabled
+            ],
+        )?;
+        Ok(())
     }
 
     /// Cached Catalog JSON no older than `max_age_ms`.

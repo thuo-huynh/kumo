@@ -1,0 +1,6 @@
+[
+  {"id": 1, "trackName": "Song", "artistName": "Artist", "duration": 320, "syncedLyrics": "[00:01.00]Another recording"},
+  {"id": 2, "trackName": "Song", "artistName": "Artist", "albumName": "Record", "duration": 201.4, "syncedLyrics": "[00:01.00]Right one", "plainLyrics": "Right one"},
+  {"id": 3, "trackName": "Song", "artistName": "Artist", "duration": 200, "syncedLyrics": null, "plainLyrics": "Words only"},
+  {"id": 4, "trackName": "Song", "artistName": "Artist", "duration": 200, "syncedLyrics": null, "plainLyrics": null}
+]

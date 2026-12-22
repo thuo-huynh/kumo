@@ -1,12 +1,13 @@
 //! Thin IPC wrappers: validate, call a service, return `{ code, message }` errors.
 
 use serde::{de::DeserializeOwned, Serialize};
-use tauri::State;
+use tauri::{Manager, State};
 
 use crate::accent::{self, Accent, Mode};
 use crate::catalog::Filter;
 use crate::error::{AppError, Code, Result};
 use crate::library::{Playlist, PlaylistPage};
+use crate::lyrics::{self, Candidate, Lyrics};
 use crate::model::*;
 use crate::settings::Settings;
 use crate::stream::StreamInfo;
@@ -227,6 +228,56 @@ async fn accent_from_cover(
     Ok(accent)
 }
 
+#[tauri::command]
+async fn lyrics_get(state: State<'_, AppState>, track: Track) -> Result<Lyrics> {
+    required(&track.video_id, "videoId")?;
+    lyrics::load(&state.lyrics, &state.library, &track).await
+}
+
+#[tauri::command]
+async fn lyrics_candidates(state: State<'_, AppState>, track: Track) -> Result<Vec<Candidate>> {
+    lyrics::candidates(&state.lyrics, &track).await
+}
+
+#[tauri::command]
+async fn lyrics_choose(state: State<'_, AppState>, video_id: String, id: i64) -> Result<()> {
+    let video_id = required(&video_id, "videoId")?;
+    lyrics::choose(&state.lyrics, &state.library, video_id, id).await
+}
+
+#[tauri::command]
+fn lyrics_import(state: State<AppState>, video_id: String, text: String) -> Result<()> {
+    lyrics::import(&state.library, required(&video_id, "videoId")?, &text)
+}
+
+#[tauri::command]
+fn lyrics_set_offset(state: State<AppState>, video_id: String, offset_ms: i64) -> Result<()> {
+    lyrics::set_offset(&state.library, required(&video_id, "videoId")?, offset_ms)
+}
+
+#[tauri::command]
+fn lyrics_set_disabled(state: State<AppState>, video_id: String, disabled: bool) -> Result<()> {
+    lyrics::set_disabled(&state.library, required(&video_id, "videoId")?, disabled)
+}
+
+/// Writes a share card into Pictures\Kumo and returns where it went.
+#[tauri::command]
+fn lyrics_save_card(app: tauri::AppHandle, png: Vec<u8>) -> Result<String> {
+    if png.len() > 8 * 1024 * 1024 || !png.starts_with(b"\x89PNG\r\n\x1a\n") {
+        return Err(AppError::new(Code::InvalidInput, "Not a share card image"));
+    }
+    let dir = app
+        .path()
+        .picture_dir()
+        .map_err(|e| AppError::new(Code::Internal, e.to_string()))?
+        .join("Kumo");
+    std::fs::create_dir_all(&dir)?;
+    let stamp = chrono::Local::now().format("%Y%m%d-%H%M%S%3f");
+    let path = dir.join(format!("lyrics-{stamp}.png"));
+    std::fs::write(&path, png)?;
+    Ok(path.to_string_lossy().into_owned())
+}
+
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct AppInfo {
@@ -272,5 +323,12 @@ pub fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static 
         settings_get,
         settings_set,
         accent_from_cover,
+        lyrics_get,
+        lyrics_candidates,
+        lyrics_choose,
+        lyrics_import,
+        lyrics_set_offset,
+        lyrics_set_disabled,
+        lyrics_save_card,
     ]
 }

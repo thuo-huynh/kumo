@@ -4,6 +4,7 @@ mod commands;
 pub mod covers;
 pub mod error;
 pub mod library;
+pub mod lyrics;
 pub mod model;
 pub mod settings;
 pub mod stream;
@@ -24,6 +25,7 @@ pub struct AppState {
     library: LibraryRepo,
     settings: SettingsRepo,
     covers: CoverCache<Http>,
+    lyrics: lyrics::Lrclib,
     accents: std::sync::Mutex<std::collections::HashMap<(String, bool), accent::Accent>>,
     data_dir: std::path::PathBuf,
 }
@@ -79,6 +81,11 @@ pub fn run() {
                             .timeout(Duration::from_secs(20))
                             .build()?,
                     ),
+                ),
+                lyrics: lyrics::Lrclib(
+                    reqwest::Client::builder()
+                        .timeout(Duration::from_secs(15))
+                        .build()?,
                 ),
                 accents: Default::default(),
                 data_dir,

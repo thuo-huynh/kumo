@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Providers, routes } from "./App";
 import { api, ApiError, DEFAULT_SETTINGS, toApiError, type Track } from "./lib/api";
 import i18n from "./lib/i18n";
-import { usePlayer } from "./player/store";
+import { usePlayer, useProgress } from "./player/store";
 import { useSettings } from "./stores/settings";
 import { useUi } from "./stores/ui";
 import { emptyQueue } from "./lib/queue";
@@ -71,7 +71,8 @@ beforeEach(async () => {
   };
   invoke.mockReset().mockImplementation(reply());
   usePlayer.setState({ queue: emptyQueue(), status: "idle", error: null });
-  useUi.setState({ toasts: [], queueOpen: false, addingTrack: null });
+  useProgress.setState({ positionSec: 0, durationSec: 0 });
+  useUi.setState({ toasts: [], nowPlaying: false, queueOpen: false, addingTrack: null });
   useSettings.setState({ ...DEFAULT_SETTINGS, language: "en" });
   await i18n.changeLanguage("en");
 });
@@ -321,5 +322,74 @@ describe("Settings", () => {
     await vi.waitFor(() => expect(accent()).toBe("#ff0000"));
     fireEvent.click(screen.getByRole("radio", { name: "Fixed (Sky)" }));
     expect(accent()).toBe("");
+  });
+});
+
+describe("Now Playing", () => {
+  const lines = [
+    { timeMs: 1000, text: "First line" },
+    { timeMs: 5000, text: "Second line" },
+  ];
+  const show = async () => {
+    open("/album/MPRE1");
+    fireEvent.click(await button("Play Song a"));
+    fireEvent.click(screen.getByRole("button", { name: "Open Now Playing" }));
+    return screen.getByRole("dialog", { name: "Now Playing" });
+  };
+
+  beforeEach(() => {
+    replies.lyrics_get = { status: "synced", lines, offsetMs: 0 };
+    replies.lyrics_set_offset = null;
+    replies.lyrics_set_disabled = null;
+    replies.lyrics_import = null;
+  });
+
+  it("opens from the player bar and closes with Escape", async () => {
+    const view = await show();
+    expect(within(view).getByRole("heading", { name: "Song a" })).toBeInTheDocument();
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(screen.queryByRole("dialog", { name: "Now Playing" })).toBeNull();
+  });
+
+  it("marks the sung line, seeks on a click and shifts the offset", async () => {
+    await show();
+    await screen.findByRole("button", { name: "First line" });
+    act(() => useProgress.setState({ positionSec: 6 }));
+    expect(screen.getByRole("button", { name: "Second line" })).toHaveAttribute("aria-current", "true");
+    const seek = vi.spyOn(usePlayer.getState(), "seek");
+    fireEvent.click(screen.getByRole("button", { name: "First line" }));
+    expect(seek).toHaveBeenCalledWith(1);
+    seek.mockRestore();
+    fireEvent.click(screen.getByRole("button", { name: "Lyrics 0.5 s later" }));
+    await vi.waitFor(() => expect(called("lyrics_set_offset")).toEqual([{ videoId: "a", offsetMs: 500 }]));
+  });
+
+  it("says when there are no lyrics", async () => {
+    replies.lyrics_get = { status: "none", lines: [], offsetMs: 0 };
+    await show();
+    expect(await screen.findByText("No lyrics found.")).toBeInTheDocument();
+  });
+
+  it("shows a lyrics network error with retry", async () => {
+    replies.lyrics_get = { code: "network", message: "offline" };
+    await show();
+    expect(await screen.findByRole("alert", {}, { timeout: 4000 })).toHaveTextContent("Network error");
+  });
+
+  it("turns lyrics off and loads an .lrc file", async () => {
+    await show();
+    fireEvent.click(await button("Turn off for this Track"));
+    await vi.waitFor(() => expect(called("lyrics_set_disabled")).toEqual([{ videoId: "a", disabled: true }]));
+    const input = screen.getByLabelText("Load an .lrc file", { selector: "input" });
+    fireEvent.change(input, { target: { files: [{ text: async () => "[00:01]x" }] } });
+    await vi.waitFor(() => expect(called("lyrics_import")).toEqual([{ videoId: "a", text: "[00:01]x" }]));
+  });
+
+  it("switches karaoke and leaves it with Escape before closing", async () => {
+    const view = await show();
+    fireEvent.click(await button("Karaoke"));
+    expect(within(view).queryByRole("heading", { name: "Song a" })).toBeNull();
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(within(view).getByRole("heading", { name: "Song a" })).toBeInTheDocument();
   });
 });

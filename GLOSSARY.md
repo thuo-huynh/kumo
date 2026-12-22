@@ -82,6 +82,14 @@ _Avoid_: Loop, lặp lại
 Trạng thái và màn hình của Track đang phát: tiêu đề, Artist, ảnh bìa, tiến độ và điều khiển phát.
 _Avoid_: Đang phát, player (khi nói về màn hình hoặc trạng thái)
 
+**Lyrics**:
+Lời của một Track, lấy từ nguồn lời bên ngoài hoặc từ file `.lrc` người dùng nạp.
+_Avoid_: Lời bài hát (khi đặt tên trong code), subtitle
+
+**Synced lyrics**:
+Lyrics có mốc thời gian theo từng dòng, nên biết được dòng đang hát.
+_Avoid_: Karaoke (đó là cách hiển thị Synced lyrics toàn màn hình)
+
 ### Giao diện
 
 **Accent**:
