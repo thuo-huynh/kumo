@@ -1,0 +1,67 @@
+{
+ "header": {
+  "musicImmersiveHeaderRenderer": {
+   "title": {
+    "runs": [
+     {
+      "text": "Rick Astley"
+     }
+    ]
+   },
+   "playButton": {
+    "buttonRenderer": {
+     "style": "STYLE_DARK_ON_WHITE",
+     "size": "SIZE_DEFAULT",
+     "text": {
+      "runs": [
+       {
+        "text": "Shuffle"
+       }
+      ]
+     },
+     "icon": {
+      "iconType": "MUSIC_SHUFFLE"
+     },
+     "navigationEndpoint": {
+      "watchEndpoint": {
+       "videoId": "OFMthc9YkOw",
+       "playlistId": "RDAOt6MUSQI0t_Ts2EDUDWGRhQ",
+       "params": "wAEB8gECGAE%3D"
+      }
+     },
+     "accessibilityData": {
+      "accessibilityData": {
+       "label": "Shuffle"
+      }
+     }
+    }
+   },
+   "startRadioButton": {
+    "buttonRenderer": {
+     "text": {
+      "runs": [
+       {
+        "text": "Mix"
+       }
+      ]
+     },
+     "icon": {
+      "iconType": "MIX"
+     },
+     "navigationEndpoint": {
+      "watchEndpoint": {
+       "videoId": "BQWv4_OcSmM",
+       "playlistId": "RDEMt6MUSQI0t_Ts2EDUDWGRhQ",
+       "params": "wAEB"
+      }
+     },
+     "accessibilityData": {
+      "accessibilityData": {
+       "label": "Mix"
+      }
+     }
+    }
+   }
+  }
+ }
+}

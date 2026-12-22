@@ -1,6 +1,7 @@
 pub mod accent;
 pub mod analysis;
 pub mod backup;
+pub mod blend;
 pub mod catalog;
 mod commands;
 pub mod covers;
@@ -20,6 +21,7 @@ pub mod output;
 pub mod profile;
 pub mod proxy;
 pub mod queues;
+pub mod radio;
 pub mod remote;
 pub mod rules;
 pub mod settings;

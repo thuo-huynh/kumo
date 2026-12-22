@@ -1,6 +1,7 @@
 //! A host and guests through a broker in memory, which records all it is given.
 
 use super::*;
+use crate::blend::{Artist, Favourite, Summary};
 
 type Subscriber = (String, mpsc::Sender<LinkEvent>);
 
@@ -268,4 +269,88 @@ async fn leaving_is_announced_and_the_host_leaving_ends_the_room() {
     p.host.leave().await;
     settle().await;
     assert!(p.guest_events.all().contains(&JamEvent::Ended));
+}
+
+fn taste(id: &str) -> Summary {
+    Summary {
+        artists: vec![Artist {
+            name: "Secret artist".into(),
+            weight: 1.0,
+        }],
+        tracks: vec![Favourite {
+            track: track(id),
+            weight: 1.0,
+        }],
+    }
+}
+
+fn blends(events: &Events) -> Vec<Blend> {
+    events
+        .all()
+        .into_iter()
+        .filter_map(|e| match e {
+            JamEvent::Blend { blend } => Some(blend),
+            _ => None,
+        })
+        .collect()
+}
+
+#[tokio::test]
+async fn a_blend_waits_for_both_and_both_get_the_same_one() {
+    let p = party(Permission::Listen).await;
+    p.guest.blend(taste("guests")).await.unwrap();
+    settle().await;
+    assert!(p.host_events.all().contains(&JamEvent::BlendOffer {
+        from: "Secret guest".into()
+    }));
+    assert!(blends(&p.host_events).is_empty() && blends(&p.guest_events).is_empty());
+
+    p.host.blend(taste("hosts")).await.unwrap();
+    settle().await;
+    let made = blends(&p.host_events);
+    assert_eq!(made, blends(&p.guest_events));
+    assert_eq!(made.len(), 1);
+    assert_eq!(made[0].names, ["Secret host", "Secret guest"]);
+    assert_eq!(made[0].score, 70);
+    assert_eq!(made[0].tracks.len(), 2);
+    // The broker carried it sealed.
+    for (_, payload) in p.broker.log() {
+        assert!(!String::from_utf8_lossy(&payload).contains("Secret artist"));
+    }
+}
+
+#[tokio::test]
+async fn the_host_agreeing_first_shares_nothing_until_the_guest_does() {
+    let p = party(Permission::Add).await;
+    let sent = p.broker.log().len();
+    p.host.blend(taste("hosts")).await.unwrap();
+    settle().await;
+    assert_eq!(p.broker.log().len(), sent);
+    p.guest.blend(taste("guests")).await.unwrap();
+    settle().await;
+    assert_eq!(blends(&p.guest_events).len(), 1);
+}
+
+#[tokio::test]
+async fn consent_does_not_pass_to_whoever_joins_next_and_three_is_too_many() {
+    let p = party(Permission::Add).await;
+    p.host.blend(taste("hosts")).await.unwrap();
+    p.guest.leave().await;
+    settle().await;
+    assert!(p.host.blend(taste("hosts")).await.is_err());
+
+    let other_events = Arc::new(Events::default());
+    let other = Jam::new(Arc::new(p.broker.clone()), other_events.clone());
+    other.join(&p.code, "Other").await.unwrap();
+    settle().await;
+    other.blend(taste("others")).await.unwrap();
+    settle().await;
+    assert!(blends(&p.host_events).is_empty() && blends(&other_events).is_empty());
+
+    p.guest.join(&p.code, "Back").await.unwrap();
+    settle().await;
+    assert!(p.host.blend(taste("hosts")).await.is_err());
+    other.blend(taste("others")).await.unwrap();
+    settle().await;
+    assert!(other_events.all().contains(&JamEvent::BlendRefused));
 }

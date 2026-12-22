@@ -5,12 +5,14 @@
  */
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { create } from "zustand";
 import { api, type JamPermission, type Track } from "../lib/api";
 import i18n from "../lib/i18n";
 import { currentTrack } from "../lib/queue";
 import { toast } from "../stores/ui";
+import { OUT, useBlend, useJam, type Blend } from "./jamState";
 import type { createPlayer } from "./store";
+
+export { useJam };
 
 type Player = ReturnType<typeof createPlayer>;
 
@@ -34,6 +36,9 @@ export type JamEvent =
   | { type: "guests"; guests: string[] }
   | { type: "room"; room: Room }
   | { type: "denied" }
+  | { type: "blendOffer"; from: string }
+  | { type: "blend"; blend: Blend }
+  | { type: "blendRefused" }
   | { type: "ended" };
 
 export interface JamBridge {
@@ -48,21 +53,10 @@ const tauri: JamBridge = {
   add: (track, next) => invoke("jam_add", { track, next }),
 };
 
-const OUT = {
-  role: null as "host" | "guest" | null,
-  invite: null as { code: string; link: string } | null,
-  connected: false,
-  guests: [] as string[],
-  permission: "add" as JamPermission,
-  /** The host's name, once a guest has heard from it. */
-  host: null as string | null,
-};
-
-export const useJam = create(() => ({ ...OUT }));
-
 // The role is set before asking Rust: the room can answer before the call returns.
 async function enter(role: "host" | "guest", permission: JamPermission, call: () => Promise<void>) {
   useJam.setState({ ...OUT, role, permission });
+  useBlend.setState({ asked: false, offer: null });
   try {
     await call();
   } catch (error) {
@@ -79,8 +73,20 @@ export const hostJam = (name: string, permission: JamPermission) =>
 
 export const joinJam = (code: string, name: string) => enter("guest", "add", () => api.jamJoin(code, name));
 
+/** This side's consent to a Blend. */
+export async function askBlend() {
+  useBlend.setState({ asked: true, offer: null, result: null });
+  try {
+    await api.jamBlend();
+  } catch (error) {
+    useBlend.setState({ asked: false });
+    throw error;
+  }
+}
+
 export async function leaveJam() {
   useJam.setState({ ...OUT });
+  useBlend.setState({ asked: false, offer: null });
   await api.jamLeave();
 }
 
@@ -182,7 +188,17 @@ export function connectJam(
     const { role } = useJam.getState();
     if (!role) return;
     if (event.type === "link") useJam.setState({ connected: event.connected });
-    if (event.type === "guests") useJam.setState({ guests: event.guests });
+    if (event.type === "guests") {
+      useJam.setState({ guests: event.guests });
+      // Rust forgets consent when anyone comes or goes.
+      useBlend.setState({ asked: false, offer: null });
+    }
+    if (event.type === "blendOffer") useBlend.setState({ offer: event.from });
+    if (event.type === "blend") useBlend.setState({ asked: false, offer: null, result: event.blend });
+    if (event.type === "blendRefused") {
+      useBlend.setState({ asked: false });
+      toast(i18n.t("blend.two"), "error");
+    }
     if (event.type === "request" && role === "host") {
       if (event.next) player().playNext(event.track);
       else player().addToQueue(event.track);

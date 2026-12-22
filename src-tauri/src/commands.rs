@@ -585,5 +585,11 @@ pub fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static 
         crate::jam::commands::jam_permission,
         crate::jam::commands::jam_publish,
         crate::jam::commands::jam_add,
+        crate::jam::commands::jam_blend,
+        crate::radio::commands::radio_for,
+        crate::radio::commands::radio_build,
+        crate::radio::commands::radio_enhance,
+        crate::radio::commands::radio_categories,
+        crate::radio::commands::taste_reset,
     ]
 }

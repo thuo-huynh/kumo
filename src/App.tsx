@@ -19,6 +19,7 @@ import { useAccentFromCover } from "./lib/accent";
 import i18n from "./lib/i18n";
 import "./lib/i18nData";
 import "./lib/i18nSound";
+import "./lib/i18nRadio";
 import { usePasteLink } from "./lib/usePasteLink";
 import { useShortcuts } from "./lib/useShortcuts";
 import { useQueueStorage } from "./player/persist";
@@ -117,6 +118,7 @@ export const routes: RouteObject[] = [
       { path: "liked", lazy: async () => ({ Component: (await import("./pages/LibraryPlaylist")).Liked }) },
       { path: "settings", lazy: page(() => import("./pages/Settings")) },
       { path: "library/rules/:id", lazy: page(() => import("./pages/RulePlaylist")) },
+      { path: "radio", lazy: page(() => import("./pages/Radio")) },
       { path: "mixes", lazy: page(() => import("./pages/Mixes")) },
       { path: "mixes/:id", lazy: async () => ({ Component: (await import("./pages/Mixes")).Mix }) },
       { path: "stats", lazy: page(() => import("./pages/Stats")) },

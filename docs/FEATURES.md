@@ -48,7 +48,7 @@ Cột **Kumo** ghi mốc dự kiến:
 | Blocklist (chặn bài / artist khỏi gợi ý tự động) | **M2** | |
 | Snooze bài 30 ngày | **M2** | |
 | Private session (không ghi lịch sử, thống kê, scrobble) | **M2** | |
-| Bộ lọc nội dung & thể loại (ẩn nhạc AI, bỏ qua explicit, lọc `genre:rock`) | **M2** | |
+| Bộ lọc nội dung & thể loại (ẩn nhạc AI, bỏ qua explicit, lọc `genre:rock`) | **M2** | Chỉ có explicit; lọc nhạc AI và `genre:` bỏ vì không có nguồn đáng tin (ADR-0014) |
 
 ## Thư viện local
 

@@ -9,6 +9,7 @@ import { PinButton } from "../components/PinButton";
 import { CollectionHeader } from "../components/CollectionHeader";
 import { ErrorState, Skeleton, StaleNotice } from "../components/PageState";
 import { PlayButtons, TrackList } from "../components/TrackList";
+import { RadioButton } from "../components/RadioButton";
 import { secondaryButton } from "../components/ui";
 
 function Releases({ title, albums, more }: { title: string; albums: AlbumSummary[]; more?: More }) {
@@ -46,6 +47,7 @@ export default function Artist() {
       {artist && (
         <CollectionHeader kind="artist" title={artist.name} cover={artist.thumbnailUrl} meta={t("kind.artist")}>
           <PlayButtons tracks={data?.topSongs ?? []} />
+          <RadioButton seed={{ kind: "artist", channelId: id }} />
           <PinButton item={{ type: "artist", ...artist }} />
           <button type="button" className={secondaryButton} aria-pressed={!!followed} onClick={() => toggle.mutate(artist)}>
             {t(followed ? "library.unfollow" : "library.follow")}

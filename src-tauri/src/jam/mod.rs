@@ -14,6 +14,7 @@ use async_trait::async_trait;
 use serde::{Deserialize, Serialize};
 use tokio::sync::mpsc;
 
+use crate::blend::{self, Blend, Summary};
 use crate::error::{AppError, Code, Result};
 use crate::model::{AlbumRef, Track};
 use crypto::{Invite, Room, Signer};
@@ -60,9 +61,19 @@ pub struct RoomState {
 /// Guest to host.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "camelCase")]
+#[allow(clippy::large_enum_variant)] // Short-lived, one at a time.
 enum Up {
-    Hello { name: String },
-    Add { track: Track, next: bool },
+    Hello {
+        name: String,
+    },
+    /// Consent to a Blend, with what the guest puts in.
+    Blend {
+        summary: Summary,
+    },
+    Add {
+        track: Track,
+        next: bool,
+    },
     Bye,
 }
 
@@ -78,8 +89,20 @@ struct FromGuest {
 #[serde(tag = "type", rename_all = "camelCase")]
 #[allow(clippy::large_enum_variant)] // Short-lived, one at a time.
 enum Down {
-    State { room: RoomState },
-    Denied { to: String },
+    State {
+        room: RoomState,
+    },
+    Denied {
+        to: String,
+    },
+    Blend {
+        to: String,
+        blend: Blend,
+    },
+    /// A Blend is between two people.
+    BlendRefused {
+        to: String,
+    },
     End,
 }
 
@@ -113,6 +136,15 @@ pub enum JamEvent {
     },
     Denied,
     Ended,
+    /// Host: the guest asks for a Blend and waits for the host to agree.
+    BlendOffer {
+        from: String,
+    },
+    /// Both: the Blend they agreed to.
+    Blend {
+        blend: Blend,
+    },
+    BlendRefused,
 }
 
 pub trait Desktop: Send + Sync {
@@ -195,6 +227,39 @@ fn clean_playback(playback: Playback) -> Playback {
     }
 }
 
+/// A summary from the other side is a stranger's data like any other.
+fn clean_summary(summary: Summary) -> Summary {
+    let weight = |w: f64| {
+        if w.is_finite() {
+            w.clamp(0.0, 1.0)
+        } else {
+            0.0
+        }
+    };
+    Summary {
+        artists: summary
+            .artists
+            .into_iter()
+            .take(blend::TOP_ARTISTS)
+            .map(|a| blend::Artist {
+                name: cut(&a.name, 200),
+                weight: weight(a.weight),
+            })
+            .collect(),
+        tracks: summary
+            .tracks
+            .into_iter()
+            .take(blend::TOP_TRACKS)
+            .filter_map(|f| {
+                Some(blend::Favourite {
+                    track: clean_track(f.track)?,
+                    weight: weight(f.weight),
+                })
+            })
+            .collect(),
+    }
+}
+
 struct Guest {
     name: String,
     seq: u64,
@@ -210,6 +275,10 @@ struct Host {
     guests: HashMap<String, Guest>,
     adds: VecDeque<Instant>,
     seq: u64,
+    /// The host's consent to a Blend, waiting for the guest's.
+    mine: Option<Summary>,
+    /// A guest's, waiting for the host's: its id and what it put in.
+    theirs: Option<(String, Summary)>,
 }
 
 impl Host {
@@ -250,6 +319,26 @@ impl Host {
         room.seal_down(&self.signer, &json).ok()
     }
 
+    /// Anyone coming or going withdraws the consent given while they were not there.
+    fn forget_blend(&mut self) {
+        self.mine = None;
+        self.theirs = None;
+    }
+
+    /// Makes the Blend once both have agreed.
+    fn try_blend(&mut self, desktop: &dyn Desktop) -> Option<Down> {
+        if self.mine.is_none() || self.theirs.is_none() {
+            return None;
+        }
+        let (mine, (to, theirs)) = (self.mine.take()?, self.theirs.take()?);
+        let guest = self.guests.get(&to)?.name.clone();
+        let made = blend::blend([self.name.clone(), guest], &mine, &theirs);
+        desktop.send(JamEvent::Blend {
+            blend: made.clone(),
+        });
+        Some(Down::Blend { to, blend: made })
+    }
+
     /// Returns what to publish.
     fn receive(&mut self, message: FromGuest, desktop: &dyn Desktop) -> Option<Down> {
         let FromGuest { from, seq, message } = message;
@@ -264,6 +353,7 @@ impl Host {
         }
         match message {
             Up::Hello { name } => {
+                self.forget_blend();
                 let name = clean_name(&name);
                 self.guests.insert(
                     from,
@@ -279,11 +369,27 @@ impl Host {
                 Some(self.state())
             }
             Up::Bye => {
+                self.forget_blend();
                 self.guests.get_mut(&from)?.present = false;
                 desktop.send(JamEvent::Guests {
                     guests: self.names(),
                 });
                 Some(self.state())
+            }
+            Up::Blend { summary } => {
+                if !self.guests.get(&from)?.present {
+                    return None;
+                }
+                if self.names().len() != 1 {
+                    return Some(Down::BlendRefused { to: from });
+                }
+                let name = self.guests.get(&from)?.name.clone();
+                self.theirs = Some((from, clean_summary(summary)));
+                let made = self.try_blend(desktop);
+                if made.is_none() {
+                    desktop.send(JamEvent::BlendOffer { from: name });
+                }
+                made
             }
             Up::Add { track, next } => {
                 let allowed = match self.permission {
@@ -319,6 +425,8 @@ struct Member {
     seq: u64,
     host_seq: u64,
     ended: bool,
+    /// This guest agreed to a Blend and waits for it.
+    asked: bool,
 }
 
 impl Member {
@@ -353,6 +461,29 @@ impl Member {
             Down::Denied { to } => {
                 if to == self.id {
                     desktop.send(JamEvent::Denied);
+                }
+            }
+            Down::Blend { to, blend } => {
+                // Only one that was asked for.
+                if to == self.id && std::mem::take(&mut self.asked) {
+                    let [host, guest] = blend.names;
+                    desktop.send(JamEvent::Blend {
+                        blend: Blend {
+                            score: blend.score.min(100),
+                            names: [clean_name(&host), clean_name(&guest)],
+                            tracks: blend
+                                .tracks
+                                .into_iter()
+                                .take(blend::TOP_TRACKS)
+                                .filter_map(clean_track)
+                                .collect(),
+                        },
+                    });
+                }
+            }
+            Down::BlendRefused { to } => {
+                if to == self.id && std::mem::take(&mut self.asked) {
+                    desktop.send(JamEvent::BlendRefused);
                 }
             }
             Down::End => {
@@ -496,6 +627,8 @@ impl Jam {
             guests: HashMap::new(),
             adds: VecDeque::new(),
             seq: 0,
+            mine: None,
+            theirs: None,
         };
         let room = Room::new(&invite)?;
         *self.active.lock().await = Some(self.start(room, Role::Host(host))?);
@@ -512,6 +645,7 @@ impl Jam {
             seq: 0,
             host_seq: 0,
             ended: false,
+            asked: false,
         };
         let room = Room::new(&invite)?;
         *self.active.lock().await = Some(self.start(room, Role::Guest(member))?);
@@ -580,6 +714,39 @@ impl Jam {
             Role::Guest(_) => None,
         })
         .await
+    }
+
+    /// Agrees to a Blend, putting `summary` in. It is made when both have agreed.
+    pub async fn blend(&self, summary: Summary) -> Result<()> {
+        let active = self.active.lock().await;
+        let active = active.as_ref().ok_or_else(not_in_a_jam)?;
+        let message = {
+            let mut session = lock(&active.session);
+            let Session { room, role } = &mut *session;
+            match role {
+                Role::Guest(member) => {
+                    member.asked = true;
+                    member
+                        .seal(room, Up::Blend { summary })
+                        .map(|p| (room.up.clone(), p))
+                }
+                Role::Host(host) => {
+                    if host.names().len() != 1 {
+                        return Err(AppError::new(
+                            Code::InvalidInput,
+                            "A Blend is between two people",
+                        ));
+                    }
+                    host.mine = Some(summary);
+                    host.try_blend(self.desktop.as_ref())
+                        .and_then(|down| Some((room.down.clone(), host.seal(room, down)?)))
+                }
+            }
+        };
+        match message {
+            Some((topic, payload)) => active.link.publish(&topic, payload).await,
+            None => Ok(()),
+        }
     }
 
     /// Guest: asks the host to add a Track.

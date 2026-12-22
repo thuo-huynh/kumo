@@ -228,6 +228,7 @@ const MIGRATIONS: &[&str] = &[
     crate::rules::SCHEMA,
     crate::analysis::SCHEMA,
     crate::headphones::SCHEMA,
+    crate::radio::taste::SCHEMA,
 ];
 
 fn migrate(db: &Connection) -> Result<()> {
@@ -547,6 +548,7 @@ impl LibraryRepo {
                 "rule_playlists",
                 "headphone_profiles",
                 "headphone_devices",
+                "taste_reset",
             ];
             for table in TABLES.iter().rev() {
                 tx.execute(&format!("DELETE FROM main.{table}"), [])?;

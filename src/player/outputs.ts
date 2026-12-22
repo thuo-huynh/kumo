@@ -12,6 +12,8 @@ export class OutputEngine implements AudioEngine {
   private handlers = new Map<EngineEvent, EngineHandler[]>();
   private attached = new WeakSet<AudioEngine>();
   private url = "";
+  /** What was made ready to follow; a new engine has to be told again. */
+  private prepared: { url: string; transition?: Transition } | null = null;
   private wanted = false;
   private volume = 1;
   private muted = false;
@@ -28,7 +30,10 @@ export class OutputEngine implements AudioEngine {
   }
 
   private emit(event: EngineEvent, url?: string) {
-    if (url !== undefined) this.url = url;
+    if (url !== undefined) {
+      this.url = url;
+      this.prepared = null;
+    }
     for (const handler of this.handlers.get(event) ?? []) handler(url);
   }
 
@@ -37,6 +42,7 @@ export class OutputEngine implements AudioEngine {
     if (next === this.active) return;
     const position = this.active.getPosition();
     this.active.pause();
+    if (this.prepared) this.active.prepare?.(null);
     this.attach(next);
     this.active = next;
     next.setVolume(this.volume);
@@ -44,14 +50,17 @@ export class OutputEngine implements AudioEngine {
     if (!this.url) return;
     next.load(this.url);
     if (position > 0) next.seek(position);
+    if (this.prepared) next.prepare?.(this.prepared.url, this.prepared.transition);
     if (this.wanted) next.play().catch(() => this.emit("error"));
   }
 
   load(url: string) {
     this.url = url;
+    this.prepared = null;
     this.active.load(url);
   }
   prepare(url: string | null, transition?: Transition) {
+    this.prepared = url === null ? null : { url, transition };
     this.active.prepare?.(url, transition);
   }
   play() {

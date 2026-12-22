@@ -274,6 +274,16 @@ fn top_card(raw: &Value) -> Option<Value> {
 }
 
 impl YtMusicSource {
+    /// One InnerTube request, for what the crate does not read.
+    pub(crate) async fn raw(&self, endpoint: &str, body: Value) -> Result<Value> {
+        let body = serde_json::from_value(body)
+            .map_err(|e| AppError::new(Code::Internal, e.to_string()))?;
+        self.client
+            .debug_send_request(endpoint, body)
+            .await
+            .map_err(|e| map_error(e, false))
+    }
+
     async fn query(&self, query: &str, filter: Option<Filter>) -> Result<Vec<Value>> {
         let filter = filter.map(|f| match f {
             Filter::Songs => SearchFilter::Songs,
@@ -487,6 +497,10 @@ pub struct CatalogService<S> {
 impl<S: CatalogSource> CatalogService<S> {
     pub fn new(source: S) -> Self {
         Self { source }
+    }
+
+    pub fn source(&self) -> &S {
+        &self.source
     }
 
     pub async fn home(&self) -> Result<Vec<HomeShelf>> {

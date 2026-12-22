@@ -102,6 +102,8 @@ pub struct Settings {
     pub wasapi_exclusive: bool,
     /// Headphone crossfeed, native engine only.
     pub crossfeed: bool,
+    /// Stop at the end of the Queue instead of playing similar Tracks.
+    pub autoplay_off: bool,
 }
 
 /// Applies the stored fields one at a time, so a bad one cannot reset the others.

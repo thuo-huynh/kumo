@@ -13,6 +13,8 @@ import { MAX_QUEUES, newSlot, singleQueue, snapshot, type Queues, type QueueSlot
 
 export { singleQueue };
 import { OutputEngine } from "./outputs";
+import { radioApi } from "../lib/radio";
+import { useJam } from "./jamState";
 
 export type PlayerStatus = "idle" | "loading" | "playing" | "paused" | "error";
 
@@ -39,6 +41,9 @@ export interface PlayerState extends Queues {
   /** A new order for what comes after the current Track. */
   reorderUpcoming(tracks: Track[]): void;
   jumpTo(position: number): void;
+  /** Adds marked suggestions among the upcoming Tracks. */
+  enhance(suggestions: Track[]): void;
+  removeSuggestions(): void;
   retry(): void;
   /** Adds an empty Queue and switches to it; nothing past ten. */
   newQueue(): void;
@@ -64,6 +69,8 @@ export function createPlayer(
   record: (play: Play) => void = () => {},
   /** How the listener wants one Track to follow another. */
   mixing: () => Transition = () => STRAIGHT,
+  /** Tracks like `seed` for Autoplay; absent or empty, the Queue just ends. */
+  similar?: (seed: Track, exclude: string[]) => Promise<Track[]>,
 ) {
   /** Kept apart so a new second does not re-render the Queue or Library (ADR-0004). */
   const useProgress = create(() => ({ positionSec: 0, durationSec: 0 }));
@@ -76,8 +83,8 @@ export function createPlayer(
     let loaded = false;
     /** Past halfway: what comes next is kept ready. */
     let armed = false;
-    /** What was made ready, and its URL once the engine has it. */
-    let ready: { key: string; url?: string } | null = null;
+    /** What was made ready, and its source once the engine has it. */
+    let ready: { key: string; stream?: StreamInfo } | null = null;
     /** The current Track waits, not loaded, until Play is pressed. */
     let parked = false;
     /** Where the Track being loaded is to start. */
@@ -205,18 +212,70 @@ export function createPlayer(
       const key = `${id} ${transition.crossfade} ${transition.autoMix}`;
       if (ready?.key === key) return;
       // Taken back at once, so the engine never carries on into the wrong one.
-      if (ready?.url) engine.prepare?.(null);
+      if (ready?.stream) engine.prepare?.(null);
       const wanted: typeof ready = (ready = { key });
       const mine = generation;
       if (!id) return;
       resolve(id).then(
         (stream) => {
           if (ready !== wanted || mine !== generation) return;
-          wanted.url = stream.url;
+          wanted.stream = stream;
           engine.prepare?.(stream.url, transition);
         },
         () => {},
       );
+    };
+
+    /** The last Track in play order, so what comes next is Autoplay's to choose. */
+    const atTail = () => {
+      const { queue } = get();
+      return queue.repeat === "off" && queue.order.length > 0 && queue.position === queue.order.length - 1;
+    };
+
+    let extending: { key: string; added: Promise<boolean> } | null = null;
+
+    /** Appends similar Tracks to the Queue; false when there is nothing to carry on with. */
+    const extend = (): Promise<boolean> => {
+      const { queue, activeQueue } = get();
+      const seed = q.currentTrack(queue);
+      if (!similar || !seed) return Promise.resolve(false);
+      const key = `${activeQueue} ${seed.videoId} ${queue.order.length}`;
+      if (extending?.key === key) return extending.added;
+      const added = similar(seed, queue.items.map((t) => t.videoId))
+        .then((tracks) => {
+          const now = get();
+          // The user may have moved on while the source was answering.
+          const still = now.activeQueue === activeQueue && q.currentTrack(now.queue) === seed && atTail();
+          const wanted = still ? (tracks ?? []).filter((t) => !skip(t)) : [];
+          if (wanted.length) set({ queue: wanted.reduce(q.addToQueue, now.queue) });
+          return wanted.length > 0;
+        })
+        // A failure leaves the Queue as it is.
+        .catch(() => false)
+        .then((done) => {
+          if (!done && extending?.key === key) extending = null;
+          return done;
+        });
+      extending = { key, added };
+      return added;
+    };
+
+    /** Nothing in the Queue follows: stop, unless Autoplay has something. */
+    const finish = () => {
+      const stop = () => {
+        wantPlay = false;
+        set({ status: "paused" });
+      };
+      if (!similar || !atTail()) return stop();
+      const mine = generation;
+      set({ status: "loading" });
+      void extend().then((added) => {
+        if (mine !== generation || !wantPlay) return;
+        const next = added ? passing(get().queue, q.advance) : get().queue;
+        if (next === get().queue) return stop();
+        set({ queue: next });
+        void load();
+      });
     };
 
     const syncProgress = () => {
@@ -232,7 +291,11 @@ export function createPlayer(
       const duration = engine.getDuration();
       const playing = q.currentTrack(get().queue);
       if (playing && get().status === "playing") listen.tick(playing, engine.getPosition(), duration);
-      if (duration > 0 && engine.getPosition() / duration >= 0.5) armed = true;
+      if (!armed && duration > 0 && engine.getPosition() / duration >= 0.5) {
+        armed = true;
+        // What Autoplay adds is prepared like any Track the Queue already held.
+        if (atTail()) void extend();
+      }
       // Each time, as what is blocked can change under it.
       prepare();
     });
@@ -240,18 +303,17 @@ export function createPlayer(
       if (!loaded) return;
       listen.end(true);
       const next = following(get().queue);
-      const expected = ready?.url;
+      const expected = ready?.stream;
       armed = false;
       ready = null;
       if (!next) {
         engine.pause();
-        wantPlay = false;
-        set({ status: "paused" });
-        return;
+        return finish();
       }
       set({ queue: next });
       // The Queue changed as the engine was carrying on into the old choice.
-      if (url !== expected) return void load();
+      if (!expected || url !== expected.url) return void load();
+      set({ stream: expected });
       generation++;
       startAt = 0;
       syncProgress();
@@ -278,14 +340,10 @@ export function createPlayer(
         engine.seek(0);
         start();
       } else {
-        const following = q.isAtEnd(queue) ? queue : passing(queue, q.advance);
-        if (following === queue) {
-          wantPlay = false;
-          set({ status: "paused" });
-        } else {
-          set({ queue: following });
-          void load();
-        }
+        const next = q.isAtEnd(queue) ? queue : passing(queue, q.advance);
+        if (next === queue) return finish();
+        set({ queue: next });
+        void load();
       }
     });
     onQueue = prepare;
@@ -428,6 +486,15 @@ export function createPlayer(
         set({ queue: { ...queue, position } });
         void load();
       },
+      enhance(suggestions) {
+        set({ queue: q.enhance(get().queue, suggestions) });
+        armed = false;
+      },
+      removeSuggestions() {
+        set({ queue: q.removeSuggestions(get().queue) });
+        // It may now be the end of the Queue, which Autoplay looks at when half way.
+        armed = false;
+      },
       retry() {
         void load(true, { at: startAt });
       },
@@ -460,5 +527,10 @@ export const { usePlayer, useProgress } = createPlayer(
   () => {
     const { crossfadeSec, autoMix } = useSettings.getState();
     return { crossfade: crossfadeSec, autoMix };
+  },
+  async (seed, exclude) => {
+    // A Jam guest follows the host's Queue, so adds nothing of its own.
+    if (useSettings.getState().autoplayOff || useJam.getState().role === "guest") return [];
+    return radioApi.radio({ kind: "track", videoId: seed.videoId }, exclude);
   },
 );

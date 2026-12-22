@@ -23,6 +23,8 @@ export class SwitchableEngine implements AudioEngine {
   private handlers = new Map<EngineEvent, EngineHandler[]>();
   private kind: EngineKind = "webview";
   private url = "";
+  /** What was made ready to follow; another engine has to be told again. */
+  private prepared: { url: string; transition?: Transition } | null = null;
   private wantPlay = false;
   private volume = 1;
   private muted = false;
@@ -46,7 +48,10 @@ export class SwitchableEngine implements AudioEngine {
 
   private emit(event: EngineEvent, url?: string) {
     if (event === "ended") this.wantPlay = false;
-    if (url !== undefined) this.url = url;
+    if (url !== undefined) {
+      this.url = url;
+      this.prepared = null;
+    }
     for (const handler of this.handlers.get(event) ?? []) handler(url);
   }
 
@@ -57,6 +62,7 @@ export class SwitchableEngine implements AudioEngine {
     if (old) {
       position = old.getPosition();
       old.pause();
+      if (this.prepared) old.prepare?.(null);
       old.release?.();
     }
     this.kind = kind;
@@ -67,11 +73,13 @@ export class SwitchableEngine implements AudioEngine {
     next.setSpeed?.(this.speed);
     next.load(this.url);
     if (position > 0) next.seek(position);
+    if (this.prepared) next.prepare?.(this.prepared.url, this.prepared.transition);
     if (this.wantPlay) next.play().catch(() => this.emit("error"));
   }
 
   load(url: string) {
     this.url = url;
+    this.prepared = null;
     const engine = this.active;
     engine.setVolume(this.volume);
     engine.setMuted(this.muted);
@@ -80,6 +88,7 @@ export class SwitchableEngine implements AudioEngine {
   }
 
   prepare(url: string | null, transition?: Transition) {
+    this.prepared = url === null ? null : { url, transition };
     this.engines.get(this.kind)?.prepare?.(url, transition);
   }
 

@@ -12,6 +12,8 @@ export interface Track {
   durationSec: number;
   thumbnailUrl?: string;
   explicit?: boolean;
+  /** Put there by Enhance, so it can be told apart and taken out again. */
+  suggested?: boolean;
 }
 
 export interface AlbumSummary {
@@ -165,6 +167,8 @@ export interface Settings {
   outputDevice: string;
   wasapiExclusive: boolean;
   crossfeed: boolean;
+  /** Stop at the end of the Queue instead of playing similar Tracks. */
+  autoplayOff: boolean;
 }
 
 export interface EqPreset {
@@ -219,6 +223,7 @@ export const DEFAULT_SETTINGS: Settings = {
   outputDevice: "",
   wasapiExclusive: false,
   crossfeed: false,
+  autoplayOff: false,
 };
 
 export interface Accent {
@@ -408,6 +413,7 @@ export const api = {
     call<{ code: string; link: string }>("jam_host", { name, permission }),
   jamJoin: (code: string, name: string) => call<void>("jam_join", { code, name }),
   jamLeave: () => call<void>("jam_leave"),
+  jamBlend: () => call<void>("jam_blend"),
   jamPermission: (permission: JamPermission) => call<void>("jam_permission", { permission }),
   accentFromCover: (coverUrl: string, mode: "dark" | "light") =>
     call<Accent>("accent_from_cover", { coverUrl, mode }),

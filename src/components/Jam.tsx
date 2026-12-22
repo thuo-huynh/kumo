@@ -5,6 +5,7 @@ import { toApiError, type JamPermission } from "../lib/api";
 import { hostJam, joinJam, leaveJam, setJamPermission, useJam } from "../player/jam";
 import { toast } from "../stores/ui";
 import { primaryButton, secondaryButton } from "./ui";
+import { BlendPanel, BlendResult } from "./Blend";
 
 const PERMISSIONS: JamPermission[] = ["listen", "add", "playNext"];
 
@@ -65,6 +66,8 @@ export function JamSettings() {
         <p className="text-[13px]">
           {jam.guests.length === 0 ? t("jam.nobody") : t("jam.guests", { names: jam.guests.join(", ") })}
         </p>
+        <BlendPanel />
+        <BlendResult />
         <button type="button" className={secondaryButton} onClick={() => leaveJam().catch(fail)}>
           {t(jam.role === "host" ? "jam.end" : "jam.leave")}
         </button>
@@ -74,6 +77,7 @@ export function JamSettings() {
 
   return (
     <div className="mt-3 flex max-w-xl flex-col items-start gap-3">
+      <BlendResult />
       <p className="text-[13px] text-fg-tertiary">{t("jam.about")}</p>
       <input
         aria-label={t("jam.name")}

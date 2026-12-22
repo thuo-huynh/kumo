@@ -1,0 +1,781 @@
+{
+ "contents": [
+  {
+   "musicCarouselShelfRenderer": {
+    "header": {
+     "musicCarouselShelfBasicHeaderRenderer": {
+      "title": {
+       "runs": [
+        {
+         "text": "Songs"
+        }
+       ]
+      },
+      "accessibilityData": {
+       "accessibilityData": {
+        "label": "Songs"
+       }
+      },
+      "headerStyle": "MUSIC_CAROUSEL_SHELF_BASIC_HEADER_STYLE_DISPLAY_TWO"
+     }
+    },
+    "contents": [
+     {
+      "musicResponsiveListItemRenderer": {
+       "thumbnail": {
+        "musicThumbnailRenderer": {
+         "thumbnail": {
+          "thumbnails": [
+           {
+            "url": "https://yt3.googleusercontent.com/nk4v05cRNN0Yn_LG3N-PF0Wqa2H-GLTdCB76dYxd5JOb1uQwMhAz2NwaxIXWSdaaV2VEipA7ZQ1IR-V8wA=w60-h60-l90-rj",
+            "width": 60,
+            "height": 60
+           },
+           {
+            "url": "https://yt3.googleusercontent.com/nk4v05cRNN0Yn_LG3N-PF0Wqa2H-GLTdCB76dYxd5JOb1uQwMhAz2NwaxIXWSdaaV2VEipA7ZQ1IR-V8wA=w120-h120-l90-rj",
+            "width": 120,
+            "height": 120
+           }
+          ]
+         },
+         "thumbnailCrop": "MUSIC_THUMBNAIL_CROP_UNSPECIFIED",
+         "thumbnailScale": "MUSIC_THUMBNAIL_SCALE_ASPECT_FIT"
+        }
+       },
+       "overlay": {
+        "musicItemThumbnailOverlayRenderer": {
+         "background": {
+          "verticalGradient": {
+           "gradientLayerColors": [
+            "3422552064",
+            "3422552064"
+           ]
+          }
+         },
+         "content": {
+          "musicPlayButtonRenderer": {
+           "playNavigationEndpoint": {
+            "watchEndpoint": {
+             "videoId": "tQiNQL-FEgU",
+             "playlistId": "RDAMVMtQiNQL-FEgU",
+             "params": "wAEB",
+             "watchEndpointMusicSupportedConfigs": {
+              "watchEndpointMusicConfig": {
+               "musicVideoType": "MUSIC_VIDEO_TYPE_ATV"
+              }
+             }
+            }
+           },
+           "playIcon": {
+            "iconType": "PLAY_ARROW"
+           },
+           "pauseIcon": {
+            "iconType": "PAUSE"
+           },
+           "iconColor": 4294967295,
+           "backgroundColor": 0,
+           "activeBackgroundColor": 0,
+           "loadingIndicatorColor": 14745645,
+           "playingIcon": {
+            "iconType": "VOLUME_UP"
+           },
+           "iconLoadingColor": 0,
+           "activeScaleFactor": 1,
+           "buttonSize": "MUSIC_PLAY_BUTTON_SIZE_SMALL",
+           "rippleTarget": "MUSIC_PLAY_BUTTON_RIPPLE_TARGET_SELF",
+           "accessibilityPlayData": {
+            "accessibilityData": {
+             "label": "Play Free Mind - Tems"
+            }
+           },
+           "accessibilityPauseData": {
+            "accessibilityData": {
+             "label": "Pause Free Mind - Tems"
+            }
+           }
+          }
+         },
+         "contentPosition": "MUSIC_ITEM_THUMBNAIL_OVERLAY_CONTENT_POSITION_CENTERED",
+         "displayStyle": "MUSIC_ITEM_THUMBNAIL_OVERLAY_DISPLAY_STYLE_PERSISTENT"
+        }
+       },
+       "flexColumns": [
+        {
+         "musicResponsiveListItemFlexColumnRenderer": {
+          "text": {
+           "runs": [
+            {
+             "text": "Free Mind",
+             "navigationEndpoint": {
+              "watchEndpoint": {
+               "videoId": "tQiNQL-FEgU",
+               "playlistId": "RDAMVMtQiNQL-FEgU",
+               "params": "wAEB",
+               "watchEndpointMusicSupportedConfigs": {
+                "watchEndpointMusicConfig": {
+                 "musicVideoType": "MUSIC_VIDEO_TYPE_ATV"
+                }
+               }
+              }
+             }
+            }
+           ]
+          },
+          "displayPriority": "MUSIC_RESPONSIVE_LIST_ITEM_COLUMN_DISPLAY_PRIORITY_HIGH"
+         }
+        },
+        {
+         "musicResponsiveListItemFlexColumnRenderer": {
+          "text": {
+           "runs": [
+            {
+             "text": "Tems",
+             "navigationEndpoint": {
+              "browseEndpoint": {
+               "browseId": "UCXg6YtKpgC59gRKUfxQw8Fw",
+               "browseEndpointContextSupportedConfigs": {
+                "browseEndpointContextMusicConfig": {
+                 "pageType": "MUSIC_PAGE_TYPE_ARTIST"
+                }
+               }
+              }
+             }
+            },
+            {
+             "text": " • "
+            },
+            {
+             "text": "218M views"
+            }
+           ]
+          },
+          "displayPriority": "MUSIC_RESPONSIVE_LIST_ITEM_COLUMN_DISPLAY_PRIORITY_HIGH"
+         }
+        },
+        {
+         "musicResponsiveListItemFlexColumnRenderer": {
+          "text": {
+           "runs": [
+            {
+             "text": "For Broken Ears",
+             "navigationEndpoint": {
+              "browseEndpoint": {
+               "browseId": "MPREb_vkyinRoIcje",
+               "browseEndpointContextSupportedConfigs": {
+                "browseEndpointContextMusicConfig": {
+                 "pageType": "MUSIC_PAGE_TYPE_ALBUM"
+                }
+               }
+              }
+             }
+            }
+           ]
+          },
+          "displayPriority": "MUSIC_RESPONSIVE_LIST_ITEM_COLUMN_DISPLAY_PRIORITY_MEDIUM"
+         }
+        }
+       ],
+       "playlistItemData": {
+        "videoId": "tQiNQL-FEgU"
+       },
+       "flexColumnDisplayStyle": "MUSIC_RESPONSIVE_LIST_ITEM_FLEX_COLUMN_DISPLAY_STYLE_TWO_LINE_STACK",
+       "itemHeight": "MUSIC_RESPONSIVE_LIST_ITEM_HEIGHT_MEDIUM_COMPACT"
+      }
+     },
+     {
+      "musicResponsiveListItemRenderer": {
+       "thumbnail": {
+        "musicThumbnailRenderer": {
+         "thumbnail": {
+          "thumbnails": [
+           {
+            "url": "https://yt3.googleusercontent.com/i0VUMV-OMWf4JbZ2RU9Yd182wrmJhYyLZbH2GxM-zbeeX8VbUatN97qd6bLvhvF_oIgwLfOfvQksQlDU=w60-h60-l90-rj",
+            "width": 60,
+            "height": 60
+           },
+           {
+            "url": "https://yt3.googleusercontent.com/i0VUMV-OMWf4JbZ2RU9Yd182wrmJhYyLZbH2GxM-zbeeX8VbUatN97qd6bLvhvF_oIgwLfOfvQksQlDU=w120-h120-l90-rj",
+            "width": 120,
+            "height": 120
+           }
+          ]
+         },
+         "thumbnailCrop": "MUSIC_THUMBNAIL_CROP_UNSPECIFIED",
+         "thumbnailScale": "MUSIC_THUMBNAIL_SCALE_ASPECT_FIT"
+        }
+       },
+       "overlay": {
+        "musicItemThumbnailOverlayRenderer": {
+         "background": {
+          "verticalGradient": {
+           "gradientLayerColors": [
+            "3422552064",
+            "3422552064"
+           ]
+          }
+         },
+         "content": {
+          "musicPlayButtonRenderer": {
+           "playNavigationEndpoint": {
+            "watchEndpoint": {
+             "videoId": "sHatfoYEQo0",
+             "playlistId": "RDAMVMsHatfoYEQo0",
+             "params": "wAEB",
+             "watchEndpointMusicSupportedConfigs": {
+              "watchEndpointMusicConfig": {
+               "musicVideoType": "MUSIC_VIDEO_TYPE_ATV"
+              }
+             }
+            }
+           },
+           "playIcon": {
+            "iconType": "PLAY_ARROW"
+           },
+           "pauseIcon": {
+            "iconType": "PAUSE"
+           },
+           "iconColor": 4294967295,
+           "backgroundColor": 0,
+           "activeBackgroundColor": 0,
+           "loadingIndicatorColor": 14745645,
+           "playingIcon": {
+            "iconType": "VOLUME_UP"
+           },
+           "iconLoadingColor": 0,
+           "activeScaleFactor": 1,
+           "buttonSize": "MUSIC_PLAY_BUTTON_SIZE_SMALL",
+           "rippleTarget": "MUSIC_PLAY_BUTTON_RIPPLE_TARGET_SELF",
+           "accessibilityPlayData": {
+            "accessibilityData": {
+             "label": "Play Jerusalema - Master KG"
+            }
+           },
+           "accessibilityPauseData": {
+            "accessibilityData": {
+             "label": "Pause Jerusalema - Master KG"
+            }
+           }
+          }
+         },
+         "contentPosition": "MUSIC_ITEM_THUMBNAIL_OVERLAY_CONTENT_POSITION_CENTERED",
+         "displayStyle": "MUSIC_ITEM_THUMBNAIL_OVERLAY_DISPLAY_STYLE_PERSISTENT"
+        }
+       },
+       "flexColumns": [
+        {
+         "musicResponsiveListItemFlexColumnRenderer": {
+          "text": {
+           "runs": [
+            {
+             "text": "Jerusalema (feat. Nomcebo Zikode)",
+             "navigationEndpoint": {
+              "watchEndpoint": {
+               "videoId": "sHatfoYEQo0",
+               "playlistId": "RDAMVMsHatfoYEQo0",
+               "params": "wAEB",
+               "watchEndpointMusicSupportedConfigs": {
+                "watchEndpointMusicConfig": {
+                 "musicVideoType": "MUSIC_VIDEO_TYPE_ATV"
+                }
+               }
+              }
+             }
+            }
+           ]
+          },
+          "displayPriority": "MUSIC_RESPONSIVE_LIST_ITEM_COLUMN_DISPLAY_PRIORITY_HIGH"
+         }
+        },
+        {
+         "musicResponsiveListItemFlexColumnRenderer": {
+          "text": {
+           "runs": [
+            {
+             "text": "Master KG",
+             "navigationEndpoint": {
+              "browseEndpoint": {
+               "browseId": "UCbii0RYh9hZYQHBUdd9LY1w",
+               "browseEndpointContextSupportedConfigs": {
+                "browseEndpointContextMusicConfig": {
+                 "pageType": "MUSIC_PAGE_TYPE_ARTIST"
+                }
+               }
+              }
+             }
+            },
+            {
+             "text": " • "
+            },
+            {
+             "text": "121M views"
+            }
+           ]
+          },
+          "displayPriority": "MUSIC_RESPONSIVE_LIST_ITEM_COLUMN_DISPLAY_PRIORITY_HIGH"
+         }
+        },
+        {
+         "musicResponsiveListItemFlexColumnRenderer": {
+          "text": {
+           "runs": [
+            {
+             "text": "Jerusalema",
+             "navigationEndpoint": {
+              "browseEndpoint": {
+               "browseId": "MPREb_u9HOgpfQ8vh",
+               "browseEndpointContextSupportedConfigs": {
+                "browseEndpointContextMusicConfig": {
+                 "pageType": "MUSIC_PAGE_TYPE_ALBUM"
+                }
+               }
+              }
+             }
+            }
+           ]
+          },
+          "displayPriority": "MUSIC_RESPONSIVE_LIST_ITEM_COLUMN_DISPLAY_PRIORITY_MEDIUM"
+         }
+        }
+       ],
+       "playlistItemData": {
+        "videoId": "sHatfoYEQo0"
+       },
+       "flexColumnDisplayStyle": "MUSIC_RESPONSIVE_LIST_ITEM_FLEX_COLUMN_DISPLAY_STYLE_TWO_LINE_STACK",
+       "itemHeight": "MUSIC_RESPONSIVE_LIST_ITEM_HEIGHT_MEDIUM_COMPACT"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "musicCarouselShelfRenderer": {
+    "header": {
+     "musicCarouselShelfBasicHeaderRenderer": {
+      "title": {
+       "runs": [
+        {
+         "text": "Featured playlists"
+        }
+       ]
+      },
+      "accessibilityData": {
+       "accessibilityData": {
+        "label": "Featured playlists"
+       }
+      },
+      "headerStyle": "MUSIC_CAROUSEL_SHELF_BASIC_HEADER_STYLE_DISPLAY_TWO"
+     }
+    },
+    "contents": [
+     {
+      "musicTwoRowItemRenderer": {
+       "aspectRatio": "MUSIC_TWO_ROW_ITEM_THUMBNAIL_ASPECT_RATIO_SQUARE",
+       "title": {
+        "runs": [
+         {
+          "text": "Owambe",
+          "navigationEndpoint": {
+           "browseEndpoint": {
+            "browseId": "VLRDCLAK5uy_kusKyP_f1P5bJdB7OvlUFBvbFM7yR5efY",
+            "browseEndpointContextSupportedConfigs": {
+             "browseEndpointContextMusicConfig": {
+              "pageType": "MUSIC_PAGE_TYPE_PLAYLIST"
+             }
+            }
+           }
+          }
+         }
+        ]
+       },
+       "navigationEndpoint": {
+        "browseEndpoint": {
+         "browseId": "VLRDCLAK5uy_kusKyP_f1P5bJdB7OvlUFBvbFM7yR5efY",
+         "browseEndpointContextSupportedConfigs": {
+          "browseEndpointContextMusicConfig": {
+           "pageType": "MUSIC_PAGE_TYPE_PLAYLIST"
+          }
+         }
+        }
+       }
+      }
+     },
+     {
+      "musicTwoRowItemRenderer": {
+       "aspectRatio": "MUSIC_TWO_ROW_ITEM_THUMBNAIL_ASPECT_RATIO_SQUARE",
+       "title": {
+        "runs": [
+         {
+          "text": "The Hits: 80s & Beyond Nigeria",
+          "navigationEndpoint": {
+           "browseEndpoint": {
+            "browseId": "VLRDCLAK5uy_m7AKVv8wPv_keNJSwWzb77kdOPCwBGTYk",
+            "browseEndpointContextSupportedConfigs": {
+             "browseEndpointContextMusicConfig": {
+              "pageType": "MUSIC_PAGE_TYPE_PLAYLIST"
+             }
+            }
+           }
+          }
+         }
+        ]
+       },
+       "navigationEndpoint": {
+        "browseEndpoint": {
+         "browseId": "VLRDCLAK5uy_m7AKVv8wPv_keNJSwWzb77kdOPCwBGTYk",
+         "browseEndpointContextSupportedConfigs": {
+          "browseEndpointContextMusicConfig": {
+           "pageType": "MUSIC_PAGE_TYPE_PLAYLIST"
+          }
+         }
+        }
+       }
+      }
+     }
+    ]
+   }
+  },
+  {
+   "musicCarouselShelfRenderer": {
+    "header": {
+     "musicCarouselShelfBasicHeaderRenderer": {
+      "title": {
+       "runs": [
+        {
+         "text": "Community playlists"
+        }
+       ]
+      },
+      "accessibilityData": {
+       "accessibilityData": {
+        "label": "Community playlists"
+       }
+      },
+      "headerStyle": "MUSIC_CAROUSEL_SHELF_BASIC_HEADER_STYLE_DISPLAY_TWO"
+     }
+    },
+    "contents": [
+     {
+      "musicTwoRowItemRenderer": {
+       "aspectRatio": "MUSIC_TWO_ROW_ITEM_THUMBNAIL_ASPECT_RATIO_SQUARE",
+       "title": {
+        "runs": [
+         {
+          "text": "Best Playlist",
+          "navigationEndpoint": {
+           "browseEndpoint": {
+            "browseId": "VLPLVy5Zh0K4WCIBhSp8f4SLc3o8KvsPjxOt",
+            "browseEndpointContextSupportedConfigs": {
+             "browseEndpointContextMusicConfig": {
+              "pageType": "MUSIC_PAGE_TYPE_PLAYLIST"
+             }
+            }
+           }
+          }
+         }
+        ]
+       },
+       "navigationEndpoint": {
+        "browseEndpoint": {
+         "browseId": "VLPLVy5Zh0K4WCIBhSp8f4SLc3o8KvsPjxOt",
+         "browseEndpointContextSupportedConfigs": {
+          "browseEndpointContextMusicConfig": {
+           "pageType": "MUSIC_PAGE_TYPE_PLAYLIST"
+          }
+         }
+        }
+       },
+       "thumbnailCornerOverlay": {
+        "musicThumbnailRenderer": {
+         "thumbnail": {
+          "thumbnails": [
+           {
+            "url": "https://yt3.ggpht.com/ytc/AIdro_klp6Oeu5Xjd25I3MIjhl-2nXqli-TGAXz__1xj5MY=s48-c-k-c0x00000000-no-cc-rj-rp",
+            "width": 48,
+            "height": 48
+           },
+           {
+            "url": "https://yt3.ggpht.com/ytc/AIdro_klp6Oeu5Xjd25I3MIjhl-2nXqli-TGAXz__1xj5MY=s96-c-k-c0x00000000-no-cc-rj-rp",
+            "width": 96,
+            "height": 96
+           },
+           {
+            "url": "https://yt3.ggpht.com/ytc/AIdro_klp6Oeu5Xjd25I3MIjhl-2nXqli-TGAXz__1xj5MY=s48-c-k-c0x00000000-no-cc-rj-rp",
+            "width": 48,
+            "height": 48
+           },
+           {
+            "url": "https://yt3.ggpht.com/ytc/AIdro_klp6Oeu5Xjd25I3MIjhl-2nXqli-TGAXz__1xj5MY=s96-c-k-c0x00000000-no-cc-rj-rp",
+            "width": 96,
+            "height": 96
+           }
+          ]
+         },
+         "thumbnailCrop": "MUSIC_THUMBNAIL_CROP_CIRCLE",
+         "accessibilityData": {
+          "accessibilityData": {
+           "label": "Salvatory Pio"
+          }
+         },
+         "onTap": {
+          "browseEndpoint": {
+           "browseId": "UCyYR7f-UIoCsaQryFi8LiIQ",
+           "browseEndpointContextSupportedConfigs": {
+            "browseEndpointContextMusicConfig": {
+             "pageType": "MUSIC_PAGE_TYPE_USER_CHANNEL"
+            }
+           }
+          }
+         }
+        }
+       }
+      }
+     },
+     {
+      "musicTwoRowItemRenderer": {
+       "aspectRatio": "MUSIC_TWO_ROW_ITEM_THUMBNAIL_ASPECT_RATIO_SQUARE",
+       "title": {
+        "runs": [
+         {
+          "text": "SA Vibes",
+          "navigationEndpoint": {
+           "browseEndpoint": {
+            "browseId": "VLPL9mpeqksOPFcLJlf9jbjpWE2gnsjy6e8p",
+            "browseEndpointContextSupportedConfigs": {
+             "browseEndpointContextMusicConfig": {
+              "pageType": "MUSIC_PAGE_TYPE_PLAYLIST"
+             }
+            }
+           }
+          }
+         }
+        ]
+       },
+       "navigationEndpoint": {
+        "browseEndpoint": {
+         "browseId": "VLPL9mpeqksOPFcLJlf9jbjpWE2gnsjy6e8p",
+         "browseEndpointContextSupportedConfigs": {
+          "browseEndpointContextMusicConfig": {
+           "pageType": "MUSIC_PAGE_TYPE_PLAYLIST"
+          }
+         }
+        }
+       },
+       "thumbnailCornerOverlay": {
+        "musicThumbnailRenderer": {
+         "thumbnail": {
+          "thumbnails": [
+           {
+            "url": "https://yt3.ggpht.com/ytc/AIdro_lWKtZu_CA10VYDPGiXKXX9l2sne0TbnISsNkBihu-wQqo=s48-c-k-c0x00000000-no-cc-rj-rp",
+            "width": 48,
+            "height": 48
+           },
+           {
+            "url": "https://yt3.ggpht.com/ytc/AIdro_lWKtZu_CA10VYDPGiXKXX9l2sne0TbnISsNkBihu-wQqo=s96-c-k-c0x00000000-no-cc-rj-rp",
+            "width": 96,
+            "height": 96
+           },
+           {
+            "url": "https://yt3.ggpht.com/ytc/AIdro_lWKtZu_CA10VYDPGiXKXX9l2sne0TbnISsNkBihu-wQqo=s48-c-k-c0x00000000-no-cc-rj-rp",
+            "width": 48,
+            "height": 48
+           },
+           {
+            "url": "https://yt3.ggpht.com/ytc/AIdro_lWKtZu_CA10VYDPGiXKXX9l2sne0TbnISsNkBihu-wQqo=s96-c-k-c0x00000000-no-cc-rj-rp",
+            "width": 96,
+            "height": 96
+           }
+          ]
+         },
+         "thumbnailCrop": "MUSIC_THUMBNAIL_CROP_CIRCLE",
+         "accessibilityData": {
+          "accessibilityData": {
+           "label": "Frankline Simelon"
+          }
+         },
+         "onTap": {
+          "browseEndpoint": {
+           "browseId": "UCk1bI4orFDl2_Cgqhl3CZaQ",
+           "browseEndpointContextSupportedConfigs": {
+            "browseEndpointContextMusicConfig": {
+             "pageType": "MUSIC_PAGE_TYPE_USER_CHANNEL"
+            }
+           }
+          }
+         }
+        }
+       }
+      }
+     }
+    ]
+   }
+  },
+  {
+   "musicCarouselShelfRenderer": {
+    "header": {
+     "musicCarouselShelfBasicHeaderRenderer": {
+      "title": {
+       "runs": [
+        {
+         "text": "Music videos"
+        }
+       ]
+      },
+      "accessibilityData": {
+       "accessibilityData": {
+        "label": "Music videos"
+       }
+      },
+      "headerStyle": "MUSIC_CAROUSEL_SHELF_BASIC_HEADER_STYLE_DISPLAY_TWO"
+     }
+    },
+    "contents": [
+     {
+      "musicTwoRowItemRenderer": {
+       "aspectRatio": "MUSIC_TWO_ROW_ITEM_THUMBNAIL_ASPECT_RATIO_RECTANGLE_16_9",
+       "title": {
+        "runs": [
+         {
+          "text": "What You Need"
+         }
+        ]
+       },
+       "navigationEndpoint": {
+        "watchEndpoint": {
+         "videoId": "A__GXZsG3hk",
+         "watchEndpointMusicSupportedConfigs": {
+          "watchEndpointMusicConfig": {
+           "musicVideoType": "MUSIC_VIDEO_TYPE_OMV"
+          }
+         }
+        }
+       }
+      }
+     },
+     {
+      "musicTwoRowItemRenderer": {
+       "aspectRatio": "MUSIC_TWO_ROW_ITEM_THUMBNAIL_ASPECT_RATIO_RECTANGLE_16_9",
+       "title": {
+        "runs": [
+         {
+          "text": "Jerusalema (feat. Nomcebo Zikode)"
+         }
+        ]
+       },
+       "navigationEndpoint": {
+        "watchEndpoint": {
+         "videoId": "fCZVL_8D048",
+         "watchEndpointMusicSupportedConfigs": {
+          "watchEndpointMusicConfig": {
+           "musicVideoType": "MUSIC_VIDEO_TYPE_OMV"
+          }
+         }
+        }
+       }
+      }
+     }
+    ]
+   }
+  },
+  {
+   "musicCarouselShelfRenderer": {
+    "header": {
+     "musicCarouselShelfBasicHeaderRenderer": {
+      "title": {
+       "runs": [
+        {
+         "text": "Albums"
+        }
+       ]
+      },
+      "accessibilityData": {
+       "accessibilityData": {
+        "label": "Albums"
+       }
+      },
+      "headerStyle": "MUSIC_CAROUSEL_SHELF_BASIC_HEADER_STYLE_DISPLAY_TWO"
+     }
+    },
+    "contents": [
+     {
+      "musicTwoRowItemRenderer": {
+       "aspectRatio": "MUSIC_TWO_ROW_ITEM_THUMBNAIL_ASPECT_RATIO_SQUARE",
+       "title": {
+        "runs": [
+         {
+          "text": "For Broken Ears",
+          "navigationEndpoint": {
+           "browseEndpoint": {
+            "browseId": "MPREb_vkyinRoIcje",
+            "browseEndpointContextSupportedConfigs": {
+             "browseEndpointContextMusicConfig": {
+              "pageType": "MUSIC_PAGE_TYPE_ALBUM"
+             }
+            }
+           }
+          }
+         }
+        ]
+       },
+       "navigationEndpoint": {
+        "browseEndpoint": {
+         "browseId": "MPREb_vkyinRoIcje",
+         "browseEndpointContextSupportedConfigs": {
+          "browseEndpointContextMusicConfig": {
+           "pageType": "MUSIC_PAGE_TYPE_ALBUM"
+          }
+         }
+        }
+       }
+      }
+     },
+     {
+      "musicTwoRowItemRenderer": {
+       "aspectRatio": "MUSIC_TWO_ROW_ITEM_THUMBNAIL_ASPECT_RATIO_SQUARE",
+       "title": {
+        "runs": [
+         {
+          "text": "Made In Lagos: Deluxe Edition",
+          "navigationEndpoint": {
+           "browseEndpoint": {
+            "browseId": "MPREb_5sB5PJh0B0a",
+            "browseEndpointContextSupportedConfigs": {
+             "browseEndpointContextMusicConfig": {
+              "pageType": "MUSIC_PAGE_TYPE_ALBUM"
+             }
+            }
+           }
+          }
+         }
+        ]
+       },
+       "navigationEndpoint": {
+        "browseEndpoint": {
+         "browseId": "MPREb_5sB5PJh0B0a",
+         "browseEndpointContextSupportedConfigs": {
+          "browseEndpointContextMusicConfig": {
+           "pageType": "MUSIC_PAGE_TYPE_ALBUM"
+          }
+         }
+        }
+       },
+       "subtitleBadges": [
+        {
+         "musicInlineBadgeRenderer": {
+          "icon": {
+           "iconType": "MUSIC_EXPLICIT_BADGE"
+          },
+          "accessibilityData": {
+           "accessibilityData": {
+            "label": "Explicit"
+           }
+          }
+         }
+        }
+       ]
+      }
+     }
+    ]
+   }
+  }
+ ]
+}

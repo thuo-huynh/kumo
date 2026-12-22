@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Track } from "../lib/api";
 import { currentTrack } from "../lib/queue";
 import type { AudioEngine, EngineEvent } from "./engine";
+import { useBlend } from "./jamState";
 import { connectJam, useJam, type JamEvent, type Playback, type Room } from "./jam";
 import { createPlayer } from "./store";
 
@@ -147,5 +148,21 @@ describe("Jam guest", () => {
     t.state().addToQueue(track("z"));
     expect(t.state().queue.items).toHaveLength(3);
     expect(t.bridge.add).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("Blend", () => {
+  it("keeps the offer until someone comes or goes, and the result after", () => {
+    const t = setup();
+    useJam.setState({ role: "host" });
+    useBlend.setState({ asked: false, offer: null, result: null });
+    t.rust({ type: "blendOffer", from: "Bo" });
+    expect(useBlend.getState().offer).toBe("Bo");
+    t.rust({ type: "guests", guests: [] });
+    expect(useBlend.getState().offer).toBeNull();
+    useBlend.setState({ asked: true });
+    const blend = { score: 50, names: ["An", "Bo"] as [string, string], tracks: [track("m")] };
+    t.rust({ type: "blend", blend });
+    expect(useBlend.getState()).toMatchObject({ asked: false, result: blend });
   });
 });

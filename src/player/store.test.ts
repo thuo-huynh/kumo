@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError, type Track } from "../lib/api";
 import { currentTrack } from "../lib/queue";
 import type { AudioEngine, EngineEvent } from "./engine";
+import { OutputEngine } from "./outputs";
 import { createPlayer } from "./store";
 
 class FakeAudioEngine implements AudioEngine {
@@ -489,6 +490,56 @@ describe("the next Track, prepared ahead", () => {
     t.engine.advance();
     await flush();
     expect([t.current(), t.engine.url, t.state().status]).toEqual(["x", "u:x", "playing"]);
+  });
+  it("shows the source of the Track the engine carried on into", async () => {
+    const t = await open();
+    await t.playTo(60);
+    t.engine.advance();
+    expect(t.state().stream?.url).toBe("u:b");
+  });
+
+  it("stays prepared on this computer across a phone taking the sound, which is told nothing of it", async () => {
+    const local = new Gapless();
+    const phone = new FakeAudioEngine();
+    const prepare = vi.spyOn(local, "prepare");
+    const output = new OutputEngine(local);
+    const player = createPlayer(output, async (id) => ({ url: `u:${id}`, mimeType: "audio/webm" })).usePlayer;
+    player.getState().playQueue(tracks, 0);
+    await flush();
+    local.position = 60;
+    local.emit("timeupdate");
+    await flush();
+    expect(local.prepared).toBe("u:b");
+    output.use(phone);
+    expect(local.prepared).toBeNull();
+    expect(phone.url).toBe("u:a");
+    output.use();
+    expect(local.prepared).toBe("u:b");
+    expect(prepare).toHaveBeenCalledTimes(3);
+  });
+
+  it("carries straight on into what Autoplay added", async () => {
+    const engine = new Gapless();
+    const record = vi.fn();
+    const player = createPlayer(
+      engine,
+      async (id) => ({ url: `u:${id}`, mimeType: "audio/webm" }),
+      undefined,
+      undefined,
+      record,
+      undefined,
+      async () => [{ ...tracks[0], videoId: "x" }],
+    ).usePlayer;
+    player.getState().playQueue([tracks[0]], 0);
+    await flush();
+    engine.position = 60;
+    engine.emit("timeupdate");
+    await flush();
+    await flush();
+    expect(engine.prepared).toBe("u:x");
+    engine.advance();
+    expect(currentTrack(player.getState().queue)?.videoId).toBe("x");
+    expect(engine.loads).toBe(1);
   });
 });
 
