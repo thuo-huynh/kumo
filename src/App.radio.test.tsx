@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Providers, routes } from "./App";
@@ -146,3 +146,42 @@ describe("Radio builder", () => {
   });
 });
 
+
+describe("Smart shuffle", () => {
+  const panel = () => within(screen.getByRole("complementary", { name: "Queue" }));
+
+  it("puts marked suggestions into the Queue, and takes them out again", async () => {
+    replies.radio_enhance = [track("x"), track("y")];
+    usePlayer.getState().playQueue(["a", "b", "c", "d", "e"].map(track));
+    open("/settings");
+    fireEvent.click(await button("Queue"));
+    fireEvent.click(panel().getByRole("button", { name: "Smart shuffle" }));
+    await vi.waitFor(() => expect(queued()).toEqual(["a", "b", "c", "d", "x", "e", "y"]));
+    expect(called("radio_enhance")).toEqual([{ tracks: ["a", "b", "c", "d", "e"].map(track), count: 2 }]);
+    expect(panel().getAllByRole("img", { name: "Suggested" })).toHaveLength(2);
+    // One can be dropped on its own.
+    fireEvent.click(panel().getByRole("button", { name: "Remove Song x from the Queue" }));
+    expect(queued()).toEqual(["a", "b", "c", "d", "e", "y"]);
+    fireEvent.click(panel().getByRole("button", { name: "Remove suggestions" }));
+    expect(queued()).toEqual(["a", "b", "c", "d", "e"]);
+  });
+
+  it("shows them in a Library playlist without changing it", async () => {
+    replies.radio_enhance = [track("x")];
+    replies.library_playlist_get = {
+      playlist: { id: "p1", name: "Mine", isLiked: false, trackCount: 2 },
+      tracks: [track("a"), track("b")],
+    };
+    open("/library/playlist/p1");
+    const toggle = await button("Smart shuffle");
+    fireEvent.click(toggle);
+    expect(await screen.findByText("Song x")).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: "Suggested" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Play all" }));
+    await vi.waitFor(() => expect(queued()).toEqual(["a", "b", "x"]));
+    fireEvent.click(toggle);
+    expect(screen.queryByText("Song x")).toBeNull();
+    expect(called("library_playlist_add_track")).toEqual([]);
+    expect(called("library_playlist_remove_track")).toEqual([]);
+  });
+});

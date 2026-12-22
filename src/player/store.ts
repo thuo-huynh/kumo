@@ -36,6 +36,9 @@ export interface PlayerState extends Queues {
   addToQueue(track: Track): void;
   removeAt(position: number): void;
   jumpTo(position: number): void;
+  /** Adds marked suggestions among the upcoming Tracks. */
+  enhance(suggestions: Track[]): void;
+  removeSuggestions(): void;
   retry(): void;
   /** Adds an empty Queue and switches to it; nothing past ten. */
   newQueue(): void;
@@ -414,6 +417,14 @@ export function createPlayer(
         if (position < 0 || position >= queue.order.length) return;
         set({ queue: { ...queue, position } });
         void load();
+      },
+      enhance(suggestions) {
+        set({ queue: q.enhance(get().queue, suggestions) });
+        prefetched = false;
+      },
+      removeSuggestions() {
+        set({ queue: q.removeSuggestions(get().queue) });
+        prefetched = false;
       },
       retry() {
         void load(true, { at: startAt });

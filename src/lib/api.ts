@@ -12,6 +12,8 @@ export interface Track {
   durationSec: number;
   thumbnailUrl?: string;
   explicit?: boolean;
+  /** Put there by Enhance, so it can be told apart and taken out again. */
+  suggested?: boolean;
 }
 
 export interface AlbumSummary {

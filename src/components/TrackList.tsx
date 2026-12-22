@@ -19,6 +19,7 @@ import ShuffleIcon from "../assets/icons/shuffle.svg?react";
 import UpIcon from "../assets/icons/chevron-up.svg?react";
 import DownIcon from "../assets/icons/chevron-down.svg?react";
 import CloseIcon from "../assets/icons/close.svg?react";
+import SuggestedIcon from "../assets/icons/sparkle.svg?react";
 import { Cover } from "./Cover";
 import { IconButton, menuContent, menuItem, primaryButton, secondaryButton, Tip } from "./ui";
 import { VirtualList } from "./VirtualList";
@@ -183,6 +184,15 @@ function holdToPreview(track: Track, play: () => void) {
   };
 }
 
+export function SuggestedMark() {
+  const { t } = useTranslation();
+  return (
+    <span role="img" aria-label={t("radio.suggested")} title={t("radio.suggested")} className="shrink-0 text-accent">
+      <SuggestedIcon className="size-3.5" />
+    </span>
+  );
+}
+
 export function TrackList({
   tracks,
   onMove,
@@ -235,6 +245,7 @@ export function TrackList({
               <div className={`truncate font-semibold ${playing ? "text-accent" : ""}`}>{track.title}</div>
               <div className="truncate text-[13px] text-fg-tertiary">{track.artists.join(", ")}</div>
             </div>
+            {track.suggested && <SuggestedMark />}
             {/* Clicks on row controls must not also start playback. */}
             <div className="flex min-w-0 flex-1 items-center justify-end gap-1" onClick={(e) => e.stopPropagation()}>
               <div className="min-w-0 flex-1 truncate text-[13px] text-fg-tertiary">
