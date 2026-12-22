@@ -229,6 +229,7 @@ const MIGRATIONS: &[&str] = &[
     crate::analysis::SCHEMA,
     crate::headphones::SCHEMA,
     crate::radio::taste::SCHEMA,
+    crate::radio::taste::UNTAUGHT_SCHEMA,
 ];
 
 /// A database as an older Kumo left it, with only the first `steps` of the schema.
@@ -569,6 +570,7 @@ impl LibraryRepo {
                 "headphone_profiles",
                 "headphone_devices",
                 "taste_reset",
+                "untaught",
             ];
             for table in TABLES.iter().rev().filter(|t| held(t)) {
                 tx.execute(&format!("DELETE FROM main.{table}"), [])?;

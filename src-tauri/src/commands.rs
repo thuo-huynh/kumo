@@ -118,10 +118,12 @@ struct Liked {
 
 #[tauri::command]
 fn library_liked_toggle(state: State<AppState>, track: Track) -> Result<Liked> {
+    let liked = state.library.toggle_liked(&track)?;
+    // A Like made during a Private session does not teach the taste.
     state
         .library
-        .toggle_liked(&track)
-        .map(|liked| Liked { liked })
+        .teach_taste("like", &track.video_id, state.history.is_private())?;
+    Ok(Liked { liked })
 }
 
 #[tauri::command]
@@ -226,7 +228,10 @@ fn block_add(
     name: String,
     days: Option<u32>,
 ) -> Result<()> {
-    state.library.block(&kind, &id, &name, days)
+    state.library.block(&kind, &id, &name, days)?;
+    state
+        .library
+        .teach_taste("block", &id, state.history.is_private())
 }
 
 #[tauri::command]

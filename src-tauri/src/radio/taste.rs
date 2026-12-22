@@ -16,6 +16,10 @@ use crate::smart_lists::part_of_day;
 pub const SCHEMA: &str = "
     CREATE TABLE taste_reset (id INTEGER PRIMARY KEY CHECK (id = 1), at INTEGER NOT NULL);";
 
+/// Schema step: Likes and blocks made during a Private session.
+pub const UNTAUGHT_SCHEMA: &str = "
+    CREATE TABLE untaught (kind TEXT NOT NULL, id TEXT NOT NULL, PRIMARY KEY (kind, id));";
+
 /// How many places a Track can move up or down the source's order.
 const REACH: f64 = 10.0;
 
@@ -24,6 +28,17 @@ impl LibraryRepo {
     pub fn reset_taste(&self) -> Result<()> {
         self.db()
             .execute("INSERT OR REPLACE INTO taste_reset VALUES (1, ?1)", [now()])?;
+        Ok(())
+    }
+
+    /// Records whether the Like or block just made on a Track may teach the taste.
+    pub fn teach_taste(&self, kind: &str, video_id: &str, private: bool) -> Result<()> {
+        let sql = if private {
+            "INSERT OR IGNORE INTO untaught VALUES (?1, ?2)"
+        } else {
+            "DELETE FROM untaught WHERE kind = ?1 AND id = ?2"
+        };
+        self.db().execute(sql, params![kind, video_id])?;
         Ok(())
     }
 
@@ -97,7 +112,8 @@ impl Taste {
         let mut liked = db.prepare(
             "SELECT t.video_id, t.artists_json FROM playlist_tracks p
              JOIN tracks t ON t.video_id = p.video_id
-             WHERE p.playlist_id = 'liked' AND p.added_at > ?1",
+             WHERE p.playlist_id = 'liked' AND p.added_at > ?1
+             AND t.video_id NOT IN (SELECT id FROM untaught WHERE kind = 'like')",
         )?;
         let mut rows = liked.query([since])?;
         while let Some(row) = rows.next()? {
@@ -118,6 +134,14 @@ impl Taste {
             .iter()
             .filter(|b| b.kind == "track" && b.until.is_none())
         {
+            let untaught: bool = db.query_row(
+                "SELECT EXISTS (SELECT 1 FROM untaught WHERE kind = 'block' AND id = ?1)",
+                params![block.id],
+                |r| r.get(0),
+            )?;
+            if untaught {
+                continue;
+            }
             let json: Option<String> = artist_of
                 .query_row(params![block.id], |r| r.get(0))
                 .optional()?;
@@ -231,6 +255,16 @@ mod tests {
         play(&library, &history, "heard", "Fan", 200);
         play(&library, &history, "skipped", "Skip", 5);
         assert_eq!(ranked(&library), UNTOUCHED);
+    }
+
+    #[test]
+    fn likes_made_in_a_private_session_teach_nothing() {
+        let (_dir, library) = repo();
+        library.toggle_liked(&track("liked", "Love")).unwrap();
+        library.teach_taste("like", "liked", true).unwrap();
+        assert_eq!(ranked(&library), UNTOUCHED);
+        library.teach_taste("like", "liked", false).unwrap();
+        assert_ne!(ranked(&library), UNTOUCHED);
     }
 
     #[test]
