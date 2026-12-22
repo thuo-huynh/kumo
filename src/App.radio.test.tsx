@@ -104,3 +104,45 @@ describe("Radio", () => {
     await vi.waitFor(() => expect(called("taste_reset")).toHaveLength(1));
   });
 });
+
+describe("Radio builder", () => {
+  const artists = [1, 2, 3, 4].map((n) => ({ channelId: `UC${n}`, name: `Band ${n}` }));
+
+  it("takes up to five seeds, and sends them with the slider", async () => {
+    replies.catalog_search = { songs: [track("s1"), track("s2")], albums: [], artists, playlists: [] };
+    replies.radio_categories = [
+      { group: "Moods & moments", title: "Chill", params: "p-chill" },
+      { group: "Genres", title: "Rock", params: "p-rock" },
+    ];
+    replies.radio_build = [track("made")];
+    open("/radio");
+    const make = await button("Make radio");
+    expect(make).toBeDisabled();
+    const category = await screen.findByRole("combobox", { name: "Genre / mood" });
+    fireEvent.change(category, { target: { value: "p-rock" } });
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "band" } });
+    fireEvent.click(screen.getByRole("button", { name: "Search" }));
+    for (const n of [1, 2, 3, 4]) fireEvent.click(await button(`Add Band ${n}`));
+    const sixth = await button("Add Song s1 · Artist");
+    expect(sixth).toBeDisabled();
+    expect(category).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "Remove Band 4" }));
+    fireEvent.click(sixth);
+    fireEvent.change(screen.getByRole("slider", { name: "Discovery" }), { target: { value: "80" } });
+    fireEvent.click(make);
+    expect(await screen.findByText("Song made")).toBeInTheDocument();
+    expect(called("radio_build")).toEqual([
+      {
+        seeds: [
+          { kind: "category", params: "p-rock" },
+          { kind: "artist", channelId: "UC1" },
+          { kind: "artist", channelId: "UC2" },
+          { kind: "artist", channelId: "UC3" },
+          { kind: "track", videoId: "s1" },
+        ],
+        percentNew: 80,
+      },
+    ]);
+  });
+});
+

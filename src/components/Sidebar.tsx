@@ -12,6 +12,7 @@ import HeartIcon from "../assets/icons/heart-filled.svg?react";
 import PlaylistIcon from "../assets/icons/playlist.svg?react";
 import StatsIcon from "../assets/icons/stats.svg?react";
 import MixesIcon from "../assets/icons/sparkle.svg?react";
+import RadioIcon from "../assets/icons/radio.svg?react";
 import markUrl from "../../assets/brand/kumo-mark.svg";
 import { api, type Playlist, type Track } from "../lib/api";
 import { useTrackDrop } from "../lib/dnd";
@@ -71,6 +72,7 @@ export function Sidebar() {
     ["/search", "nav.search", SearchIcon],
     ["/library", "nav.library", LibraryIcon],
     ["/mixes", "mixes.title", MixesIcon],
+    ["/radio", "radio.title", RadioIcon],
     ["/stats", "stats.title", StatsIcon],
   ];
   const clamp = (x: number) => Math.min(SIDEBAR.max, Math.max(SIDEBAR.min, x));
