@@ -48,3 +48,8 @@ pub fn queues_position(state: State<AppState>, id: String, position_sec: f64) ->
 pub fn stats_get(state: State<AppState>, from: Option<i64>, to: Option<i64>) -> Result<Stats> {
     stats::compute(&state.library, from, to, &chrono::Local)
 }
+
+#[tauri::command]
+pub fn stats_save_card(app: tauri::AppHandle, png: Vec<u8>) -> Result<String> {
+    crate::commands::save_card(&app, &png, "year")
+}

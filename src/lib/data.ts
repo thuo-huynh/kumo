@@ -28,6 +28,7 @@ export const RESTORED = "kumo:restored";
 export const HISTORY_CHANGED = "kumo:history";
 
 export const dataApi = {
+  saveYearCard: (png: Uint8Array) => call<string>("stats_save_card", { png: Array.from(png) }),
   stats: (from: number | null, to: number | null) => call<Stats>("stats_get", { from, to }),
   loadQueues: () => call<SavedQueue[]>("queues_load").then((saved) => saved ?? []),
   saveQueues: (queues: SavedQueue[]) => call<void>("queues_save", { queues }),

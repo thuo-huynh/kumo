@@ -1,8 +1,9 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { Link } from "react-router";
 import { Empty, ErrorState, Skeleton } from "../components/PageState";
 import { Heatmap, Tops, Totals } from "../components/Stats";
-import { PageTitle } from "../components/ui";
+import { PageTitle, secondaryButton } from "../components/ui";
 import { toApiError } from "../lib/api";
 import { useStats } from "../lib/useHistory";
 
@@ -37,6 +38,9 @@ export default function Statistics() {
             {t(`stats.${name}`)}
           </button>
         ))}
+        <Link to="/stats/year" className={`ml-auto ${secondaryButton}`}>
+          {t("stats.year")}
+        </Link>
       </div>
       {error ? (
         <ErrorState error={toApiError(error)} retry={() => void refetch()} />

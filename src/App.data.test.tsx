@@ -183,3 +183,36 @@ describe("Statistics", () => {
     expect(screen.getByRole("link", { name: "Statistics" })).toHaveAttribute("href", "/stats");
   });
 });
+
+describe("Year in review", () => {
+  it("shows the chosen year with the statistics numbers and saves it as an image", async () => {
+    const drawn: string[] = [];
+    const context = new Proxy(
+      { fillText: (text: string) => drawn.push(text), measureText: () => ({ width: 0 }) } as Record<string, unknown>,
+      { get: (target, name: string) => target[name] ?? (() => {}), set: () => true },
+    );
+    const getContext = vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(context as never);
+    const png = new Uint8Array([137, 80]);
+    HTMLCanvasElement.prototype.toBlob = (done) => done({ arrayBuffer: async () => png.buffer } as Blob);
+    replies.stats_get = stats();
+    replies.stats_save_card = "C:/Pictures/Kumo/year.png";
+
+    open("/stats");
+    fireEvent.click(await screen.findByRole("link", { name: "Year in review" }));
+    const year = await screen.findByRole("combobox", { name: "Year" });
+    expect(year).toHaveValue("2026");
+    expect(await screen.findByText("1 h 30 min")).toBeInTheDocument();
+    fireEvent.change(year, { target: { value: "2025" } });
+    await vi.waitFor(() =>
+      expect(called("stats_get").at(-1)).toEqual({
+        from: new Date(2025, 0, 1).getTime(),
+        to: new Date(2026, 0, 1).getTime(),
+      }),
+    );
+    fireEvent.click(await button("Save image"));
+    await vi.waitFor(() => expect(called("stats_save_card")).toEqual([{ png: [137, 80] }]));
+    expect(drawn).toEqual(expect.arrayContaining(["Kumo 2025", "3", "1 h 30 min", "1. Song top", "1. Artist"]));
+    await vi.waitFor(() => expect(useUi.getState().toasts.at(-1)?.text).toContain("year.png"));
+    getContext.mockRestore();
+  });
+});
