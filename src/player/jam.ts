@@ -6,9 +6,12 @@
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { api, type JamPermission, type Track } from "../lib/api";
+import { isSkipped } from "../lib/blocks";
 import i18n from "../lib/i18n";
 import { currentTrack } from "../lib/queue";
+import { useSettings } from "../stores/settings";
 import { toast } from "../stores/ui";
+import { speedPlayed, useCast } from "./cast";
 import { OUT, useBlend, useJam, type Blend } from "./jamState";
 import type { createPlayer } from "./store";
 
@@ -21,6 +24,7 @@ export interface Playback {
   upNext: Track[];
   playing: boolean;
   positionSec: number;
+  speed: number;
 }
 
 export interface Room {
@@ -111,7 +115,7 @@ export function connectJam(
   const playing = () => player().status === "playing" || player().status === "loading";
 
   // Host
-  let sent = { key: "", position: 0, at: 0, playing: false };
+  let sent = { key: "", position: 0, at: 0, playing: false, speed: 1 };
   const publish = (force = false) => {
     if (useJam.getState().role !== "host") return;
     const { queue } = player();
@@ -119,19 +123,23 @@ export function connectJam(
     const upNext = queue.order.slice(queue.position + 1, queue.position + 1 + UP_NEXT).map((i) => queue.items[i]);
     const now = Date.now();
     const positionSec = position();
-    const key = [track?.videoId, playing(), ...upNext.map((t) => t.videoId)].join();
-    const expected = sent.position + (sent.playing ? (now - sent.at) / 1000 : 0);
+    const speed = speedPlayed();
+    const key = [track?.videoId, playing(), speed, ...upNext.map((t) => t.videoId)].join();
+    const expected = sent.position + (sent.playing ? ((now - sent.at) / 1000) * sent.speed : 0);
     const stale = sent.playing && now - sent.at >= HEARTBEAT_MS;
     if (!force && key === sent.key && Math.abs(positionSec - expected) <= DRIFT_SEC && !stale) return;
-    sent = { key, position: positionSec, at: now, playing: player().status === "playing" };
-    void bridge.publish({ track, upNext, playing: playing(), positionSec }).catch(() => {});
+    sent = { key, position: positionSec, at: now, playing: player().status === "playing", speed };
+    void bridge.publish({ track, upNext, playing: playing(), positionSec, speed }).catch(() => {});
   };
 
   // Guest
   let target: { playback: Playback; at: number } | null = null;
   let seekPending = false;
-  const wanted = () =>
-    target ? target.playback.positionSec + (target.playback.playing ? (Date.now() - target.at) / 1000 : 0) : 0;
+  const wanted = () => {
+    if (!target) return 0;
+    const { positionSec, playing, speed } = target.playback;
+    return positionSec + (playing ? ((Date.now() - target.at) / 1000) * speed : 0);
+  };
 
   const align = () => {
     if (!target?.playback.track) return;
@@ -147,8 +155,17 @@ export function connectJam(
   };
 
   const follow = (playback: Playback) => {
-    target = { playback, at: Date.now() };
     const { track, upNext } = playback;
+    const filtered = track && isSkipped(track) ? track.title : null;
+    if (filtered && filtered !== useJam.getState().filtered) toast(i18n.t("jam.filtered", { title: filtered }), "error");
+    useJam.setState({ filtered, speed: playback.speed });
+    // Nothing to follow while the host is on a Track not to be played here.
+    target = filtered ? null : { playback, at: Date.now() };
+    if (filtered) {
+      seekPending = false;
+      if (playing()) player().toggle();
+      return;
+    }
     if (!track) {
       if (playing()) player().toggle();
       return;
@@ -227,4 +244,6 @@ export function connectJam(
     }
   });
   useProgress.subscribe(() => publish());
+  useSettings.subscribe(() => publish());
+  useCast.subscribe(() => publish());
 }

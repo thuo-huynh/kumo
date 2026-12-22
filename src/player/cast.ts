@@ -5,7 +5,10 @@ import { create } from "zustand";
 import { toApiError } from "../lib/api";
 import i18n from "../lib/i18n";
 import { currentTrack } from "../lib/queue";
+import { useSettings } from "../stores/settings";
 import { toast } from "../stores/ui";
+import { speedOf } from "../lib/speed";
+import { useJam } from "./jamState";
 import { RemoteEngine, type AudioReport, type DeskAudio, type OutputEngine } from "./outputs";
 import { useRemoteOutput } from "./remote";
 import type { createPlayer } from "./store";
@@ -63,7 +66,13 @@ class CastEngine extends RemoteEngine {
   setMuted(muted: boolean) {
     if (this.live) super.setMuted(muted);
   }
+  /** Not every speaker or TV can change speed, so none is asked to. */
+  setSpeed() {}
 }
+
+/** The speed the sound is really heard at. */
+export const speedPlayed = () =>
+  useCast.getState().name !== null ? 1 : (useJam.getState().speed ?? speedOf(useSettings.getState().playbackSpeed));
 
 interface Control {
   discover(): Promise<CastDevice[]>;

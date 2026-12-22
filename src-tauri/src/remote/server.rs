@@ -19,8 +19,8 @@ use futures_util::StreamExt;
 use tokio::net::TcpListener;
 use tokio::sync::watch;
 
-use super::{is_lan, FromPhone, Hub};
-use crate::error::Result;
+use super::{is_lan, playable, FromPhone, Hub};
+use crate::error::{AppError, Code, Result};
 
 const COOKIE: &str = "kumo_remote";
 /// The largest thing a phone has to say is one command.
@@ -48,6 +48,10 @@ pub struct Audio {
 #[async_trait]
 pub trait Upstream: Send + Sync {
     async fn get(&self, url: &str, range: Option<&str>) -> Result<Audio>;
+    /// Another URL for the audio an expired one served.
+    async fn refresh(&self, _url: &str) -> Result<String> {
+        Err(AppError::new(Code::Stream, "The stream URL expired"))
+    }
 }
 
 struct Context {
@@ -269,6 +273,26 @@ async fn talk(context: Arc<Context>, device: String, mut socket: WebSocket) {
     context.hub.disconnect(id);
 }
 
+/// Asks upstream, once more with a new URL when the old one expired.
+async fn fetch(
+    context: &Context,
+    device: &str,
+    load: u64,
+    url: &str,
+    range: Option<&str>,
+) -> Result<Audio> {
+    let audio = context.upstream.get(url, range).await?;
+    if audio.status != 403 && audio.status != 410 {
+        return Ok(audio);
+    }
+    let fresh = context.upstream.refresh(url).await?;
+    if !playable(&fresh) {
+        return Err(AppError::new(Code::InvalidInput, "Not an audio stream"));
+    }
+    context.hub.replace_url(device, load, &fresh);
+    context.upstream.get(&fresh, range).await
+}
+
 async fn stream(
     State(context): State<Arc<Context>>,
     Extension(DeviceId(device)): Extension<DeviceId>,
@@ -278,11 +302,8 @@ async fn stream(
     let Some((url, mut live)) = context.hub.stream_for(&device, load) else {
         return StatusCode::NOT_FOUND.into_response();
     };
-    let audio = match context
-        .upstream
-        .get(&url, text(&headers, header::RANGE))
-        .await
-    {
+    let range = text(&headers, header::RANGE);
+    let audio = match fetch(&context, &device, load, &url, range).await {
         Ok(audio) => audio,
         Err(e) => {
             tracing::warn!("phone remote stream: {e}");

@@ -100,6 +100,22 @@ describe("Autoplay", () => {
     expect(t.suggest).toHaveBeenCalledTimes(2);
   });
 
+  it("carries on when all that is left of the Queue is skipped", async () => {
+    const t = await setup(async () => [track("x")], (s) => s.videoId === "b");
+    t.half();
+    await flush();
+    expect(t.ids()).toEqual(["a", "b", "x"]);
+    await t.end();
+    expect(t.current()).toBe("x");
+    expect(t.state().status).toBe("playing");
+  });
+
+  it("asks at the end too when all that is left is skipped", async () => {
+    const t = await setup(async () => [track("x")], (s) => s.videoId === "b");
+    await t.end();
+    expect(t.current()).toBe("x");
+  });
+
   it("is not asked with Repeat on", async () => {
     const t = await setup(async () => [track("x")]);
     t.state().cycleRepeat();

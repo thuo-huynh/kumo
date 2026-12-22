@@ -66,6 +66,11 @@ export function JamSettings() {
         <p className="text-[13px]">
           {jam.guests.length === 0 ? t("jam.nobody") : t("jam.guests", { names: jam.guests.join(", ") })}
         </p>
+        {jam.filtered && (
+          <p role="status" className="text-[13px] text-status-error">
+            {t("jam.filtered", { title: jam.filtered })}
+          </p>
+        )}
         <BlendPanel />
         <BlendResult />
         <button type="button" className={secondaryButton} onClick={() => leaveJam().catch(fail)}>

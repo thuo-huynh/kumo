@@ -807,11 +807,17 @@ fn what_is_heard_is_analysed_once_and_kept() {
     let second = kept.0.lock().unwrap()["beat128"];
     assert!((second.bpm.unwrap() - 128.0).abs() < 0.3, "{second:?}");
 
-    // What is known is not measured again.
+    // What is known is not measured again: nothing new is kept.
+    kept.0.lock().unwrap().get_mut("beat122").unwrap().bpm = Some(1.0);
     let mut core = playing("beat122");
-    core.set_archive(Box::new(kept));
+    core.set_archive(Box::new(kept.clone()));
     core.render(&mut block);
-    assert!(!core.is_measuring());
+    while core.is_measuring() {
+        std::thread::sleep(Duration::from_millis(1));
+        core.render(&mut block);
+        assert!(Instant::now() < deadline);
+    }
+    assert_eq!(kept.0.lock().unwrap()["beat122"].bpm, Some(1.0));
 }
 
 const AUTO_MIX: Transition = Transition {
@@ -940,4 +946,40 @@ fn the_equalizer_sits_after_headphone_correction_and_before_crossfeed() {
         energy(&after.lock().unwrap()),
     );
     assert!(out < into * 0.5, "{out} {into}");
+}
+
+/// Notes which threads it is asked on; the real one waits for the database.
+#[derive(Default, Clone)]
+struct Asked(Arc<Mutex<Vec<std::thread::ThreadId>>>);
+
+impl Archive for Asked {
+    fn known(&self, _url: &str) -> Option<Analysis> {
+        self.0.lock().unwrap().push(std::thread::current().id());
+        None
+    }
+
+    fn keep(&self, _url: &str, _analysis: &Analysis) {
+        self.0.lock().unwrap().push(std::thread::current().id());
+    }
+}
+
+#[test]
+fn the_archive_is_never_used_on_the_thread_that_makes_sound() {
+    let asked = Asked::default();
+    let limits = Limits {
+        keep: 256,
+        ..LIMITS
+    };
+    let mut core = Core::new(Arc::new(Files::default()), limits, RATE);
+    core.set_archive(Box::new(asked.clone()));
+    core.load("beat122".into());
+    let deadline = Instant::now() + Duration::from_secs(20);
+    let mut block = [0.0f32; 960];
+    while asked.0.lock().unwrap().len() < 2 {
+        core.render(&mut block);
+        std::thread::sleep(Duration::from_millis(1));
+        assert!(Instant::now() < deadline);
+    }
+    let here = std::thread::current().id();
+    assert!(!asked.0.lock().unwrap().contains(&here));
 }

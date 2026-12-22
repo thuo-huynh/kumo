@@ -208,6 +208,7 @@ const vi = {
   },
   jam: {
     title: "Jam",
+    filtered: "Không phát “{{title}}” ở đây: bài này bị chặn, đang Snooze hoặc có nội dung explicit.",
     about: "Nghe chung với bạn bè, không cần tài khoản. Nội dung được mã hoá đầu cuối và đi qua broker công cộng HiveMQ; broker vẫn thấy địa chỉ IP và thời điểm kết nối.",
     name: "Tên của bạn",
     host: "Tạo phòng",
@@ -451,6 +452,7 @@ const en: typeof vi = {
   },
   jam: {
     title: "Jam",
+    filtered: "Not playing “{{title}}” here: it is blocked, snoozed or explicit.",
     about: "Listen together with friends, no account needed. What is sent is end-to-end encrypted and passes through the public HiveMQ broker, which still sees IP addresses and when you connect.",
     name: "Your name",
     host: "Start a room",

@@ -1,18 +1,19 @@
 //! The desktop's side of the Phone remote: IPC for the main window, and the real WebView,
 //! frontend build and media server behind the server's interfaces.
 
-use std::net::{IpAddr, SocketAddr, UdpSocket};
+use std::net::{IpAddr, SocketAddr};
 use std::sync::Arc;
 use std::time::Duration;
 
 use async_trait::async_trait;
 use futures_util::StreamExt;
 use serde::Serialize;
-use tauri::{AppHandle, Emitter, State};
+use tauri::{AppHandle, Emitter, Manager, State};
 
 use super::server::{self, Assets, Audio, Server, Upstream};
 use super::{is_lan, DeskAudio, DeskEvent, Desktop, DeviceInfo, Hub, Snapshot};
 use crate::error::{AppError, Code, Result};
+use crate::AppState;
 
 /// Tried first, so a bookmark on the phone keeps working.
 const PORT: u16 = 47860;
@@ -43,18 +44,9 @@ pub(crate) struct Media(reqwest::Client);
 
 impl Media {
     pub(crate) fn new() -> Result<Self> {
-        // Redirects stay on the media hosts.
-        let redirects = reqwest::redirect::Policy::custom(|attempt| {
-            let url = attempt.url();
-            if attempt.previous().len() < 5 && super::playable(url.as_str()) {
-                attempt.follow()
-            } else {
-                attempt.stop()
-            }
-        });
         reqwest::Client::builder()
             .connect_timeout(Duration::from_secs(10))
-            .redirect(redirects)
+            .redirect(super::media_redirects())
             .build()
             .map(Self)
             .map_err(|e| AppError::new(Code::Internal, e.to_string()))
@@ -103,17 +95,29 @@ impl Upstream for Media {
     }
 }
 
-/// This machine's address on the network it reaches the world through. Connecting a UDP
-/// socket only picks a route; nothing is sent.
+/// This machine's address on the network it reaches the world through.
 pub(crate) fn lan_address() -> Result<IpAddr> {
-    let find = || -> std::io::Result<IpAddr> {
-        let socket = UdpSocket::bind("0.0.0.0:0")?;
-        socket.connect("192.0.2.1:9")?;
-        Ok(socket.local_addr()?.ip())
-    };
-    match find() {
+    match super::address_towards(IpAddr::from([192, 0, 2, 1])) {
         Ok(ip) if is_lan(ip) && !ip.is_loopback() => Ok(ip),
         _ => Err(AppError::new(Code::Network, "No local network found")),
+    }
+}
+
+/// The phone's audio: `Media`, with a new URL resolved when one expires.
+struct PhoneMedia(Media, AppHandle);
+
+#[async_trait]
+impl Upstream for PhoneMedia {
+    async fn get(&self, url: &str, range: Option<&str>) -> Result<Audio> {
+        self.0.get(url, range).await
+    }
+
+    async fn refresh(&self, url: &str) -> Result<String> {
+        let streams = &self.1.state::<AppState>().streams;
+        let video = streams
+            .video_of(url)
+            .ok_or_else(|| AppError::new(Code::Stream, "The stream URL expired"))?;
+        Ok(streams.resolve(&video, true).await?.url)
     }
 }
 
@@ -136,10 +140,11 @@ impl Remote {
 
     /// Opens the server if the user turned the remote on; does nothing otherwise.
     pub async fn start_if_enabled(&self, app: &AppHandle) -> Result<()> {
+        let mut slot = self.server.lock().await;
+        // Asked under the lock, so turning it off cannot slip between this and opening.
         if !self.hub.enabled() {
             return Ok(());
         }
-        let mut slot = self.server.lock().await;
         // Bound to the local network's address only, never to every interface.
         let ip = lan_address()?;
         if slot.as_ref().is_some_and(|s| s.address.ip() == ip) {
@@ -147,7 +152,7 @@ impl Remote {
         }
         // Another network since it was opened: the old address leads nowhere.
         slot.take();
-        let media = Arc::new(Media::new()?);
+        let media = Arc::new(PhoneMedia(Media::new()?, app.clone()));
         let open = |port| {
             server::start(
                 self.hub.clone(),

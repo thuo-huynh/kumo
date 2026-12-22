@@ -108,7 +108,7 @@ impl BassSwap {
 }
 
 /// Where what is learnt about a Track is kept, by the URL it was heard from.
-pub trait Archive: Send {
+pub trait Archive: Send + Sync {
     fn known(&self, url: &str) -> Option<Analysis>;
     fn keep(&self, url: &str, analysis: &Analysis);
 }
@@ -146,7 +146,7 @@ pub struct Core {
     ended: bool,
     eq: Equalizer,
     normalize: bool,
-    archive: Option<Box<dyn Archive>>,
+    archive: Option<Arc<dyn Archive>>,
     limiter: Limiter,
     /// The output plays each Track at its own rate (exclusive mode), so only Tracks of
     /// one rate can be joined.
@@ -161,21 +161,17 @@ pub struct Core {
 
 /// Looks up, starts and collects the analysis of a stream. With an archive every Track
 /// heard is analysed, once; without one only when something needs it.
-fn measure(stream: &mut Stream, needed: bool, archive: Option<&dyn Archive>) {
+fn measure(stream: &mut Stream, needed: bool, archive: Option<&Arc<dyn Archive>>) {
     let level = &mut stream.level;
     if !level.asked && (needed || archive.is_some()) {
         level.asked = true;
-        level.analysis = archive.and_then(|a| a.known(&stream.url));
-        if level.analysis.is_none() {
-            level.job = Some(Job::start(stream.media.clone()));
-        }
+        // The archive is asked and told on the job's thread: it may wait for the database.
+        let kept = archive.map(|a| (a.clone(), stream.url.clone()));
+        level.job = Some(Job::start(stream.media.clone(), kept));
     }
     if let Some(found) = level.job.as_ref().and_then(Job::poll) {
         level.job = None;
         level.analysis = found;
-        if let (Some(archive), Some(found)) = (archive, &found) {
-            archive.keep(&stream.url, found);
-        }
     }
 }
 
@@ -300,7 +296,7 @@ impl Core {
     }
 
     pub fn set_archive(&mut self, archive: Box<dyn Archive>) {
-        self.archive = Some(archive);
+        self.archive = Some(archive.into());
     }
 
     /// How fast to play, the pitch staying as it is.
@@ -525,11 +521,11 @@ impl Core {
                 self.events
                     .extend([Event::LoadedMetadata, Event::DurationChange]);
             }
-            measure(current, needed, self.archive.as_deref());
+            measure(current, needed, self.archive.as_ref());
         }
         if let Some(next) = &mut self.next {
             next.pull(&self.source, wanted);
-            measure(next, needed, self.archive.as_deref());
+            measure(next, needed, self.archive.as_ref());
             // It is loaded the usual way instead, which asks for a new URL.
             if next.failure.is_some() {
                 self.next = None;

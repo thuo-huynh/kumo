@@ -2,6 +2,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Track } from "../lib/api";
 import { currentTrack } from "../lib/queue";
 import type { AudioEngine, EngineEvent } from "./engine";
+import { useBlocks } from "../lib/blocks";
+import { useSettings } from "../stores/settings";
 import { useBlend } from "./jamState";
 import { connectJam, useJam, type JamEvent, type Playback, type Room } from "./jam";
 import { createPlayer } from "./store";
@@ -11,11 +13,13 @@ vi.mock("@tauri-apps/api/core", () => ({ invoke, isTauri: () => false, convertFi
 
 class FakeAudioEngine implements AudioEngine {
   url = "";
+  loads = 0;
   playing = false;
   position = 0;
   private handlers = new Map<EngineEvent, () => void>();
   load(url: string) {
     this.url = url;
+    this.loads++;
     this.position = 0;
   }
   async play() {
@@ -64,7 +68,7 @@ function setup() {
       host: "An",
       permission: "add",
       guests: ["Bo"],
-      playback: { track: track("a"), upNext: [track("b")], playing: true, positionSec: 0, ...playback },
+      playback: { track: track("a"), upNext: [track("b")], playing: true, positionSec: 0, speed: 1, ...playback },
     };
     fromRust({ type: "room", room: full });
     await flush();
@@ -72,7 +76,11 @@ function setup() {
   return { engine, player, state, current, room, bridge, rust: (e: JamEvent) => fromRust(e) };
 }
 
-beforeEach(() => useJam.setState({ role: null }));
+beforeEach(() => {
+  useJam.setState({ role: null, speed: null, filtered: null });
+  useBlocks.setState({ blocks: [] });
+  useSettings.setState({ playbackSpeed: 100 });
+});
 
 describe("Jam host", () => {
   it("tells the room on a new Track, a pause and a seek, not every tick", async () => {
@@ -85,6 +93,7 @@ describe("Jam host", () => {
       upNext: [track("b")],
       playing: true,
       positionSec: 0,
+      speed: 1,
     });
     const count = t.bridge.publish.mock.calls.length;
     t.player.useProgress.setState({ positionSec: 1 });
@@ -102,6 +111,23 @@ describe("Jam host", () => {
     useJam.setState({ role: "host", invite: null });
     useJam.setState({ invite: { code: "c", link: "l" } });
     expect(t.bridge.publish).toHaveBeenLastCalledWith(expect.objectContaining({ track: track("a") }));
+  });
+
+  it("tells the room its speed, and counts on at it", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const t = setup();
+    useJam.setState({ role: "host" });
+    t.state().playQueue([track("a")]);
+    await flush();
+    useSettings.setState({ playbackSpeed: 200 });
+    expect(t.bridge.publish).toHaveBeenLastCalledWith(expect.objectContaining({ speed: 2 }));
+    const count = t.bridge.publish.mock.calls.length;
+    // Eight seconds later the Track is sixteen on: that is not a seek.
+    vi.setSystemTime(Date.now() + 8000);
+    t.engine.position = 16;
+    t.player.useProgress.setState({ positionSec: 16 });
+    expect(t.bridge.publish).toHaveBeenCalledTimes(count);
+    vi.useRealTimers();
   });
 
   it("adds what a guest was allowed to add", async () => {
@@ -130,6 +156,37 @@ describe("Jam guest", () => {
     await t.room({ track: track("b"), upNext: [], positionSec: 60 });
     expect(t.engine.playing).toBe(true);
     expect(t.engine.position).toBeCloseTo(60, 0);
+  });
+
+  it("plays at the host's speed, and counts on at it", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const t = setup();
+    useJam.setState({ role: "guest" });
+    const loaded = t.room({ positionSec: 30, speed: 2 });
+    vi.setSystemTime(Date.now() + 10_000);
+    await loaded;
+    expect(useJam.getState().speed).toBe(2);
+    expect(t.engine.position).toBeCloseTo(50, 0);
+    t.rust({ type: "ended" });
+    expect(useJam.getState().speed).toBeNull();
+    vi.useRealTimers();
+  });
+
+  it("does not play a filtered Track, nor load it again and again", async () => {
+    const t = setup();
+    useJam.setState({ role: "guest" });
+    await t.room({});
+    useBlocks.setState({ blocks: [{ kind: "track", id: "c", name: "c", until: null }] });
+    const loads = t.engine.loads;
+    await t.room({ track: track("c"), upNext: [track("b")], positionSec: 20 });
+    await t.room({ track: track("c"), upNext: [track("b")], positionSec: 30 });
+    expect(t.engine.loads).toBe(loads);
+    expect(t.engine.playing).toBe(false);
+    expect(useJam.getState().filtered).toBe("c");
+    await t.room({ track: track("b"), upNext: [], positionSec: 0 });
+    expect(t.current()).toBe("b");
+    expect(t.engine.playing).toBe(true);
+    expect(useJam.getState().filtered).toBeNull();
   });
 
   it("sends additions to the host, and gets its own Queue back on leaving", async () => {

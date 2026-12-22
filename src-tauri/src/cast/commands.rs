@@ -1,7 +1,7 @@
 //! The desktop's side of casting: IPC for the main window, and the real WebView, resolver
 //! and media server behind the session's interfaces.
 
-use std::net::{IpAddr, SocketAddr, UdpSocket};
+use std::net::{IpAddr, SocketAddr};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
@@ -150,12 +150,7 @@ pub async fn cast_discover(casting: State<'_, Casting>) -> Result<Vec<DeviceInfo
 
 /// This machine's address on the network the device is on.
 fn address_towards(device: IpAddr) -> Result<IpAddr> {
-    let find = || -> std::io::Result<IpAddr> {
-        let socket = UdpSocket::bind("0.0.0.0:0")?;
-        socket.connect((device, 9))?;
-        Ok(socket.local_addr()?.ip())
-    };
-    find().map_err(|e| AppError::new(Code::Network, e.to_string()))
+    crate::remote::address_towards(device).map_err(|e| AppError::new(Code::Network, e.to_string()))
 }
 
 async fn open(address: &Address) -> Result<Box<dyn Renderer>> {

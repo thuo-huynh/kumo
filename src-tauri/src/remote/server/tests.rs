@@ -38,7 +38,11 @@ struct FakeUpstream;
 
 #[async_trait]
 impl Upstream for FakeUpstream {
-    async fn get(&self, _url: &str, range: Option<&str>) -> Result<Audio> {
+    async fn refresh(&self, url: &str) -> Result<String> {
+        Ok(url.replace("expired", "fresh"))
+    }
+
+    async fn get(&self, url: &str, range: Option<&str>) -> Result<Audio> {
         let start: usize = range
             .and_then(|r| r.strip_prefix("bytes="))
             .and_then(|r| r.split('-').next())
@@ -46,7 +50,11 @@ impl Upstream for FakeUpstream {
             .unwrap_or(0);
         let body = Bytes::from_static(&BYTES[start..]);
         Ok(Audio {
-            status: if range.is_some() { 206 } else { 200 },
+            status: match range {
+                _ if url.contains("expired") => 403,
+                Some(_) => 206,
+                None => 200,
+            },
             content_type: Some("audio/webm".into()),
             content_length: Some(body.len().to_string()),
             content_range: range.map(|_| format!("bytes {start}-9/10")),
@@ -488,4 +496,25 @@ async fn refuses_to_proxy_any_other_address() {
         url: "https://192.168.1.1/admin".into(),
     };
     assert!(rig.hub.audio(load).is_err());
+}
+
+#[tokio::test]
+async fn an_expired_stream_url_is_replaced_for_the_phone() {
+    let rig = Rig::new().await;
+    let cookie = rig.pair().await;
+    let mut phone = rig.socket(Some(&cookie), None).await.ok().unwrap();
+    phone.say(json!({ "type": "playHere" })).await;
+    phone.hear("output").await;
+    rig.wait_for(|e| matches!(e, DeskEvent::Output { .. }))
+        .await;
+    rig.hub
+        .audio(DeskAudio::Load {
+            load_id: 1,
+            url: "https://a.googlevideo.com/expired".into(),
+        })
+        .unwrap();
+    assert_eq!(rig.get("/stream/1", Some(&cookie)).await.status(), 200);
+    let device = rig.hub.devices()[0].id.clone();
+    let (url, _) = rig.hub.stream_for(&device, 1).unwrap();
+    assert_eq!(url, "https://a.googlevideo.com/fresh");
 }

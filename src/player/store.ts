@@ -226,10 +226,10 @@ export function createPlayer(
       );
     };
 
-    /** The last Track in play order, so what comes next is Autoplay's to choose. */
+    /** Nothing left in the Queue can play, so what comes next is Autoplay's to choose. */
     const atTail = () => {
       const { queue } = get();
-      return queue.repeat === "off" && queue.order.length > 0 && queue.position === queue.order.length - 1;
+      return queue.repeat === "off" && queue.order.length > 0 && following(queue) === null;
     };
 
     let extending: { key: string; added: Promise<boolean> } | null = null;
@@ -287,6 +287,8 @@ export function createPlayer(
 
     engine.on("timeupdate", () => {
       if (!loaded) return;
+      // Where Retry starts again, should this fail.
+      if (engine.getPosition() > 0) startAt = engine.getPosition();
       if (!document.hidden) syncProgress();
       const duration = engine.getDuration();
       const playing = q.currentTrack(get().queue);
@@ -322,7 +324,6 @@ export function createPlayer(
     engine.on("loadedmetadata", () => loaded && syncProgress());
     engine.on("playing", () => {
       if (!loaded) return;
-      startAt = 0;
       set({ status: "playing", error: null });
     });
     engine.on("waiting", () => loaded && wantPlay && set({ status: "loading" }));
@@ -426,6 +427,7 @@ export function createPlayer(
         if (parked) return useProgress.setState({ positionSec: sec });
         if (!loaded) return;
         engine.seek(sec);
+        startAt = sec;
         listen.seek(sec);
         useProgress.setState({ positionSec: sec });
       },
@@ -510,13 +512,16 @@ const engine = new SwitchableEngine({
   webview: () => new HtmlAudioEngine(),
   native: () => new NativeAudioEngine(),
 });
-useSettings.subscribe((settings) => {
-  engine.select(settings.audioEngine);
-  engine.setSpeed(speedOf(settings.playbackSpeed));
-});
-
 /** Where the sound comes out: this computer, or a paired phone. */
 export const output = new OutputEngine(engine);
+
+/** A Jam guest plays at the host's speed, not its own. */
+const applySpeed = () => output.setSpeed(useJam.getState().speed ?? speedOf(useSettings.getState().playbackSpeed));
+useSettings.subscribe((settings) => {
+  engine.select(settings.audioEngine);
+  applySpeed();
+});
+useJam.subscribe(applySpeed);
 
 export const { usePlayer, useProgress } = createPlayer(
   output,

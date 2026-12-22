@@ -52,6 +52,7 @@ export function RemoteApp({ connect = open }: { connect?: () => Socket }) {
           if (!message.here) {
             element.pause();
             element.removeAttribute("src");
+            element.defaultPlaybackRate = element.playbackRate = 1;
             loaded.current = null;
             setBlocked(false);
           }
@@ -80,6 +81,10 @@ export function RemoteApp({ connect = open }: { connect?: () => Socket }) {
         case "volume":
           element.volume = message.volume;
           element.muted = message.muted;
+          break;
+        case "speed":
+          // `load` puts the rate back to the default one. Pitch is preserved by default.
+          element.defaultPlaybackRate = element.playbackRate = message.speed;
           break;
       }
     };

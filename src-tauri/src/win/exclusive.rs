@@ -10,7 +10,12 @@ use wasapi::{
     calculate_period_100ns, initialize_mta, Device, DeviceEnumerator, Direction, SampleType,
     StreamMode, WasapiError, WaveFormat,
 };
+use windows::core::w;
+use windows::Win32::Foundation::HANDLE;
 use windows::Win32::Media::Audio::AUDCLNT_E_BUFFER_SIZE_NOT_ALIGNED;
+use windows::Win32::System::Threading::{
+    AvRevertMmThreadCharacteristics, AvSetMmThreadCharacteristicsW,
+};
 
 use crate::engine::encode::{encode, Encoding};
 use crate::engine::gain::Gain;
@@ -72,6 +77,27 @@ impl ExclusiveSink {
 
     pub fn device(&self) -> &str {
         &self.device
+    }
+}
+
+/// The calling thread scheduled by MMCSS as audio, until dropped.
+struct ProAudio(HANDLE);
+
+impl ProAudio {
+    fn join() -> Option<Self> {
+        let mut task = 0;
+        // SAFETY: the name is a valid string and `task` outlives the call.
+        unsafe { AvSetMmThreadCharacteristicsW(w!("Pro Audio"), &mut task) }
+            .inspect_err(|e| tracing::warn!("no MMCSS priority: {e}"))
+            .ok()
+            .map(Self)
+    }
+}
+
+impl Drop for ProAudio {
+    fn drop(&mut self) {
+        // SAFETY: the handle came from joining on this thread.
+        let _ = unsafe { AvRevertMmThreadCharacteristics(self.0) };
     }
 }
 
@@ -139,6 +165,7 @@ fn run(
     let mut bytes = Vec::new();
     let mut started = false;
     let _ = opened.send(Ok(device.get_id().map_err(refused)?));
+    let _priority = ProAudio::join();
     while !stop.load(Ordering::Acquire) {
         let frames = client.get_available_space_in_frames().map_err(refused)? as usize;
         samples.resize(frames * CHANNELS, 0.0f32);

@@ -93,7 +93,9 @@ fn start(app: AppHandle) -> Result<Sender<Command>> {
             .device
             .lock()
             .unwrap_or_else(|e| e.into_inner()) = device;
-        retune(&tuned);
+        // Reads the database, which this thread must not wait for: it feeds the output.
+        let app = tuned.clone();
+        std::thread::spawn(move || retune(&app));
         Ok(sink)
     };
     let sender = runtime::spawn_with(Arc::new(network), setup, open, move |report| {
@@ -138,6 +140,10 @@ pub fn retune(app: &AppHandle) {
             tracing::warn!("headphone profile: {e}");
             None
         });
+    // Another device was opened meanwhile, and has a retune of its own.
+    if *tone.device.lock().unwrap_or_else(|e| e.into_inner()) != device {
+        return;
+    }
     let mut selected = tone.correction.lock().unwrap_or_else(|e| e.into_inner());
     // The same profile read again is not a change.
     if selected.as_deref() != profile.as_deref() {
@@ -211,8 +217,18 @@ fn send(app: AppHandle, handle: State<Handle>, command: Command) -> Result<()> {
         .map_err(|_| stopped())
 }
 
+/// The engine reads from the same hosts as the Phone remote and casting, and no others.
+fn media_url(url: String) -> Result<String> {
+    if crate::remote::playable(&url) {
+        Ok(url)
+    } else {
+        Err(AppError::new(Code::InvalidInput, "Not an audio stream"))
+    }
+}
+
 #[tauri::command]
 pub fn engine_load(app: AppHandle, handle: State<Handle>, url: String, session: u64) -> Result<()> {
+    let url = media_url(url)?;
     send(app, handle, Command::Load { url, session })
 }
 
@@ -224,6 +240,7 @@ pub fn engine_prepare(
     session: u64,
     transition: Transition,
 ) -> Result<()> {
+    let url = url.map(media_url).transpose()?;
     send(
         app,
         handle,
@@ -268,4 +285,18 @@ pub fn engine_sound(app: AppHandle, handle: State<Handle>, sound: Sound) -> Resu
 #[tauri::command]
 pub fn engine_speed(app: AppHandle, handle: State<Handle>, speed: f64) -> Result<()> {
     send(app, handle, Command::Speed(speed))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_audio_streams_are_loaded() {
+        let stream = "https://rr1.googlevideo.com/videoplayback?x=1";
+        assert_eq!(media_url(stream.into()).unwrap(), stream);
+        for other in ["http://127.0.0.1/admin", "file:///etc/passwd", "u"] {
+            assert!(media_url(other.into()).is_err(), "{other}");
+        }
+    }
 }

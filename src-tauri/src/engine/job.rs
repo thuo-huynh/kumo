@@ -6,6 +6,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use super::analysis::{Analysis, Analyzer};
+use super::core::Archive;
 use super::decode::Decode;
 use super::media::{Cancel, Media};
 use crate::error::{AppError, Code, Result};
@@ -50,14 +51,23 @@ pub fn analyse(media: &Media, cancel: &Cancel) -> Result<Analysis> {
 }
 
 impl Job {
-    pub fn start(media: Arc<Media>) -> Self {
+    /// `kept` is where to look first and to put what is found, with the stream's URL.
+    pub fn start(media: Arc<Media>, kept: Option<(Arc<dyn Archive>, String)>) -> Self {
         let (sender, result) = sync_channel(1);
         // Quiet: it takes what is downloaded and never moves the download about.
         let cancel = Cancel::quiet();
         let cancelled = cancel.clone();
         std::thread::spawn(move || {
-            give_way();
-            let _ = sender.send(analyse(&media, &cancelled).ok());
+            let known = kept.as_ref().and_then(|(archive, url)| archive.known(url));
+            let found = known.or_else(|| {
+                give_way();
+                let found = analyse(&media, &cancelled).ok()?;
+                if let Some((archive, url)) = &kept {
+                    archive.keep(url, &found);
+                }
+                Some(found)
+            });
+            let _ = sender.send(found);
         });
         Self { result, cancel }
     }

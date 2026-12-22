@@ -138,6 +138,7 @@ async fn a_guest_sees_what_the_host_plays() {
         up_next: vec![track("def")],
         playing: true,
         position_sec: 12.0,
+        speed: 1.0,
     };
     p.host.publish(playback.clone()).await.unwrap();
     settle().await;
@@ -353,4 +354,45 @@ async fn consent_does_not_pass_to_whoever_joins_next_and_three_is_too_many() {
     other.blend(taste("others")).await.unwrap();
     settle().await;
     assert!(other_events.all().contains(&JamEvent::BlendRefused));
+}
+
+#[tokio::test]
+async fn the_room_counts_on_at_the_speed_the_host_plays() {
+    let p = party(Permission::Add).await;
+    let playback = Playback {
+        track: Some(track("abc")),
+        playing: true,
+        position_sec: 10.0,
+        speed: 4.0,
+        ..Playback::default()
+    };
+    p.host.publish(playback).await.unwrap();
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    p.host.set_permission(Permission::Add).await.unwrap();
+    settle().await;
+    let room = p.guest_events.room().unwrap().playback;
+    assert_eq!(room.speed, 4.0);
+    assert!(room.position_sec >= 11.2, "{}", room.position_sec);
+}
+
+#[test]
+fn a_host_that_says_no_speed_plays_at_the_normal_one() {
+    let old = r#"{"track":null,"upNext":[],"playing":false,"positionSec":0}"#;
+    let playback: Playback = serde_json::from_str(old).unwrap();
+    assert_eq!(playback.speed, 1.0);
+}
+
+#[tokio::test]
+async fn guests_who_left_make_room_for_new_ones() {
+    let p = party(Permission::Add).await;
+    for i in 0..MAX_GUESTS + 2 {
+        p.guest.join(&p.code, &format!("Guest {i}")).await.unwrap();
+        settle().await;
+    }
+    assert_eq!(
+        p.host_events.all().last().unwrap(),
+        &JamEvent::Guests {
+            guests: vec![format!("Guest {}", MAX_GUESTS + 1)]
+        }
+    );
 }

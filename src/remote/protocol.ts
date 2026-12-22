@@ -23,4 +23,5 @@ export type ToPhone =
   | { type: "play" }
   | { type: "pause" }
   | { type: "seek"; position: number }
-  | { type: "volume"; volume: number; muted: boolean };
+  | { type: "volume"; volume: number; muted: boolean }
+  | { type: "speed"; speed: number };

@@ -4,8 +4,7 @@ import { getCurrentWindow, ProgressBarStatus } from "@tauri-apps/api/window";
 import { api } from "../lib/api";
 import { currentTrack } from "../lib/queue";
 import { useSettings } from "../stores/settings";
-import { speedOf } from "../lib/speed";
-import { elsewhere } from "./cast";
+import { elsewhere, speedPlayed } from "./cast";
 import type { createPlayer } from "./store";
 
 type Player = ReturnType<typeof createPlayer>;
@@ -57,8 +56,7 @@ export function connectMediaSession(
       session.setPositionState?.({
         duration: durationSec,
         position: Math.min(positionSec, durationSec),
-        // A phone or a cast device plays at its own, normal speed.
-        playbackRate: elsewhere() ? 1 : speedOf(useSettings.getState().playbackSpeed),
+        playbackRate: speedPlayed(),
       });
   });
 }

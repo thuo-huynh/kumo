@@ -17,6 +17,7 @@ export class OutputEngine implements AudioEngine {
   private wanted = false;
   private volume = 1;
   private muted = false;
+  private speed = 1;
 
   constructor(private local: AudioEngine) {
     this.active = local;
@@ -47,6 +48,7 @@ export class OutputEngine implements AudioEngine {
     this.active = next;
     next.setVolume(this.volume);
     next.setMuted(this.muted);
+    if (this.speed !== 1) next.setSpeed?.(this.speed);
     if (!this.url) return;
     next.load(this.url);
     if (position > 0) next.seek(position);
@@ -79,9 +81,11 @@ export class OutputEngine implements AudioEngine {
   seek(sec: number) {
     this.active.seek(sec);
   }
-  /** A phone plays at its own, normal speed. */
   setSpeed(speed: number) {
+    if (speed === this.speed) return;
+    this.speed = speed;
     this.local.setSpeed?.(speed);
+    if (this.active !== this.local) this.active.setSpeed?.(speed);
   }
   setVolume(volume: number) {
     this.volume = volume;
@@ -113,7 +117,8 @@ export type DeskAudio =
   | { type: "play" }
   | { type: "pause" }
   | { type: "seek"; position: number }
-  | { type: "volume"; volume: number; muted: boolean };
+  | { type: "volume"; volume: number; muted: boolean }
+  | { type: "speed"; speed: number };
 
 export interface AudioReport {
   loadId: number;
@@ -177,6 +182,9 @@ export class RemoteEngine implements AudioEngine {
   setMuted(muted: boolean) {
     this.muted = muted;
     this.post({ type: "volume", volume: this.volume, muted });
+  }
+  setSpeed(speed: number) {
+    this.post({ type: "speed", speed });
   }
   getPosition() {
     return this.position;

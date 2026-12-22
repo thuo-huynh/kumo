@@ -6,7 +6,7 @@ pub mod commands;
 pub mod server;
 
 use std::collections::HashMap;
-use std::net::IpAddr;
+use std::net::{IpAddr, UdpSocket};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -116,6 +116,9 @@ pub enum DeskAudio {
         volume: f64,
         muted: bool,
     },
+    Speed {
+        speed: f64,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -142,6 +145,9 @@ pub enum ToPhone {
     Volume {
         volume: f64,
         muted: bool,
+    },
+    Speed {
+        speed: f64,
     },
 }
 
@@ -216,6 +222,9 @@ struct Output {
     position: f64,
     playing: bool,
     volume: Option<(f64, bool)>,
+    speed: Option<f64>,
+    /// The connection whose loss the grace period now running is for.
+    lost: Option<u64>,
     /// Dropped with the output, which ends any stream still being sent.
     live: watch::Sender<()>,
 }
@@ -279,6 +288,25 @@ fn device_name(user_agent: &str) -> &'static str {
         .unwrap_or("Browser")
 }
 
+/// Redirects stay on the media hosts.
+pub(crate) fn media_redirects() -> reqwest::redirect::Policy {
+    reqwest::redirect::Policy::custom(|attempt| {
+        if attempt.previous().len() < 5 && playable(attempt.url().as_str()) {
+            attempt.follow()
+        } else {
+            attempt.stop()
+        }
+    })
+}
+
+/// This machine's address on the way to `to`. Connecting a UDP socket only picks a
+/// route; nothing is sent.
+pub(crate) fn address_towards(to: IpAddr) -> std::io::Result<IpAddr> {
+    let socket = UdpSocket::bind("0.0.0.0:0")?;
+    socket.connect((to, 9))?;
+    Ok(socket.local_addr()?.ip())
+}
+
 /// The only addresses a phone's audio may be fetched from.
 pub(crate) fn playable(url: &str) -> bool {
     url::Url::parse(url).is_ok_and(|u| {
@@ -294,6 +322,19 @@ fn send(client: &Client, message: ToPhone) {
 }
 
 impl Inner {
+    /// Cuts a device off; true if it had the sound.
+    fn forget(&mut self, id: &str) -> bool {
+        let held = self.output.as_ref().is_some_and(|o| o.device == id);
+        if held {
+            self.to_device(id, ToPhone::Pause);
+            self.output = None;
+            self.announce_output();
+        }
+        self.stored.devices.retain(|d| d.id != id);
+        self.clients.retain(|_, c| c.device != id);
+        held
+    }
+
     fn to_device(&self, device: &str, message: ToPhone) {
         for client in self.clients.values().filter(|c| c.device == device) {
             send(client, message.clone());
@@ -380,8 +421,10 @@ impl Hub {
         }
         inner.pairing = None;
         let token = URL_SAFE_NO_PAD.encode(random::<32>()?);
+        let mut evicted = None;
         if inner.stored.devices.len() >= MAX_DEVICES {
-            inner.stored.devices.remove(0);
+            let oldest = inner.stored.devices[0].id.clone();
+            evicted = Some(inner.forget(&oldest));
         }
         inner.stored.devices.push(Device {
             id: URL_SAFE_NO_PAD.encode(random::<9>()?),
@@ -389,7 +432,13 @@ impl Hub {
             token_hash: digest(&token),
             last_seen: now(),
         });
-        self.save(&inner.stored)?;
+        let saved = self.save(&inner.stored);
+        let count = inner.clients.len();
+        drop(inner);
+        if let Some(held) = evicted {
+            self.tell_forgotten(held, count);
+        }
+        saved?;
         Ok(Some(token))
     }
 
@@ -429,24 +478,21 @@ impl Hub {
         // One lock, so the device cannot take the output again halfway through.
         let (held, count, saved) = {
             let mut inner = self.lock();
-            let held = inner.output.as_ref().is_some_and(|o| o.device == id);
-            if held {
-                inner.to_device(id, ToPhone::Pause);
-                inner.output = None;
-                inner.announce_output();
-            }
-            inner.stored.devices.retain(|d| d.id != id);
-            inner.clients.retain(|_, c| c.device != id);
+            let held = inner.forget(id);
             (held, inner.clients.len(), self.save(&inner.stored))
         };
-        if held {
+        self.tell_forgotten(held, count);
+        saved
+    }
+
+    fn tell_forgotten(&self, held_output: bool, count: usize) {
+        if held_output {
             self.desktop.send(DeskEvent::Output {
                 name: None,
                 keep_playing: false,
             });
         }
         self.desktop.send(DeskEvent::Clients { count });
-        saved
     }
 
     /// Closes every connection and forgets the code, when the server stops.
@@ -497,6 +543,9 @@ impl Hub {
                 if let Some((volume, muted)) = output.volume {
                     send(&client, ToPhone::Volume { volume, muted });
                 }
+                if let Some(speed) = output.speed {
+                    send(&client, ToPhone::Speed { speed });
+                }
             }
             inner.next_client += 1;
             let id = inner.next_client;
@@ -515,6 +564,9 @@ impl Hub {
                 inner.output.as_ref().is_some_and(|o| &o.device == device)
                     && !inner.clients.values().any(|c| &c.device == device)
             });
+            if let Some(output) = inner.output.as_mut().filter(|_| gone.is_some()) {
+                output.lost = Some(id);
+            }
             (gone, inner.clients.len())
         };
         self.desktop.send(DeskEvent::Clients { count });
@@ -524,7 +576,8 @@ impl Hub {
                 tokio::time::sleep(hub.grace).await;
                 let still_gone = {
                     let inner = hub.lock();
-                    inner.output.as_ref().is_some_and(|o| o.device == device)
+                    // A later loss has a grace period of its own.
+                    inner.output.as_ref().is_some_and(|o| o.lost == Some(id))
                         && !inner.clients.values().any(|c| c.device == device)
                 };
                 if still_gone {
@@ -554,6 +607,8 @@ impl Hub {
                         position: 0.0,
                         playing: false,
                         volume: None,
+                        speed: None,
+                        lost: None,
                         live: watch::channel(()).0,
                     });
                     inner.announce_output();
@@ -653,10 +708,25 @@ impl Hub {
                 output.volume = Some((volume, muted));
                 ToPhone::Volume { volume, muted }
             }
+            DeskAudio::Speed { speed } => {
+                output.speed = Some(speed);
+                ToPhone::Speed { speed }
+            }
         };
         let device = output.device.clone();
         inner.to_device(&device, forward);
         Ok(())
+    }
+
+    /// A new upstream address for load `load_id`, when the old one expired.
+    pub(crate) fn replace_url(&self, device: &str, load_id: u64, url: &str) {
+        let mut inner = self.lock();
+        let output = inner.output.as_mut().filter(|o| o.device == device);
+        if let Some((id, old)) = output.and_then(|o| o.load.as_mut()) {
+            if *id == load_id {
+                *old = url.into();
+            }
+        }
     }
 
     /// The upstream address of load `load_id`, for the device that holds the output.
@@ -707,6 +777,66 @@ mod tests {
         ] {
             assert!(!is_lan(ip.parse().unwrap()), "{ip}");
         }
+    }
+
+    #[derive(Default)]
+    struct Told(Mutex<Vec<DeskEvent>>);
+
+    impl Desktop for Told {
+        fn send(&self, event: DeskEvent) {
+            self.0.lock().unwrap().push(event);
+        }
+    }
+
+    fn hub(dir: &tempfile::TempDir, grace: u64) -> (Arc<Hub>, Arc<Told>) {
+        let told = Arc::new(Told::default());
+        let path = dir.path().join("remote.json");
+        let hub = Hub::new(path, told.clone(), Duration::from_millis(grace));
+        (hub, told)
+    }
+
+    fn pair(hub: &Hub) -> String {
+        let code = hub.new_pairing_code().unwrap();
+        let token = hub.pair(&code, "iPhone").unwrap().unwrap();
+        hub.device_of(&token).unwrap()
+    }
+
+    #[tokio::test]
+    async fn each_time_the_output_phone_goes_it_gets_the_whole_grace() {
+        let dir = tempfile::tempdir().unwrap();
+        let (hub, _) = hub(&dir, 400);
+        let device = pair(&hub);
+        let wait = |ms| tokio::time::sleep(Duration::from_millis(ms));
+        let (first, _rx) = hub.connect(&device).unwrap();
+        hub.receive(first, &device, FromPhone::PlayHere);
+        hub.disconnect(first);
+        wait(250).await;
+        let (second, _rx) = hub.connect(&device).unwrap();
+        hub.disconnect(second);
+        // Past the end of the first grace, within the second.
+        wait(250).await;
+        assert!(hub.output_name().is_some());
+        wait(400).await;
+        assert!(hub.output_name().is_none());
+    }
+
+    #[test]
+    fn a_device_pushed_out_by_a_new_pairing_is_cut_off() {
+        let dir = tempfile::tempdir().unwrap();
+        let (hub, told) = hub(&dir, 50);
+        let oldest = pair(&hub);
+        let (id, mut rx) = hub.connect(&oldest).unwrap();
+        hub.receive(id, &oldest, FromPhone::PlayHere);
+        for _ in 0..MAX_DEVICES {
+            pair(&hub);
+        }
+        while rx.try_recv().is_ok() {}
+        assert_eq!(rx.try_recv(), Err(mpsc::error::TryRecvError::Disconnected));
+        assert!(hub.output_name().is_none());
+        assert!(told.0.lock().unwrap().contains(&DeskEvent::Output {
+            name: None,
+            keep_playing: false,
+        }));
     }
 
     #[test]

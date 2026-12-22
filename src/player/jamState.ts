@@ -8,6 +8,10 @@ export const OUT = {
   connected: false,
   guests: [] as string[],
   permission: "add" as JamPermission,
+  /** A guest's: the speed the host plays at. */
+  speed: null as number | null,
+  /** A guest's: the title of the host's Track, when it is one not to play here. */
+  filtered: null as string | null,
   /** The host's name, once a guest has heard from it. */
   host: null as string | null,
 };

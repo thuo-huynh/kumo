@@ -36,6 +36,7 @@ impl Http {
         reqwest::Client::builder()
             .connect_timeout(Duration::from_secs(10))
             .timeout(Duration::from_secs(20))
+            .redirect(crate::remote::media_redirects())
             .build()
             .map_err(|e| AppError::new(Code::Internal, e.to_string()))
     }
@@ -110,6 +111,8 @@ mod tests {
                 let answer = if status == "206" && request.contains("range: bytes=2-5") {
                     "206 Partial Content\r\nContent-Range: bytes 2-5/10\r\nContent-Length: 4\r\n\r\ncdef"
                         .to_string()
+                } else if status == "302" {
+                    "302 Found\r\nLocation: /206\r\nContent-Length: 0\r\n\r\n".to_string()
                 } else {
                     format!("{status} X\r\nContent-Length: 0\r\n\r\n")
                 };
@@ -140,5 +143,15 @@ mod tests {
         }
         assert!(matches!(fetch("404"), Err(FetchError::Failed(_))));
         assert_eq!(http.refresh("u").unwrap(), "u?again");
+    }
+
+    #[test]
+    fn does_not_follow_a_redirect_off_the_media_hosts() {
+        let runtime = tokio::runtime::Runtime::new().unwrap();
+        let http = Http::new(Http::client().unwrap(), runtime.handle().clone(), |url| {
+            Box::pin(async move { Ok(url) })
+        });
+        let answer = http.fetch(&format!("{}/302", server()), 2, 4);
+        assert!(matches!(answer, Err(FetchError::Failed(_))));
     }
 }

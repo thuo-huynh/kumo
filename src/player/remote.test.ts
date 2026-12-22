@@ -70,6 +70,29 @@ async function setup() {
   return { local, output, player, state, sent, bridge, report, lastLoad, rust: (e: DeskEvent) => fromRust(e) };
 }
 
+describe("on a phone", () => {
+  it("plays at the chosen speed, also when it is changed there", async () => {
+    const t = await setup();
+    t.output.setSpeed(1.5);
+    t.rust({ type: "output", name: "iPhone", keepPlaying: true });
+    expect(t.sent).toContainEqual({ type: "speed", speed: 1.5 });
+    t.output.setSpeed(1);
+    expect(t.sent.at(-1)).toEqual({ type: "speed", speed: 1 });
+  });
+
+  it("tries again from where it was", async () => {
+    const t = await setup();
+    t.rust({ type: "output", name: "iPhone", keepPlaying: true });
+    t.report("playing", 0);
+    t.report("timeupdate", 61);
+    t.report("error", 0);
+    expect(t.state().status).toBe("error");
+    t.state().retry();
+    await flush();
+    expect(t.sent.slice(-3)).toContainEqual({ type: "seek", position: 61 });
+  });
+});
+
 describe("play on a phone and back", () => {
   it("keeps the Track, the position and playing", async () => {
     const t = await setup();

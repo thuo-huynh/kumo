@@ -761,6 +761,38 @@ describe("Smart reorder", () => {
   });
 });
 
+describe("Liked Songs", () => {
+  const songs = [track("a"), track("b"), track("c")];
+
+  it("can be Smart reordered", async () => {
+    replies.library_liked_list = songs;
+    replies.library_playlist_reorder = null;
+    replies.analysis_get = [
+      { videoId: "a", bpm: 90, key: 0 },
+      { videoId: "b", bpm: 120, key: 0 },
+      { videoId: "c", bpm: 92, key: 0 },
+    ];
+    open("/liked");
+    await screen.findByText("Song a");
+    fireEvent.click(await button("Smart reorder"));
+    fireEvent.click(await within(await screen.findByRole("dialog")).findByRole("button", { name: "Apply" }));
+    await vi.waitFor(() =>
+      expect(called("library_playlist_reorder")).toEqual([{ id: "liked", videoIds: ["a", "c", "b"] }]),
+    );
+  });
+
+  it("shows Smart shuffle suggestions without keeping them", async () => {
+    replies.library_liked_list = songs;
+    replies.radio_enhance = [track("x")];
+    open("/liked");
+    await screen.findByText("Song a");
+    fireEvent.click(await button("Smart shuffle"));
+    expect(await screen.findByText("Song x")).toBeInTheDocument();
+    fireEvent.click(await button("Smart shuffle"));
+    await vi.waitFor(() => expect(screen.queryByText("Song x")).toBeNull());
+  });
+});
+
 describe("Sound output", () => {
   it("lists the devices for the native engine, remembers the choice and keeps a missing one", async () => {
     replies.output_devices = [{ id: "usb", name: "USB headset" }];

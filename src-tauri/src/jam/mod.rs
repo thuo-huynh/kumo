@@ -22,8 +22,10 @@ use crypto::{Invite, Room, Signer};
 /// Largest sealed message accepted.
 const MAX_PAYLOAD: usize = 128 * 1024;
 const UP_NEXT: usize = 50;
-/// Sender ids a host remembers, to refuse replays.
+/// Guests in the room at once.
 const MAX_GUESTS: usize = 64;
+/// Sender ids a host remembers, to refuse replays; past this, those who left are forgotten.
+const MAX_SENDERS: usize = 1024;
 /// Tracks all guests together may add in `WINDOW`.
 const ADDS: usize = 30;
 const WINDOW: Duration = Duration::from_secs(60);
@@ -40,13 +42,32 @@ pub enum Permission {
     PlayNext,
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Playback {
     pub track: Option<Track>,
     pub up_next: Vec<Track>,
     pub playing: bool,
     pub position_sec: f64,
+    /// As a factor; hosts before this was sent play at 1.
+    #[serde(default = "normal_speed")]
+    pub speed: f64,
+}
+
+fn normal_speed() -> f64 {
+    1.0
+}
+
+impl Default for Playback {
+    fn default() -> Self {
+        Self {
+            track: None,
+            up_next: Vec::new(),
+            playing: false,
+            position_sec: 0.0,
+            speed: normal_speed(),
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -224,6 +245,7 @@ fn clean_playback(playback: Playback) -> Playback {
             .collect(),
         playing: playback.playing,
         position_sec: playback.position_sec.clamp(0.0, 86_400.0),
+        speed: playback.speed.clamp(0.25, 4.0),
     }
 }
 
@@ -263,7 +285,8 @@ fn clean_summary(summary: Summary) -> Summary {
 struct Guest {
     name: String,
     seq: u64,
-    present: bool,
+    /// The host's `seq` when they left; `None` while in the room.
+    left: Option<u64>,
 }
 
 struct Host {
@@ -286,7 +309,7 @@ impl Host {
         let mut names: Vec<String> = self
             .guests
             .values()
-            .filter(|g| g.present)
+            .filter(|g| g.left.is_none())
             .map(|g| g.name.clone())
             .collect();
         names.sort();
@@ -297,7 +320,7 @@ impl Host {
     fn state(&self) -> Down {
         let mut playback = self.playback.clone();
         if playback.playing {
-            playback.position_sec += self.published.elapsed().as_secs_f64();
+            playback.position_sec += self.published.elapsed().as_secs_f64() * playback.speed;
         }
         Down::State {
             room: RoomState {
@@ -348,8 +371,15 @@ impl Host {
                 return None;
             }
             guest.seq = seq;
-        } else if !matches!(message, Up::Hello { .. }) || self.guests.len() >= MAX_GUESTS {
+        } else if !matches!(message, Up::Hello { .. }) || self.names().len() >= MAX_GUESTS {
             return None;
+        } else if self.guests.len() >= MAX_SENDERS {
+            let longest_gone = self
+                .guests
+                .iter()
+                .filter_map(|(id, g)| Some((g.left?, id.clone())))
+                .min();
+            self.guests.remove(&longest_gone?.1);
         }
         match message {
             Up::Hello { name } => {
@@ -360,7 +390,7 @@ impl Host {
                     Guest {
                         name,
                         seq,
-                        present: true,
+                        left: None,
                     },
                 );
                 desktop.send(JamEvent::Guests {
@@ -370,14 +400,14 @@ impl Host {
             }
             Up::Bye => {
                 self.forget_blend();
-                self.guests.get_mut(&from)?.present = false;
+                self.guests.get_mut(&from)?.left = Some(self.seq);
                 desktop.send(JamEvent::Guests {
                     guests: self.names(),
                 });
                 Some(self.state())
             }
             Up::Blend { summary } => {
-                if !self.guests.get(&from)?.present {
+                if self.guests.get(&from)?.left.is_some() {
                     return None;
                 }
                 if self.names().len() != 1 {
@@ -402,7 +432,7 @@ impl Host {
                 }
                 let guest = self.guests.get(&from)?;
                 match clean_track(track) {
-                    Some(track) if allowed && guest.present && self.adds.len() < ADDS => {
+                    Some(track) if allowed && guest.left.is_none() && self.adds.len() < ADDS => {
                         self.adds.push_back(Instant::now());
                         desktop.send(JamEvent::Request {
                             from: guest.name.clone(),

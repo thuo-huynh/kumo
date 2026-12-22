@@ -14,6 +14,7 @@ const vi = {
     lost: "Mất kết nối với {{name}}. Vị trí đang nghe vẫn được giữ.",
     playHere: "Phát trên máy này",
     dismiss: "Đóng",
+    noSpeed: "Thiết bị này phát ở tốc độ thường",
     kind: { chromecast: "Chromecast", dlna: "DLNA", sonos: "Sonos" },
   },
 };
@@ -31,6 +32,7 @@ const en: typeof vi = {
     lost: "Lost the connection to {{name}}. Your place is kept.",
     playHere: "Play on this computer",
     dismiss: "Dismiss",
+    noSpeed: "This device plays at normal speed",
     kind: { chromecast: "Chromecast", dlna: "DLNA", sonos: "Sonos" },
   },
 };

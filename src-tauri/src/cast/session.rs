@@ -201,6 +201,8 @@ impl Cast {
                         DeskAudio::Pause => play = false,
                         DeskAudio::Seek { position } => at = position,
                         DeskAudio::Volume { volume: v, muted } => volume = Some((v, muted)),
+                        // Speakers and TVs play at their own speed.
+                        DeskAudio::Speed { .. } => {}
                     }
                 }
                 let (load_id, url, track) = next;
@@ -250,6 +252,7 @@ impl Cast {
                 let result = self.renderer.seek(position).await;
                 self.check(result)
             }
+            DeskAudio::Speed { .. } => Ok(()),
             DeskAudio::Volume {
                 mut volume,
                 mut muted,
