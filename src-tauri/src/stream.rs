@@ -392,6 +392,17 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn knows_which_video_a_url_was_for_after_it_left_the_cache() {
+        let cache = cached(0, 2);
+        cache.resolve("a", false).await.unwrap();
+        cache.resolve("b", false).await.unwrap();
+        assert_eq!(cache.video_of("a#0").as_deref(), Some("a"));
+        cache.resolve("c", false).await.unwrap();
+        assert_eq!(cache.video_of("a#0"), None);
+        assert_eq!(cache.video_of("c#2").as_deref(), Some("c"));
+    }
+
+    #[tokio::test]
     async fn fresh_skips_the_cache() {
         let cache = cached(1000, 4);
         cache.resolve("a", false).await.unwrap();

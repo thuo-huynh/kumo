@@ -75,6 +75,8 @@ struct State {
     /// The chunk a reader last asked for; fetching continues from there.
     want: u64,
     error: Option<AppError>,
+    /// A URL for what turned out to be other bytes than these.
+    replaced_by: Option<String>,
     closed: bool,
 }
 
@@ -91,6 +93,14 @@ impl Shared {
 
     fn wait<'a>(&self, guard: MutexGuard<'a, State>) -> MutexGuard<'a, State> {
         self.changed.wait(guard).unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// Between tries. `close` ends it early; a reader's notify only shortens it.
+    fn pause<'a>(&self, guard: MutexGuard<'a, State>, delay: Duration) -> MutexGuard<'a, State> {
+        self.changed
+            .wait_timeout(guard, delay)
+            .unwrap_or_else(|e| e.into_inner())
+            .0
     }
 
     /// The next chunk to fetch, if any is wanted now.
@@ -128,10 +138,13 @@ impl Shared {
                     if state.closed {
                         return;
                     }
-                    match self.missing(&state) {
-                        Some(index) if state.error.is_none() => break index,
-                        _ => state = self.wait(state),
+                    if state.error.is_some() {
+                        // A retry starts counting afresh.
+                        (failures, refreshes) = (0, 0);
+                    } else if let Some(index) = self.missing(&state) {
+                        break index;
                     }
+                    state = self.wait(state);
                 }
             };
             let start = index * self.limits.chunk;
@@ -141,6 +154,8 @@ impl Shared {
                 Ok(part) => {
                     let expected = self.limits.chunk.min(part.total.saturating_sub(start));
                     if state.len.is_some_and(|len| len != part.total) {
+                        // The new URL is another encoding: these bytes do not join on.
+                        state.replaced_by = Some(url.clone());
                         Some(AppError::new(Code::Stream, "The audio changed midway"))
                     } else if part.bytes.len() as u64 != expected {
                         // A short answer: a dropped connection. Ask again.
@@ -155,14 +170,24 @@ impl Shared {
                     }
                 }
                 Err(FetchError::Expired) if refreshes < REFRESHES => {
-                    refreshes += 1;
                     drop(state);
                     let fresh = network.refresh(&url);
                     state = self.lock();
                     match fresh {
                         Ok(fresh) => {
+                            refreshes += 1;
                             url = fresh;
                             None
+                        }
+                        Err(e) if e.code == Code::Network => {
+                            failures += 1;
+                            match self.limits.retries.get(failures - 1) {
+                                Some(&delay) => {
+                                    state = self.pause(state, delay);
+                                    None
+                                }
+                                None => Some(e),
+                            }
                         }
                         Err(e) => Some(e),
                     }
@@ -176,12 +201,7 @@ impl Shared {
                     match self.limits.retries.get(failures - 1) {
                         Some(&delay) => {
                             tracing::warn!("audio fetch failed, retrying: {message}");
-                            // Woken early by `close`; a reader's notify only shortens it.
-                            state = self
-                                .changed
-                                .wait_timeout(state, delay)
-                                .unwrap_or_else(|e| e.into_inner())
-                                .0;
+                            state = self.pause(state, delay);
                             None
                         }
                         None => Some(AppError::new(Code::Network, message)),
@@ -189,8 +209,13 @@ impl Shared {
                 }
                 Err(FetchError::Failed(message)) => Some(AppError::new(Code::Stream, message)),
             };
-            if let Some(error) = error {
-                state.error = Some(error);
+            match error {
+                // A fault reading ahead is nobody's problem until a reader gets there.
+                Some(error) if error.code == Code::Network && state.want != index => {
+                    failures = self.limits.retries.len().saturating_sub(1);
+                }
+                Some(error) => state.error = Some(error),
+                None => {}
             }
             drop(state);
             self.changed.notify_all();
@@ -215,6 +240,11 @@ impl Media {
     /// Why reading stopped, if the download gave up.
     pub fn error(&self) -> Option<AppError> {
         self.0.lock().error.clone()
+    }
+
+    /// The URL to start over with, when the audio behind the old one changed.
+    pub fn replaced_by(&self) -> Option<String> {
+        self.0.lock().replaced_by.clone()
     }
 
     /// Lets the download try again after it gave up.

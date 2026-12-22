@@ -304,3 +304,152 @@ fn the_engine_thread_reports_what_is_heard_and_ends_after_the_last_of_it() {
         report.position
     );
 }
+
+/// The URL "old" stops working after `good` bytes, and `refresh` gives `new`.
+struct Expiring {
+    files: Files,
+    good: u64,
+    new: &'static str,
+}
+
+impl Network for Expiring {
+    fn fetch(&self, url: &str, start: u64, len: u64) -> Result<Part, FetchError> {
+        if url != "old" {
+            return self.files.fetch(url, start, len);
+        }
+        if start >= self.good {
+            return Err(FetchError::Expired);
+        }
+        self.files.fetch("opus", start, len)
+    }
+
+    fn refresh(&self, url: &str) -> Result<String, AppError> {
+        assert_eq!(url, "old");
+        Ok(self.new.into())
+    }
+}
+
+#[test]
+fn a_url_that_stops_working_midway_is_replaced_and_play_carries_on() {
+    // The same audio again, then another encoding of it with another length.
+    for new in ["opus", "aac"] {
+        let mut core = core(Arc::new(Expiring {
+            files: Files::default(),
+            good: 6 * LIMITS.chunk,
+            new,
+        }));
+        core.load("old".into());
+        core.play();
+        let (frames, events) = render(&mut core, 20.0);
+        assert!(!has(&events, |e| matches!(e, Event::Failed(_))), "{new}");
+        let seconds = frames.len() as f64 / 2.0 / f64::from(RATE);
+        assert!((seconds - 12.0).abs() < 0.1, "{new}: {seconds}");
+        for second in 0..12 {
+            let expected = 200.0 * f64::from(second + 1);
+            let heard = hertz(&frames, f64::from(second) + 0.4);
+            assert!((heard - expected).abs() <= 10.0, "{new} {second}: {heard}");
+        }
+    }
+}
+
+/// Every answer takes a moment, so the order of requests shows.
+#[derive(Default)]
+struct Slow(Files);
+
+impl Network for Slow {
+    fn fetch(&self, url: &str, start: u64, len: u64) -> Result<Part, FetchError> {
+        std::thread::sleep(Duration::from_millis(2));
+        self.0.fetch(url, start, len)
+    }
+
+    fn refresh(&self, url: &str) -> Result<String, AppError> {
+        self.0.refresh(url)
+    }
+}
+
+#[test]
+fn a_far_seek_asks_for_that_part_and_not_for_what_is_before_it() {
+    for (url, file) in [("opus", OPUS), ("aac", AAC)] {
+        let network = Arc::new(Slow::default());
+        // Little read-ahead: four chunks.
+        let limits = Limits { keep: 8, ..LIMITS };
+        let mut core = Core::new(network.clone(), limits, RATE);
+        core.load(url.into());
+        core.play();
+        render(&mut core, 0.2);
+        core.seek(10.2);
+        let (frames, _) = render(&mut core, 0.4);
+        assert!((hertz(&frames, 0.1) - 2200.0).abs() <= 20.0, "{url}");
+        let asked = network.0.asked.lock().unwrap();
+        let length = file.len() as u64;
+        let middle = asked
+            .iter()
+            .filter(|&&at| at > length * 2 / 5 && at < length * 3 / 5)
+            .count();
+        assert_eq!(middle, 0, "{url} of {length}: {asked:?}");
+        assert!(asked.iter().any(|&at| at > length * 7 / 10), "{url}");
+    }
+}
+
+/// Fails the first `times` requests in the middle of the file, from `after` on, or every
+/// one. The end stays reachable: that is where WebM keeps its index.
+struct Flaky {
+    files: Files,
+    after: u64,
+    times: Mutex<u32>,
+}
+
+impl Network for Flaky {
+    fn fetch(&self, url: &str, start: u64, len: u64) -> Result<Part, FetchError> {
+        if start >= self.after && start < OPUS.len() as u64 - 2 * LIMITS.chunk {
+            let mut times = self.times.lock().unwrap();
+            if *times > 0 {
+                *times -= 1;
+                return Err(FetchError::Network("offline".into()));
+            }
+        }
+        self.files.fetch(url, start, len)
+    }
+
+    fn refresh(&self, url: &str) -> Result<String, AppError> {
+        self.files.refresh(url)
+    }
+}
+
+#[test]
+fn a_dropped_network_is_retried_and_then_reported() {
+    let flaky = |times| {
+        Arc::new(Flaky {
+            files: Files::default(),
+            after: 5 * LIMITS.chunk,
+            times: Mutex::new(times),
+        })
+    };
+    let mut core = core(flaky(2));
+    core.load("opus".into());
+    core.play();
+    let (frames, events) = render(&mut core, 20.0);
+    assert!(matches!(events.last(), Some(Event::Ended)), "{events:?}");
+    assert!(frames.len() > 11 * RATE as usize * 2);
+
+    let network = flaky(u32::MAX);
+    let mut core = self::core(network.clone());
+    core.load("opus".into());
+    core.play();
+    let (frames, events) = render(&mut core, 20.0);
+    let Some(Event::Failed(error)) = events.last() else {
+        panic!("{events:?}");
+    };
+    assert_eq!(
+        (error.code, error.message.as_str()),
+        (Code::Network, "offline")
+    );
+    assert!(!frames.is_empty(), "what arrived still played");
+
+    // Once the network is back, a seek tries again.
+    *network.times.lock().unwrap() = 0;
+    core.seek(8.0);
+    core.play();
+    let (_, events) = render(&mut core, 20.0);
+    assert!(matches!(events.last(), Some(Event::Ended)), "{events:?}");
+}

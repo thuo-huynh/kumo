@@ -35,6 +35,8 @@ struct Current {
     pending: VecDeque<f32>,
     decoded_all: bool,
     ready: bool,
+    /// Times the stream was started over under another URL.
+    replaced: u32,
     duration: Option<f64>,
 }
 
@@ -98,6 +100,7 @@ impl Core {
             pending: VecDeque::new(),
             decoded_all: false,
             ready: false,
+            replaced: 0,
             duration: None,
         });
     }
@@ -196,6 +199,18 @@ impl Core {
                 Block::Audio(audio) => current.pending.extend(audio),
                 Block::End => current.decoded_all = true,
                 Block::Failed(error) => {
+                    // Another encoding came back: open it where this one stopped.
+                    if let Some(url) = current.media.replaced_by().filter(|_| current.replaced < 3)
+                    {
+                        current.replaced += 1;
+                        let decoded = self.start
+                            + (self.rendered as usize + current.pending.len() / 2) as f64
+                                / f64::from(self.rate);
+                        current.media =
+                            Arc::new(Media::open(self.network.clone(), url, self.limits));
+                        current.deck = Some(Deck::start(current.media.clone(), decoded, self.rate));
+                        continue;
+                    }
                     current.deck = None;
                     self.playing = false;
                     self.events.push(Event::Failed(error));
