@@ -111,6 +111,7 @@ export const routes: RouteObject[] = [
       { path: "library/playlist/:id", lazy: page(() => import("./pages/LibraryPlaylist")) },
       { path: "liked", lazy: async () => ({ Component: (await import("./pages/LibraryPlaylist")).Liked }) },
       { path: "settings", lazy: page(() => import("./pages/Settings")) },
+      { path: "stats", lazy: page(() => import("./pages/Stats")) },
     ],
   },
 ];

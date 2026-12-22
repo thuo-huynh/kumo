@@ -7,7 +7,7 @@ use rusqlite::params;
 use serde::Deserialize;
 
 use crate::error::{AppError, Code, Result};
-use crate::library::{now, LibraryRepo};
+use crate::library::{now, track_from, LibraryRepo};
 use crate::model::Track;
 
 /// Schema step. The Tracks are copied here because the Library drops the ones it no
@@ -123,7 +123,40 @@ fn write(library: &LibraryRepo, play: &Play) -> Result<()> {
     Ok(())
 }
 
+/// One recorded listen.
+#[derive(Debug, Clone)]
+pub struct Listen {
+    pub track: Track,
+    pub started_at: i64,
+    pub listened_sec: u32,
+    pub counted: bool,
+}
+
 impl LibraryRepo {
+    /// The listens that started in `from..to`, oldest first.
+    pub fn listens(&self, from: Option<i64>, to: Option<i64>) -> Result<Vec<Listen>> {
+        let db = self.db();
+        let mut statement = db.prepare(
+            "SELECT t.*, p.started_at, p.listened_sec, p.counted
+             FROM plays p JOIN history_tracks t ON t.video_id = p.video_id
+             WHERE p.started_at >= ?1 AND p.started_at < ?2 ORDER BY p.started_at",
+        )?;
+        let rows = statement
+            .query_map(
+                params![from.unwrap_or(i64::MIN), to.unwrap_or(i64::MAX)],
+                |r| {
+                    Ok(Listen {
+                        track: track_from(r)?,
+                        started_at: r.get("started_at")?,
+                        listened_sec: r.get("listened_sec")?,
+                        counted: r.get("counted")?,
+                    })
+                },
+            )?
+            .collect::<rusqlite::Result<_>>()?;
+        Ok(rows)
+    }
+
     /// Deletes the listens that started in `from..to`; an open end has no limit.
     pub fn clear_history(&self, from: Option<i64>, to: Option<i64>) -> Result<()> {
         let mut db = self.db();

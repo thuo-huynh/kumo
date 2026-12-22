@@ -540,5 +540,6 @@ pub fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static 
         crate::data_commands::queues_load,
         crate::data_commands::queues_save,
         crate::data_commands::queues_position,
+        crate::data_commands::stats_get,
     ]
 }

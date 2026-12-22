@@ -16,6 +16,7 @@ pub mod proxy;
 pub mod queues;
 pub mod settings;
 pub mod sponsor;
+pub mod stats;
 pub mod stream;
 pub mod upcoming;
 mod update;

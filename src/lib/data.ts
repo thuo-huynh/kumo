@@ -1,5 +1,5 @@
 /** The IPC for the user's own listening data; the rest of the door is in `api.ts`. */
-import { call } from "./api";
+import { call, type Track } from "./api";
 import type { Play } from "../player/listen";
 import type { QueueState } from "./queue";
 
@@ -10,6 +10,17 @@ export interface SavedQueue {
   state: QueueState;
 }
 
+export interface Stats {
+  plays: number;
+  listenedSec: number;
+  tracks: { track: Track; plays: number }[];
+  artists: { name: string; id?: string; plays: number }[];
+  albums: { title: string; browseId?: string; thumbnailUrl?: string; plays: number }[];
+  /** Monday first, then the hour of the day. */
+  heatmap: number[][];
+  years: number[];
+}
+
 /** Fired after a backup replaced the database, so what is in memory is loaded again. */
 export const RESTORED = "kumo:restored";
 
@@ -17,6 +28,7 @@ export const RESTORED = "kumo:restored";
 export const HISTORY_CHANGED = "kumo:history";
 
 export const dataApi = {
+  stats: (from: number | null, to: number | null) => call<Stats>("stats_get", { from, to }),
   loadQueues: () => call<SavedQueue[]>("queues_load").then((saved) => saved ?? []),
   saveQueues: (queues: SavedQueue[]) => call<void>("queues_save", { queues }),
   saveQueuePosition: (id: string, positionSec: number) => call<void>("queues_position", { id, positionSec }),

@@ -138,3 +138,48 @@ describe("Queues", () => {
     expect(called("queues_save")).toEqual([]);
   });
 });
+
+const heatmap = () => Array.from({ length: 7 }, () => Array<number>(24).fill(0));
+const stats = (more: object = {}) => {
+  const map = heatmap();
+  map[0][8] = 3;
+  return {
+    plays: 3,
+    listenedSec: 5400,
+    tracks: [{ track: track("top"), plays: 2 }],
+    artists: [{ name: "Artist", id: "UC1", plays: 3 }],
+    albums: [{ title: "Record", browseId: "MPRE1", plays: 3 }],
+    heatmap: map,
+    years: [2025, 2026],
+    ...more,
+  };
+};
+
+describe("Statistics", () => {
+  it("shows totals, tops and listening hours for the chosen range", async () => {
+    replies.stats_get = stats();
+    open("/stats");
+    expect(await screen.findByRole("link", { name: /Record/ })).toHaveAttribute("href", "/album/MPRE1");
+    expect(screen.getByText("1 h 30 min")).toBeInTheDocument();
+    expect(screen.getByTitle("Mon 08:00 · 3 plays")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Song top/ })).toHaveTextContent("2 plays");
+    const from = (call: unknown) => (call as { from: number | null }).from;
+    const days = (n: number) => {
+      const now = new Date();
+      return new Date(now.getFullYear(), now.getMonth(), now.getDate() - (n - 1)).getTime();
+    };
+    expect(from(called("stats_get").at(-1))).toBe(days(7));
+    fireEvent.click(screen.getByRole("button", { name: "30 days" }));
+    await vi.waitFor(() => expect(from(called("stats_get").at(-1))).toBe(days(30)));
+    fireEvent.click(screen.getByRole("button", { name: "All time" }));
+    await vi.waitFor(() => expect(from(called("stats_get").at(-1))).toBeNull());
+  });
+
+  it("says so when there is nothing yet, and is in the sidebar", async () => {
+    replies.stats_get = stats({ plays: 0, tracks: [], artists: [], albums: [], years: [] });
+    open("/stats");
+    expect(await screen.findByText(/Nothing to count yet/)).toBeInTheDocument();
+    expect(screen.queryByRole("table")).toBeNull();
+    expect(screen.getByRole("link", { name: "Statistics" })).toHaveAttribute("href", "/stats");
+  });
+});

@@ -5,6 +5,7 @@ use tauri::State;
 use crate::error::Result;
 use crate::history::Play;
 use crate::queues::SavedQueue;
+use crate::stats::{self, Stats};
 use crate::AppState;
 
 #[tauri::command]
@@ -40,4 +41,10 @@ pub fn queues_save(state: State<AppState>, queues: Vec<SavedQueue>) -> Result<()
 #[tauri::command]
 pub fn queues_position(state: State<AppState>, id: String, position_sec: f64) -> Result<()> {
     state.library.save_queue_position(&id, position_sec)
+}
+
+/// The listens in `from..to`, or all of them, by the computer's own clock.
+#[tauri::command]
+pub fn stats_get(state: State<AppState>, from: Option<i64>, to: Option<i64>) -> Result<Stats> {
+    stats::compute(&state.library, from, to, &chrono::Local)
 }

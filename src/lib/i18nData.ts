@@ -2,6 +2,14 @@
 import i18n from "./i18n";
 
 const vi = {
+  stats: {
+    title: "Thống kê", week: "7 ngày", month: "30 ngày", all: "Tất cả",
+    plays: "Lượt nghe", time: "Thời gian nghe", hours: "{{h}} giờ {{m}} phút", minutes: "{{m}} phút",
+    times_one: "{{count}} lượt", times_other: "{{count}} lượt",
+    tracks: "Track hàng đầu", artists: "Artist hàng đầu", albums: "Album hàng đầu",
+    heatmap: "Giờ nghe", less: "Ít", more: "Nhiều",
+    empty: "Chưa có gì để thống kê. Một lượt nghe được tính khi nghe quá nửa bài hoặc 4 phút.",
+  },
   queues: { name: "Queue {{n}}", new: "Queue mới", delete: "Đóng Queue này" },
   history: {
     title: "Lịch sử nghe",
@@ -20,6 +28,14 @@ const vi = {
 };
 
 const en: typeof vi = {
+  stats: {
+    title: "Statistics", week: "7 days", month: "30 days", all: "All time",
+    plays: "Plays", time: "Time listened", hours: "{{h}} h {{m}} min", minutes: "{{m}} min",
+    times_one: "{{count}} play", times_other: "{{count}} plays",
+    tracks: "Top tracks", artists: "Top artists", albums: "Top albums",
+    heatmap: "Listening hours", less: "Less", more: "More",
+    empty: "Nothing to count yet. A listen counts past half of a Track or four minutes.",
+  },
   queues: { name: "Queue {{n}}", new: "New Queue", delete: "Close this Queue" },
   history: {
     title: "Listening history",
