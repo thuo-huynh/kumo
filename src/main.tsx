@@ -5,6 +5,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import "./lib/i18n";
 import "./styles/index.css";
 import { createRouter, Providers } from "./App";
+import { TitleBar } from "./components/TitleBar";
 import { loadSettings } from "./stores/settings";
 
 const queryClient = new QueryClient({
@@ -17,7 +18,12 @@ void loadSettings().then(() => {
     <StrictMode>
       <QueryClientProvider client={queryClient}>
         <Providers>
-          <RouterProvider router={createRouter()} />
+          <div className="flex h-full flex-col">
+            <TitleBar />
+            <div className="min-h-0 flex-1">
+              <RouterProvider router={createRouter()} />
+            </div>
+          </div>
         </Providers>
       </QueryClientProvider>
     </StrictMode>,

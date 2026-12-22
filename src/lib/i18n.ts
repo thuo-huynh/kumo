@@ -4,6 +4,7 @@ import { initReactI18next } from "react-i18next";
 const vi = {
   nav: { home: "Trang chủ", search: "Tìm kiếm", library: "Thư viện", settings: "Cài đặt", back: "Quay lại", forward: "Tiến" },
   app: { tagline: "Nhạc của bạn, trên mây." },
+  window: { minimize: "Thu nhỏ", maximize: "Phóng to", restore: "Khôi phục", close: "Đóng" },
   home: { title: "Trang chủ", empty: "Chưa có gì để hiển thị." },
   search: {
     title: "Tìm kiếm",
@@ -108,6 +109,7 @@ const vi = {
 const en: typeof vi = {
   nav: { home: "Home", search: "Search", library: "Library", settings: "Settings", back: "Back", forward: "Forward" },
   app: { tagline: "Your music, on the cloud." },
+  window: { minimize: "Minimize", maximize: "Maximize", restore: "Restore", close: "Close" },
   home: { title: "Home", empty: "Nothing to show yet." },
   search: {
     title: "Search",
