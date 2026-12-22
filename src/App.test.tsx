@@ -72,7 +72,7 @@ beforeEach(async () => {
   invoke.mockReset().mockImplementation(reply());
   usePlayer.setState({ queue: emptyQueue(), status: "idle", error: null });
   useProgress.setState({ positionSec: 0, durationSec: 0 });
-  useUi.setState({ toasts: [], nowPlaying: false, queueOpen: false, addingTrack: null });
+  useUi.setState({ toasts: [], nowPlaying: false, palette: false, mini: null, queueOpen: false, addingTrack: null });
   useSettings.setState({ ...DEFAULT_SETTINGS, language: "en" });
   await i18n.changeLanguage("en");
 });
@@ -400,5 +400,59 @@ describe("Now Playing", () => {
     expect(within(view).queryByRole("heading", { name: "Song a" })).toBeNull();
     fireEvent.keyDown(window, { key: "Escape" });
     expect(within(view).getByRole("heading", { name: "Song a" })).toBeInTheDocument();
+  });
+});
+
+describe("Keyboard, Command palette and Mini player", () => {
+  const press = (key: string, more: object = {}, target: Element = document.body) =>
+    fireEvent.keyDown(target, { key, ...more });
+
+  it("opens the palette with Ctrl+K, runs a command and goes to a page", async () => {
+    const router = open("/");
+    await screen.findByRole("heading", { name: "Picks" });
+    press("k", { ctrlKey: true });
+    const box = await screen.findByRole("combobox");
+    fireEvent.change(box, { target: { value: "settings" } });
+    fireEvent.keyDown(box, { key: "Enter" });
+    await vi.waitFor(() => expect(router.state.location.pathname).toBe("/settings"));
+    expect(screen.queryByRole("combobox")).toBeNull();
+  });
+
+  it("plays a Track found in the palette", async () => {
+    open("/");
+    await screen.findByRole("heading", { name: "Picks" });
+    press("k", { ctrlKey: true });
+    fireEvent.change(await screen.findByRole("combobox"), { target: { value: "Song" } });
+    fireEvent.click(await screen.findByRole("option", { name: /Song s/ }));
+    await vi.waitFor(() => expect(called("stream_resolve")).toEqual([{ videoId: "s", fresh: false }]));
+  });
+
+  it("uses shortcuts, but not while typing, and rebinds them with a conflict warning", async () => {
+    open("/settings");
+    fireEvent.click(await button("Change the key for Queue"));
+    press("n", {}, screen.getByRole("button", { name: "Change the key for Queue" }));
+    expect(useUi.getState().toasts.at(-1)?.text).toBe("N is already used by Now Playing");
+    fireEvent.click(screen.getByRole("button", { name: "Change the key for Queue" }));
+    press("j", {}, screen.getByRole("button", { name: "Change the key for Queue" }));
+    expect(called("settings_set").at(-1)).toMatchObject({ settings: { shortcuts: { queue: "J" } } });
+    press("j");
+    expect(useUi.getState().queueOpen).toBe(true);
+    const box = document.createElement("input");
+    document.body.append(box);
+    press("j", {}, box);
+    expect(useUi.getState().queueOpen).toBe(true);
+    box.remove();
+  });
+
+  it("switches to the Mini player and back with the Queue intact", async () => {
+    open("/album/MPRE1");
+    fireEvent.click(await button("Play Song a"));
+    press("m", { ctrlKey: true });
+    const region = screen.getByRole("region", { name: "Mini player" });
+    fireEvent.click(within(region).getByRole("button", { name: "Square" }));
+    expect(useUi.getState().mini).toBe("square");
+    fireEvent.click(within(region).getByRole("button", { name: "Back to the full window" }));
+    expect(screen.queryByRole("region", { name: "Mini player" })).toBeNull();
+    expect(usePlayer.getState().queue.items).toHaveLength(2);
   });
 });

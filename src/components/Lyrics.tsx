@@ -74,10 +74,13 @@ export function LyricsPanel({
   track,
   karaoke,
   onKaraoke,
+  compact,
 }: {
   track: Track;
   karaoke: boolean;
   onKaraoke: (on: boolean) => void;
+  /** Words only, for the Mini player. */
+  compact?: boolean;
 }) {
   const { t } = useTranslation();
   const client = useQueryClient();
@@ -142,7 +145,7 @@ export function LyricsPanel({
         {synced && <Synced lyrics={data} karaoke={karaoke} picked={picked} onPick={pick} />}
       </div>
 
-      <div className="flex flex-wrap items-center justify-center gap-2 pt-3">
+      <div className={compact ? "hidden" : "flex flex-wrap items-center justify-center gap-2 pt-3"}>
         {picked ? (
           <>
             <span className="text-[13px] text-fg-secondary">{t("lyrics.pick", { max: SHARE_MAX })}</span>

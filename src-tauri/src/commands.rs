@@ -200,9 +200,9 @@ fn settings_get(state: State<AppState>) -> Settings {
 
 #[tauri::command]
 fn settings_set(app: tauri::AppHandle, state: State<AppState>, settings: Settings) -> Result<()> {
-    state.settings.set(settings)?;
+    state.settings.set(&settings)?;
     // Saved either way: a tray or autostart problem must not lose the choice.
-    crate::desktop::apply(&app, settings).map_err(|e| AppError::new(Code::Internal, e))
+    crate::desktop::apply(&app, &settings).map_err(|e| AppError::new(Code::Internal, e))
 }
 
 /// A Windows notification for the Track that just started.

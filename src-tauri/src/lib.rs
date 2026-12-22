@@ -71,6 +71,7 @@ pub fn run() {
             Some(vec![desktop::AUTOSTART_ARG]),
         ))
         .plugin(tauri_plugin_notification::init())
+        .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .setup(|app| {
             // %LOCALAPPDATA%\Kumo, independent of the bundle identifier.
             let data_dir = app.path().local_data_dir()?.join("Kumo");
@@ -102,6 +103,9 @@ pub fn run() {
             });
             let settings = app.state::<AppState>().settings.get();
             desktop::tray(app.handle(), settings.language)?;
+            if let Err(e) = desktop::hotkeys(app.handle(), settings.global_hotkeys) {
+                tracing::warn!("global hotkeys: {e}");
+            }
             if settings.start_hidden && std::env::args().any(|a| a == desktop::AUTOSTART_ARG) {
                 desktop::hide(app.handle());
             }

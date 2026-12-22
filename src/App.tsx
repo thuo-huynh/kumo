@@ -11,6 +11,8 @@ import BackIcon from "./assets/icons/chevron-left.svg?react";
 import ForwardIcon from "./assets/icons/chevron-right.svg?react";
 import markUrl from "../assets/brand/kumo-mark.svg";
 import { AddToPlaylistDialog } from "./components/dialogs";
+import { CommandPalette } from "./components/CommandPalette";
+import { MiniPlayer, useMiniWindow } from "./components/MiniPlayer";
 import { NowPlaying } from "./components/NowPlaying";
 import { PlayerBar } from "./components/PlayerBar";
 import { QueuePanel } from "./components/QueuePanel";
@@ -18,6 +20,7 @@ import { Skeleton } from "./components/PageState";
 import { IconButton } from "./components/ui";
 import { useAccentFromCover } from "./lib/accent";
 import i18n from "./lib/i18n";
+import { useShortcuts } from "./lib/useShortcuts";
 import { usePlayer } from "./player/store";
 import { toast, useUi } from "./stores/ui";
 
@@ -50,6 +53,9 @@ export function Shell() {
   const queueOpen = useUi((s) => s.queueOpen);
   useAccentFromCover();
   const nowPlaying = useUi((s) => s.nowPlaying);
+  const mini = useUi((s) => s.mini);
+  useShortcuts();
+  useMiniWindow();
   const playbackError = usePlayer((s) => (s.status === "error" ? s.error : null));
   useEffect(() => {
     // Not `t`: it changes with the language, which would repeat the toast.
@@ -57,9 +63,10 @@ export function Shell() {
   }, [playbackError]);
   return (
     <div className="relative flex h-full flex-col bg-bg-base">
-      {nowPlaying && <NowPlaying />}
+      {mini && <MiniPlayer size={mini} />}
+      {nowPlaying && !mini && <NowPlaying />}
       {/* Covered by Now Playing, so out of the tab order while it is open. */}
-      <div className="flex min-h-0 flex-1" inert={nowPlaying}>
+      <div className="flex min-h-0 flex-1" inert={nowPlaying || mini !== null}>
         <aside className="flex w-60 shrink-0 flex-col gap-6 border-r border-hairline-subtle bg-bg-raised px-4 pt-6">
           <div className="flex items-center gap-2.5">
             <img src={markUrl} alt="" className="h-9 w-9" />
@@ -104,10 +111,11 @@ export function Shell() {
         </main>
         {queueOpen && <QueuePanel />}
       </div>
-      <div inert={nowPlaying}>
+      <div inert={nowPlaying || mini !== null}>
         <PlayerBar />
       </div>
       <AddToPlaylistDialog />
+      <CommandPalette />
       <Toaster />
     </div>
   );

@@ -93,6 +93,10 @@ export interface Settings {
   autostart: boolean;
   startHidden: boolean;
   notifyTrackChange: boolean;
+  /** Ctrl+Alt+Space, → and ← while another app has focus. */
+  globalHotkeys: boolean;
+  /** Only the shortcuts changed from their defaults. */
+  shortcuts: Partial<Record<string, string>>;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -103,6 +107,8 @@ export const DEFAULT_SETTINGS: Settings = {
   autostart: false,
   startHidden: false,
   notifyTrackChange: false,
+  globalHotkeys: false,
+  shortcuts: {},
 };
 
 export interface Accent {

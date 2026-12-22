@@ -9,10 +9,14 @@ export interface Toast {
 
 let nextId = 1;
 
+export type MiniSize = "strip" | "square" | "wide";
+
 export const useUi = create(() => ({
   toasts: [] as Toast[],
   queueOpen: false,
   nowPlaying: false,
+  palette: false,
+  mini: null as MiniSize | null,
   /** The Track waiting for the "add to Library playlist" dialog. */
   addingTrack: null as Track | null,
 }));

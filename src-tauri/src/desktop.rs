@@ -4,6 +4,7 @@ use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Emitter, Manager, Runtime};
 use tauri_plugin_autostart::ManagerExt;
+use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
 
 use crate::settings::{Language, Settings};
 
@@ -77,7 +78,8 @@ pub fn tray<R: Runtime>(app: &AppHandle<R>, language: Language) -> tauri::Result
 }
 
 /// Brings Windows and the tray in line with the Settings just saved.
-pub fn apply<R: Runtime>(app: &AppHandle<R>, settings: Settings) -> Result<(), String> {
+pub fn apply<R: Runtime>(app: &AppHandle<R>, settings: &Settings) -> Result<(), String> {
+    hotkeys(app, settings.global_hotkeys)?;
     if let Some(tray) = app.tray_by_id(TRAY_ID) {
         let menu = menu(app, settings.language).map_err(|e| e.to_string())?;
         tray.set_menu(Some(menu)).map_err(|e| e.to_string())?;
@@ -90,4 +92,29 @@ pub fn apply<R: Runtime>(app: &AppHandle<R>, settings: Settings) -> Result<(), S
         _ => Ok(()),
     }
     .map_err(|e| e.to_string())
+}
+
+const HOTKEYS: [(&str, &str); 3] = [
+    ("Ctrl+Alt+Space", "toggle"),
+    ("Ctrl+Alt+ArrowRight", "next"),
+    ("Ctrl+Alt+ArrowLeft", "previous"),
+];
+
+/// Fails when another program already owns one of the keys.
+pub fn hotkeys<R: Runtime>(app: &AppHandle<R>, enabled: bool) -> Result<(), String> {
+    let shortcuts = app.global_shortcut();
+    shortcuts.unregister_all().map_err(|e| e.to_string())?;
+    if !enabled {
+        return Ok(());
+    }
+    for (keys, action) in HOTKEYS {
+        shortcuts
+            .on_shortcut(keys, move |app, _, event| {
+                if event.state == ShortcutState::Pressed {
+                    let _ = app.emit("player-action", action);
+                }
+            })
+            .map_err(|e| format!("{keys}: {e}"))?;
+    }
+    Ok(())
 }

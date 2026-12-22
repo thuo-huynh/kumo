@@ -85,6 +85,7 @@ export function connectTray({ usePlayer }: Player) {
   void listen<string>("player-action", ({ payload }) => {
     if (payload === "toggle") usePlayer.getState().toggle();
     if (payload === "next") usePlayer.getState().next();
+    if (payload === "previous") usePlayer.getState().previous();
   });
 }
 

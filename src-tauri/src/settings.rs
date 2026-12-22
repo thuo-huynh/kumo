@@ -30,7 +30,7 @@ pub enum AccentMode {
     Album,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Settings {
     pub language: Language,
@@ -42,13 +42,16 @@ pub struct Settings {
     /// Only for a launch made by Windows at sign-in.
     pub start_hidden: bool,
     pub notify_track_change: bool,
+    pub global_hotkeys: bool,
+    /// Keyboard shortcuts changed from their defaults, as the frontend names them.
+    pub shortcuts: std::collections::BTreeMap<String, String>,
 }
 
 /// Applies the stored fields one at a time, so a bad one cannot reset the others.
 fn lenient(stored: serde_json::Map<String, Value>) -> Settings {
     let mut settings = Settings::default();
     for (key, value) in stored {
-        let Ok(Value::Object(mut candidate)) = serde_json::to_value(settings) else {
+        let Ok(Value::Object(mut candidate)) = serde_json::to_value(&settings) else {
             break;
         };
         candidate.insert(key, value);
@@ -79,11 +82,11 @@ impl SettingsRepo {
     }
 
     /// Written to a temporary file first, so a crash never leaves half a file.
-    pub fn set(&self, settings: Settings) -> Result<()> {
+    pub fn set(&self, settings: &Settings) -> Result<()> {
         if let Some(parent) = self.path.parent() {
             std::fs::create_dir_all(parent)?;
         }
-        let json = serde_json::to_vec_pretty(&settings)
+        let json = serde_json::to_vec_pretty(settings)
             .map_err(|e| AppError::new(Code::Internal, e.to_string()))?;
         let temp = self.path.with_extension("json.tmp");
         std::fs::write(&temp, json)?;
@@ -109,7 +112,7 @@ mod tests {
             close_to_tray: true,
             ..Settings::default()
         };
-        repo.set(changed).unwrap();
+        repo.set(&changed).unwrap();
         assert_eq!(repo.get(), changed);
         assert!(!path.with_extension("json.tmp").exists());
         std::fs::write(&path, "{ nope").unwrap();
