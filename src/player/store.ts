@@ -11,6 +11,7 @@ import { createListenTracker, type Play } from "./listen";
 import { MAX_QUEUES, newSlot, singleQueue, snapshot, type Queues, type QueueSlot } from "./slots";
 
 export { singleQueue };
+import { OutputEngine } from "./outputs";
 
 export type PlayerStatus = "idle" | "loading" | "playing" | "paused" | "error";
 
@@ -375,8 +376,11 @@ const engine = new SwitchableEngine({
 });
 useSettings.subscribe((settings) => engine.select(settings.audioEngine));
 
+/** Where the sound comes out: this computer, or a paired phone. */
+export const output = new OutputEngine(engine);
+
 export const { usePlayer, useProgress } = createPlayer(
-  engine,
+  output,
   api.resolveStream,
   api.playbackFailed,
   isSkipped,

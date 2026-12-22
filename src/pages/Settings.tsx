@@ -5,6 +5,8 @@ import { Backup } from "../components/Backup";
 import { HistorySettings } from "../components/History";
 import { Blocked, Proxy } from "../components/Network";
 import { ThemeStudio } from "../components/ThemeStudio";
+import { JamSettings } from "../components/Jam";
+import { RemoteSettings } from "../components/Remote";
 import { Updates } from "../components/Updates";
 import { ACTIONS, bindings, combo, type Action } from "../lib/shortcuts";
 import { api, type Settings as Model } from "../lib/api";
@@ -200,6 +202,10 @@ export default function Settings() {
       </fieldset>
       <Group title={t("settings.keyboard")} />
       <Shortcuts />
+      <Group title={t("remote.title")} />
+      <RemoteSettings />
+      <Group title={t("jam.title")} />
+      <JamSettings />
       <Group title={t("proxy.title")} />
       <Proxy />
       <Group title={t("settings.data")} />

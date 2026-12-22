@@ -5,6 +5,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Providers, routes } from "./App";
 import { api, ApiError, DEFAULT_SETTINGS, toApiError, type Track } from "./lib/api";
 import i18n from "./lib/i18n";
+import { useJam } from "./player/jam";
+import { useRemoteOutput } from "./player/remote";
 import { usePlayer, useProgress } from "./player/store";
 import { useSettings } from "./stores/settings";
 import { useUi } from "./stores/ui";
@@ -551,5 +553,93 @@ describe("Audio engine", () => {
     await vi.waitFor(() => expect(called("engine_play")).not.toHaveLength(0));
     fireEvent.click(screen.getByRole("radio", { name: "WebView2 (default)" }));
     await vi.waitFor(() => expect(called("engine_pause").length).toBeGreaterThan(0));
+  });
+});
+
+describe("Phone remote", () => {
+  const off = { enabled: false, devices: [] };
+  const device = { id: "d1", name: "iPhone", lastSeen: 0, connected: true };
+  const on = { enabled: true, url: "http://192.168.1.2:47860", devices: [device] };
+
+  beforeEach(() => {
+    Object.assign(replies, {
+      remote_status: off,
+      remote_set_enabled: on,
+      remote_pair: { url: "http://192.168.1.2:47860/pair?code=x", qr: "<svg/>" },
+      remote_revoke: { ...on, devices: [] },
+      remote_release: null,
+    });
+    useRemoteOutput.setState({ name: null, clients: 0 });
+  });
+
+  it("is off until turned on, then pairs by QR code", async () => {
+    open("/settings");
+    const toggle = await screen.findByRole("checkbox", { name: /control Kumo/ });
+    expect(toggle).not.toBeChecked();
+    expect(screen.queryByRole("button", { name: "Pair a phone" })).not.toBeInTheDocument();
+    fireEvent.click(toggle);
+    fireEvent.click(await button("Pair a phone"));
+    expect(called("remote_set_enabled")).toEqual([{ enabled: true }]);
+    const qr = await screen.findByRole("img", { name: "Pairing QR code" });
+    expect(qr.getAttribute("src")).toContain("data:image/svg+xml");
+    expect(screen.getByText("http://192.168.1.2:47860/pair?code=x")).toBeInTheDocument();
+  });
+
+  it("lists paired devices and revokes one", async () => {
+    replies.remote_status = on;
+    open("/settings");
+    fireEvent.click(await button("Revoke iPhone"));
+    expect(await screen.findByText("No device is paired.")).toBeInTheDocument();
+    expect(called("remote_revoke")).toEqual([{ id: "d1" }]);
+  });
+
+  it("says when a phone has the sound and takes it back", async () => {
+    open("/");
+    useRemoteOutput.setState({ name: "iPhone" });
+    expect(await screen.findByText("Playing on iPhone")).toBeInTheDocument();
+    fireEvent.click(await button("Play on this computer"));
+    expect(called("remote_release")).toHaveLength(1);
+  });
+});
+
+describe("Jam", () => {
+  beforeEach(() => {
+    Object.assign(replies, {
+      // A function, since the fake throws any reply that has a `code`.
+      jam_host: () => ({ code: "KJ1-abc", link: "kumo://jam/KJ1-abc" }),
+      jam_join: null,
+      jam_leave: null,
+      jam_permission: null,
+    });
+    useJam.setState({ role: null, invite: null, guests: [], host: null, connected: false });
+  });
+
+  it("hosts a room, sets what guests may do and ends it", async () => {
+    open("/settings");
+    fireEvent.change(await screen.findByRole("textbox", { name: "Your name" }), { target: { value: "An" } });
+    fireEvent.click(screen.getByRole("button", { name: "Start a room" }));
+    expect(await screen.findByText("kumo://jam/KJ1-abc")).toBeInTheDocument();
+    expect(called("jam_host")).toEqual([{ name: "An", permission: "add" }]);
+    fireEvent.change(screen.getByRole("combobox", { name: "Guests may" }), { target: { value: "listen" } });
+    expect(called("jam_permission")).toEqual([{ permission: "listen" }]);
+    fireEvent.click(screen.getByRole("button", { name: "End the room" }));
+    expect(await button("Start a room")).toBeInTheDocument();
+    expect(called("jam_leave")).toHaveLength(1);
+  });
+
+  it("joins by link and says why an invite is refused", async () => {
+    open("/settings");
+    const box = await screen.findByRole("textbox", { name: "Invite code or link" });
+    replies.jam_join = { code: "invalid_input", message: "Not a Jam invite" };
+    fireEvent.change(box, { target: { value: "nope" } });
+    fireEvent.click(screen.getByRole("button", { name: "Join" }));
+    await vi.waitFor(() => expect(useUi.getState().toasts.at(-1)?.text).toContain("Not a Jam invite"));
+    replies.jam_join = null;
+    const again = screen.getByRole("textbox", { name: "Invite code or link" });
+    expect(again).toHaveValue("nope");
+    fireEvent.change(again, { target: { value: "kumo://jam/KJ1-abc" } });
+    fireEvent.click(screen.getByRole("button", { name: "Join" }));
+    expect(await button("Leave")).toBeInTheDocument();
+    expect(called("jam_join").at(-1)).toEqual({ code: "kumo://jam/KJ1-abc", name: "" });
   });
 });

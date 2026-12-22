@@ -9,6 +9,7 @@ mod desktop;
 pub mod engine;
 pub mod error;
 pub mod history;
+pub mod jam;
 pub mod library;
 pub mod lyrics;
 pub mod mixes;
@@ -17,6 +18,7 @@ pub mod output;
 pub mod proxy;
 pub mod queues;
 pub mod rules;
+pub mod remote;
 pub mod settings;
 pub mod sponsor;
 pub mod stats;
@@ -187,6 +189,18 @@ pub fn run() {
                 relay,
             });
             app.manage(engine::ipc::Handle::default());
+            let remote =
+                remote::commands::Remote::new(app.handle(), &app.state::<AppState>().data_dir);
+            app.manage(remote);
+            let relayed = app.state::<AppState>().relay.is_some();
+            app.manage(jam::commands::new(app.handle(), relayed));
+            let handle = app.handle().clone();
+            tauri::async_runtime::spawn(async move {
+                let remote = handle.state::<remote::commands::Remote>();
+                if let Err(e) = remote.start_if_enabled(&handle).await {
+                    tracing::warn!("phone remote not started: {e}");
+                }
+            });
             // Made here, not from the config, so it can be given the proxy.
             let config = app
                 .config()
