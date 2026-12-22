@@ -23,6 +23,10 @@ pub struct StreamInfo {
 #[async_trait]
 pub trait StreamResolver: Send + Sync {
     async fn resolve(&self, video_id: &str) -> Result<StreamInfo>;
+    /// An M4A/AAC stream, for speakers that cannot decode WebM/Opus.
+    async fn resolve_aac(&self, video_id: &str) -> Result<StreamInfo> {
+        self.resolve(video_id).await
+    }
 }
 
 /// The YouTube calls a resolution needs; faked in tests.
@@ -31,6 +35,10 @@ pub trait Youtube: Send + Sync {
     type Session: Send + Sync;
     async fn connect(&self) -> Result<Self::Session>;
     async fn stream(&self, session: &Self::Session, video_id: &str) -> Result<StreamInfo>;
+    /// The best M4A/AAC stream.
+    async fn stream_aac(&self, session: &Self::Session, video_id: &str) -> Result<StreamInfo> {
+        self.stream(session, video_id).await
+    }
     /// False when the media server refuses the URL.
     async fn accepts(&self, url: &str) -> Result<bool>;
 }
@@ -66,6 +74,24 @@ fn map_error(error: InnertubeError) -> AppError {
     AppError::new(code, error.to_string())
 }
 
+async fn live_stream(
+    client: &Innertube,
+    video_id: &str,
+    filter: &FormatFilter,
+) -> Result<StreamInfo> {
+    let format = client
+        .get_streaming_data(video_id, filter)
+        .await
+        .map_err(map_error)?;
+    Ok(StreamInfo {
+        url: format
+            .url
+            .ok_or_else(|| AppError::new(Code::Stream, "No playable audio URL"))?,
+        mime_type: format.mime_type,
+        bitrate: Some(format.bitrate),
+    })
+}
+
 #[async_trait]
 impl Youtube for Live {
     type Session = Innertube;
@@ -75,17 +101,15 @@ impl Youtube for Live {
     }
 
     async fn stream(&self, client: &Innertube, video_id: &str) -> Result<StreamInfo> {
-        let format = client
-            .get_streaming_data(video_id, &FormatFilter::default())
-            .await
-            .map_err(map_error)?;
-        Ok(StreamInfo {
-            url: format
-                .url
-                .ok_or_else(|| AppError::new(Code::Stream, "No playable audio URL"))?,
-            mime_type: format.mime_type,
-            bitrate: Some(format.bitrate),
-        })
+        live_stream(client, video_id, &FormatFilter::default()).await
+    }
+
+    async fn stream_aac(&self, client: &Innertube, video_id: &str) -> Result<StreamInfo> {
+        let filter = FormatFilter {
+            container: Some("mp4".into()),
+            ..Default::default()
+        };
+        live_stream(client, video_id, &filter).await
     }
 
     /// Asks exactly what the audio element asks first; the body is not read.
@@ -114,13 +138,16 @@ impl<Y: Youtube> InnertubeResolver<Y> {
     }
 }
 
-#[async_trait]
-impl<Y: Youtube> StreamResolver for InnertubeResolver<Y> {
-    async fn resolve(&self, video_id: &str) -> Result<StreamInfo> {
+impl<Y: Youtube> InnertubeResolver<Y> {
+    async fn resolve_as(&self, video_id: &str, aac: bool) -> Result<StreamInfo> {
         // YouTube answers 403 to every URL of some sessions, so a refused one is dropped.
         for attempt in 1..=SESSIONS {
             let session = self.session().await?;
-            let stream = self.youtube.stream(&session, video_id).await?;
+            let stream = if aac {
+                self.youtube.stream_aac(&session, video_id).await?
+            } else {
+                self.youtube.stream(&session, video_id).await?
+            };
             if self.youtube.accepts(&stream.url).await? {
                 return Ok(stream);
             }
@@ -141,6 +168,17 @@ impl<Y: Youtube> StreamResolver for InnertubeResolver<Y> {
     }
 }
 
+#[async_trait]
+impl<Y: Youtube> StreamResolver for InnertubeResolver<Y> {
+    async fn resolve(&self, video_id: &str) -> Result<StreamInfo> {
+        self.resolve_as(video_id, false).await
+    }
+
+    async fn resolve_aac(&self, video_id: &str) -> Result<StreamInfo> {
+        self.resolve_as(video_id, true).await
+    }
+}
+
 /// Tries `B` when `A` fails; if both do, `A`'s error is the one reported.
 pub struct Fallback<A, B>(pub A, pub B);
 
@@ -150,6 +188,16 @@ impl<A: StreamResolver, B: StreamResolver> StreamResolver for Fallback<A, B> {
         match self.0.resolve(video_id).await {
             Ok(stream) => Ok(stream),
             Err(first) => self.1.resolve(video_id).await.map_err(|second| {
+                tracing::warn!(video_id, "backup source failed too: {second:?}");
+                first
+            }),
+        }
+    }
+
+    async fn resolve_aac(&self, video_id: &str) -> Result<StreamInfo> {
+        match self.0.resolve_aac(video_id).await {
+            Ok(stream) => Ok(stream),
+            Err(first) => self.1.resolve_aac(video_id).await.map_err(|second| {
                 tracing::warn!(video_id, "backup source failed too: {second:?}");
                 first
             }),
@@ -199,6 +247,16 @@ fn parse_printed(output: &str) -> Option<StreamInfo> {
 #[async_trait]
 impl StreamResolver for YtDlp {
     async fn resolve(&self, video_id: &str) -> Result<StreamInfo> {
+        self.run(video_id, "bestaudio").await
+    }
+
+    async fn resolve_aac(&self, video_id: &str) -> Result<StreamInfo> {
+        self.run(video_id, "bestaudio[ext=m4a]").await
+    }
+}
+
+impl YtDlp {
+    async fn run(&self, video_id: &str, format: &str) -> Result<StreamInfo> {
         let fail = |message: String| AppError::new(Code::Stream, message);
         let program = self.0.as_ref().ok_or_else(|| fail("No yt-dlp".into()))?;
         if !video_id
@@ -209,7 +267,7 @@ impl StreamResolver for YtDlp {
         }
         let mut command = tokio::process::Command::new(program);
         command
-            .args(["--no-playlist", "--no-warnings", "-f", "bestaudio"])
+            .args(["--no-playlist", "--no-warnings", "-f", format])
             .args(["--print", "%(ext)s %(url)s", "--"])
             .arg(format!("https://music.youtube.com/watch?v={video_id}"))
             .kill_on_drop(true);
@@ -289,6 +347,11 @@ impl<R: StreamResolver> CachedResolver<R> {
             });
         entry.used = now;
         entry.cell.clone()
+    }
+
+    /// Not cached: asked once per Track, only while casting.
+    pub async fn resolve_aac(&self, video_id: &str) -> Result<StreamInfo> {
+        self.inner.resolve_aac(video_id).await
     }
 
     /// The video a URL handed out by `resolve` belongs to.

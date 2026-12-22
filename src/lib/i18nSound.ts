@@ -38,7 +38,7 @@ const vi = {
     title: "Visualizer", close: "Đóng Visualizer", style: "Kiểu hình",
     spectrum: "Spectrum", ring: "Ring", wave: "Wave", aurora: "Aurora",
     needsNative: "Visualizer cần engine native. Chọn trong Settings.",
-    onPhone: "Âm thanh đang phát trên điện thoại nên không có hình.",
+    away: "Âm thanh đang phát trên thiết bị khác nên không có hình.",
     reduced: "Đang giảm chuyển động theo thiết lập của Windows.",
   },
 };
@@ -78,7 +78,7 @@ const en: typeof vi = {
     title: "Visualizer", close: "Close the visualizer", style: "Style",
     spectrum: "Spectrum", ring: "Ring", wave: "Wave", aurora: "Aurora",
     needsNative: "The visualizer needs the native engine. Choose it in Settings.",
-    onPhone: "The sound is on a phone, so there is nothing to draw.",
+    away: "The sound is on another device, so there is nothing to draw.",
     reduced: "Motion is reduced, as Windows asks.",
   },
 };

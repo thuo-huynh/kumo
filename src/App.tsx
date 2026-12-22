@@ -2,6 +2,7 @@ import { MotionConfig } from "motion/react";
 import { Tooltip } from "radix-ui";
 import { useEffect } from "react";
 import { createHashRouter, Outlet, useLocation, type RouteObject } from "react-router";
+import { CastBanner } from "./components/Cast";
 import { AddToPlaylistDialog } from "./components/dialogs";
 import { CommandPalette } from "./components/CommandPalette";
 import { CreditsDialog } from "./components/CreditsDialog";
@@ -17,6 +18,7 @@ import { Welcome } from "./components/Welcome";
 import { Skeleton } from "./components/PageState";
 import { useAccentFromCover } from "./lib/accent";
 import i18n from "./lib/i18n";
+import "./lib/i18nCast";
 import "./lib/i18nData";
 import "./lib/i18nSound";
 import "./lib/i18nRadio";
@@ -77,6 +79,7 @@ export function Shell() {
       </div>
       <div inert={nowPlaying || mini !== null}>
         <RemoteBanner />
+        <CastBanner />
         <PlayerBar />
       </div>
       <AddToPlaylistDialog />

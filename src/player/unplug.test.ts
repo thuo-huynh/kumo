@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import type { Track } from "../lib/api";
+import { useCast } from "./cast";
 import type { AudioEngine, EngineEvent } from "./engine";
 import { connectTray } from "./media";
 import { useRemoteOutput } from "./remote";
@@ -52,5 +53,13 @@ describe("the computer's output is unplugged", () => {
     action("pause");
     expect(status()).toBe("paused");
     useRemoteOutput.setState({ name: null });
+  });
+
+  it("leaves playback on a cast device alone", async () => {
+    useCast.setState({ name: "Speaker" });
+    const { action, status } = await playing();
+    action("unplugged");
+    expect(status()).toBe("playing");
+    useCast.setState({ name: null });
   });
 });

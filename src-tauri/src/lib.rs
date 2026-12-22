@@ -2,6 +2,7 @@ pub mod accent;
 pub mod analysis;
 pub mod backup;
 pub mod blend;
+pub mod cast;
 pub mod catalog;
 mod commands;
 pub mod covers;
@@ -198,6 +199,7 @@ pub fn run() {
             let remote =
                 remote::commands::Remote::new(app.handle(), &app.state::<AppState>().data_dir);
             app.manage(remote);
+            app.manage(cast::commands::Casting::default());
             let relayed = app.state::<AppState>().relay.is_some();
             app.manage(jam::commands::new(app.handle(), relayed));
             let handle = app.handle().clone();

@@ -16,6 +16,7 @@ import VolumeIcon from "../assets/icons/volume-2.svg?react";
 import MuteIcon from "../assets/icons/mute.svg?react";
 import QueueIcon from "../assets/icons/queue.svg?react";
 import { CodecBadge } from "./CodecBadge";
+import { CastButton } from "./Cast";
 import { Cover } from "./Cover";
 import { useNowTrack } from "../lib/useNowTrack";
 import { formatTime, LikeButton } from "./TrackList";
@@ -183,6 +184,7 @@ export function PlayerBar() {
           {muted ? <MuteIcon className="size-4" /> : <VolumeIcon className="size-4" />}
         </IconButton>
         <Bar label={t("player.volume")} value={muted ? 0 : volume} max={1} onChange={player.setVolume} className="w-24" />
+        <CastButton />
         <IconButton
           label={t("player.queue")}
           active={queueOpen}

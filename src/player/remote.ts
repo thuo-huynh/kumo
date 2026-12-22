@@ -111,7 +111,7 @@ export function connectRemote(
       else {
         // A lost phone must not start the computer's speakers.
         if (!event.keepPlaying && playing()) player().toggle();
-        output.use();
+        output.leave(phone);
       }
     }
   });

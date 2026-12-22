@@ -5,7 +5,7 @@ import { api } from "../lib/api";
 import { currentTrack } from "../lib/queue";
 import { useSettings } from "../stores/settings";
 import { speedOf } from "../lib/speed";
-import { useRemoteOutput } from "./remote";
+import { elsewhere } from "./cast";
 import type { createPlayer } from "./store";
 
 type Player = ReturnType<typeof createPlayer>;
@@ -57,7 +57,8 @@ export function connectMediaSession(
       session.setPositionState?.({
         duration: durationSec,
         position: Math.min(positionSec, durationSec),
-        playbackRate: speedOf(useSettings.getState().playbackSpeed),
+        // A phone or a cast device plays at its own, normal speed.
+        playbackRate: elsewhere() ? 1 : speedOf(useSettings.getState().playbackSpeed),
       });
   });
 }
@@ -108,8 +109,8 @@ export function connectTray({ usePlayer }: Player, subscribe: typeof listen | nu
     const { status } = usePlayer.getState();
     const playing = status === "playing" || status === "loading";
     if (payload === "play" && !playing) usePlayer.getState().toggle();
-    // Unplugging this computer's output says nothing about a phone.
-    const unplugged = payload === "unplugged" && useRemoteOutput.getState().name === null;
+    // Unplugging this computer's output says nothing about a phone or a cast device.
+    const unplugged = payload === "unplugged" && !elsewhere();
     if ((payload === "pause" || unplugged) && playing) usePlayer.getState().toggle();
   });
   // Dragging the position in the media flyout.

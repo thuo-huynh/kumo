@@ -591,5 +591,9 @@ pub fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static 
         crate::radio::commands::radio_enhance,
         crate::radio::commands::radio_categories,
         crate::radio::commands::taste_reset,
+        crate::cast::commands::cast_discover,
+        crate::cast::commands::cast_connect,
+        crate::cast::commands::cast_disconnect,
+        crate::cast::commands::cast_audio,
     ]
 }

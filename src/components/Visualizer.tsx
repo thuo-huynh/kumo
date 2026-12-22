@@ -7,6 +7,7 @@ import CloseIcon from "../assets/icons/close.svg?react";
 import { api } from "../lib/api";
 import { useNowTrack } from "../lib/useNowTrack";
 import { draw, STYLES, type VisualizerStyle } from "../lib/visualizer";
+import { useCast } from "../player/cast";
 import { useRemoteOutput } from "../player/remote";
 import { onSpectrum } from "../player/spectrum";
 import { usePlayer } from "../player/store";
@@ -56,12 +57,14 @@ export function Visualizer({ onClose }: { onClose: () => void }) {
   const native = useSettings((s) => s.audioEngine === "native");
   const playing = usePlayer((s) => s.status === "playing");
   const onPhone = useRemoteOutput((s) => s.name !== null);
+  const casting = useCast((s) => s.name !== null);
+  const away = onPhone || casting;
   const reduced = useReducedMotion();
   const hidden = useHidden();
   const canvas = useRef<HTMLCanvasElement>(null);
   const panel = useRef<HTMLDivElement>(null);
   const bands = useRef<number[]>([]);
-  const moving = native && playing && !onPhone && !reduced && !hidden;
+  const moving = native && playing && !away && !reduced && !hidden;
   useFullscreen();
 
   useEffect(() => {
@@ -108,7 +111,7 @@ export function Visualizer({ onClose }: { onClose: () => void }) {
     return () => void api.engineVisualize(false).catch(() => {});
   }, [moving]);
 
-  const note = !native ? "needsNative" : onPhone ? "onPhone" : reduced ? "reduced" : null;
+  const note = !native ? "needsNative" : away ? "away" : reduced ? "reduced" : null;
   return (
     <div
       ref={panel}
