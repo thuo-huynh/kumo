@@ -3,6 +3,7 @@
 
 use async_trait::async_trait;
 use serde_json::Value;
+use ytmusicapi::parsers::browsing::parse_mixed_content;
 use ytmusicapi::{Error as YtError, SearchFilter, YTMusic};
 
 use crate::error::{AppError, Code, Result};
@@ -61,11 +62,28 @@ fn map_error(error: YtError, lookup: bool) -> AppError {
 
 #[async_trait]
 impl CatalogSource for YtMusicSource {
+    /// Not `get_home`: ytmusic-rs 0.1.1 looks for `pageType` in the wrong place,
+    /// so its playlist and album cards come back without an id.
     async fn home(&self) -> Result<Vec<Value>> {
-        self.client
-            .get_home(6)
-            .await
-            .map_err(|e| map_error(e, false))
+        let mut shelves = Vec::new();
+        let mut body = [("browseId".to_string(), Value::from("FEmusic_home"))];
+        loop {
+            let mut raw = self
+                .client
+                .debug_send_request("browse", body.into_iter().collect())
+                .await
+                .map_err(|e| map_error(e, false))?;
+            lift_page_types(&mut raw);
+            let (mut parsed, next) = home_page(&raw)?;
+            let done = parsed.is_empty();
+            shelves.append(&mut parsed);
+            match next {
+                Some(token) if !done && shelves.len() < HOME_SHELVES => {
+                    body = [("continuation".to_string(), Value::from(token))];
+                }
+                _ => return Ok(shelves),
+            }
+        }
     }
 
     async fn search(&self, query: &str, filter: Option<Filter>) -> Result<Vec<Value>> {
@@ -123,6 +141,45 @@ impl CatalogSource for YtMusicSource {
             .map(Value::Object)
             .map_err(|e| map_error(e, true))
     }
+}
+
+const HOME_SHELVES: usize = 6;
+
+/// Copies each `pageType` to where the crate's parser reads it.
+fn lift_page_types(value: &mut Value) {
+    match value {
+        Value::Object(map) => {
+            if let Some(endpoint) = map.get_mut("browseEndpoint") {
+                let page_type = endpoint
+                    .pointer("/browseEndpointContextSupportedConfigs/browseEndpointContextMusicConfig/pageType")
+                    .cloned();
+                if let (Some(page_type), Some(endpoint)) = (page_type, endpoint.as_object_mut()) {
+                    endpoint.insert("pageType".into(), page_type);
+                }
+            }
+            map.values_mut().for_each(lift_page_types);
+        }
+        Value::Array(items) => items.iter_mut().for_each(lift_page_types),
+        _ => {}
+    }
+}
+
+/// The shelves of one raw Home response and the token of the next one.
+fn home_page(raw: &Value) -> Result<(Vec<Value>, Option<String>)> {
+    let list = raw
+        .pointer("/contents/singleColumnBrowseResultsRenderer/tabs/0/tabRenderer/content/sectionListRenderer")
+        .or_else(|| raw.pointer("/continuationContents/sectionListContinuation"))
+        .ok_or_else(|| AppError::new(Code::Parse, "Unexpected Home response"))?;
+    let shelves = list
+        .get("contents")
+        .and_then(Value::as_array)
+        .map(parse_mixed_content)
+        .unwrap_or_default();
+    let next = list
+        .pointer("/continuations/0/nextContinuationData/continuation")
+        .and_then(Value::as_str)
+        .map(String::from);
+    Ok((shelves, next))
 }
 
 /// The "Top result" card of a raw search response, in the crate's item shape.
@@ -567,6 +624,28 @@ pub(crate) mod tests {
     fn song(id: &str) -> Value {
         json!({ "videoId": id, "title": id, "artists": [{ "name": "A", "id": "UC1" }],
                 "thumbnails": [{ "url": "small" }, { "url": "big" }], "duration": "3:05" })
+    }
+
+    #[test]
+    fn raw_home_keeps_playlist_cards_and_the_next_page() {
+        let mut raw = json!({ "continuationContents": { "sectionListContinuation": {
+            "contents": [{ "musicCarouselShelfRenderer": {
+                "header": { "musicCarouselShelfBasicHeaderRenderer": {
+                    "title": { "runs": [{ "text": "Today's Hits" }] } } },
+                "contents": [{ "musicTwoRowItemRenderer": { "title": { "runs": [{
+                    "text": "Hits",
+                    "navigationEndpoint": { "browseEndpoint": {
+                        "browseId": "VLPL123",
+                        "browseEndpointContextSupportedConfigs": {
+                            "browseEndpointContextMusicConfig": {
+                                "pageType": "MUSIC_PAGE_TYPE_PLAYLIST" } } } } }] } } }]
+            } }],
+            "continuations": [{ "nextContinuationData": { "continuation": "next" } }]
+        } } });
+        lift_page_types(&mut raw);
+        let (shelves, next) = home_page(&raw).unwrap();
+        assert_eq!(shelves[0]["contents"][0]["playlistId"], "PL123");
+        assert_eq!(next.as_deref(), Some("next"));
     }
 
     #[tokio::test]
