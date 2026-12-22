@@ -8,6 +8,7 @@ import { dragTrack } from "../lib/dnd";
 import { currentTrack } from "../lib/queue";
 import { useSettings } from "../stores/settings";
 import { preview } from "../player/preview";
+import { startRadio } from "../player/radio";
 import { usePlayer } from "../player/store";
 import { toast, useUi } from "../stores/ui";
 import HeartIcon from "../assets/icons/heart.svg?react";
@@ -67,6 +68,12 @@ export function TrackMenu({ track }: { track: Track }) {
             }}
           >
             {t("track.addToQueue")}
+          </DropdownMenu.Item>
+          <DropdownMenu.Item
+            className={menuItem}
+            onSelect={() => void startRadio({ kind: "track", videoId: track.videoId }, track)}
+          >
+            {t("radio.start")}
           </DropdownMenu.Item>
           <DropdownMenu.Item className={menuItem} onSelect={() => useUi.setState({ addingTrack: track })}>
             {t("track.addToPlaylist")}

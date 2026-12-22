@@ -5,12 +5,14 @@
  */
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { create } from "zustand";
 import { api, type JamPermission, type Track } from "../lib/api";
 import i18n from "../lib/i18n";
 import { currentTrack } from "../lib/queue";
 import { toast } from "../stores/ui";
+import { OUT, useJam } from "./jamState";
 import type { createPlayer } from "./store";
+
+export { useJam };
 
 type Player = ReturnType<typeof createPlayer>;
 
@@ -47,18 +49,6 @@ const tauri: JamBridge = {
   publish: (playback) => invoke("jam_publish", { playback }),
   add: (track, next) => invoke("jam_add", { track, next }),
 };
-
-const OUT = {
-  role: null as "host" | "guest" | null,
-  invite: null as { code: string; link: string } | null,
-  connected: false,
-  guests: [] as string[],
-  permission: "add" as JamPermission,
-  /** The host's name, once a guest has heard from it. */
-  host: null as string | null,
-};
-
-export const useJam = create(() => ({ ...OUT }));
 
 // The role is set before asking Rust: the room can answer before the call returns.
 async function enter(role: "host" | "guest", permission: JamPermission, call: () => Promise<void>) {

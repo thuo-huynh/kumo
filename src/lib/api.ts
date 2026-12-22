@@ -148,6 +148,8 @@ export interface Settings {
   skipExplicit: boolean;
   /** "native" is the Rust engine (ADR-0006). */
   audioEngine: "webview" | "native";
+  /** Stop at the end of the Queue instead of playing similar Tracks. */
+  autoplayOff: boolean;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -174,6 +176,7 @@ export const DEFAULT_SETTINGS: Settings = {
   proxy: "",
   skipExplicit: false,
   audioEngine: "webview",
+  autoplayOff: false,
 };
 
 export interface Accent {

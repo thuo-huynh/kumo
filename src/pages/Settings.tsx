@@ -6,6 +6,7 @@ import { HistorySettings } from "../components/History";
 import { Blocked, Proxy } from "../components/Network";
 import { ThemeStudio } from "../components/ThemeStudio";
 import { JamSettings } from "../components/Jam";
+import { RadioSettings } from "../components/RadioSettings";
 import { RemoteSettings } from "../components/Remote";
 import { Updates } from "../components/Updates";
 import { ACTIONS, bindings, combo, type Action } from "../lib/shortcuts";
@@ -192,6 +193,7 @@ export default function Settings() {
       <Toggle name="sponsorBlock" label={t("settings.sponsorBlock")} />
       <Toggle name="skipExplicit" label={t("settings.skipExplicit")} />
       <Blocked />
+      <RadioSettings />
       <fieldset className="mt-4">
         <legend className="font-semibold">{t("settings.windows")}</legend>
         <Toggle name="closeToTray" label={t("settings.closeToTray")} />

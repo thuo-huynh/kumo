@@ -12,6 +12,8 @@ import { MAX_QUEUES, newSlot, singleQueue, snapshot, type Queues, type QueueSlot
 
 export { singleQueue };
 import { OutputEngine } from "./outputs";
+import { radioApi } from "../lib/radio";
+import { useJam } from "./jamState";
 
 export type PlayerStatus = "idle" | "loading" | "playing" | "paused" | "error";
 
@@ -54,6 +56,8 @@ export function createPlayer(
   report: (videoId: string, message: string) => void = () => {},
   skip: (track: Track) => boolean = () => false,
   record: (play: Play) => void = () => {},
+  /** Tracks like `seed` for Autoplay; absent or empty, the Queue just ends. */
+  similar?: (seed: Track, exclude: string[]) => Promise<Track[]>,
 ) {
   /** Kept apart so a new second does not re-render the Queue or Library (ADR-0004). */
   const useProgress = create(() => ({ positionSec: 0, durationSec: 0 }));
@@ -170,6 +174,40 @@ export function createPlayer(
       return next.position === queue.position ? undefined : q.currentTrack(next);
     };
 
+    /** The last Track in play order, so what comes next is Autoplay's to choose. */
+    const atTail = () => {
+      const { queue } = get();
+      return queue.repeat === "off" && queue.order.length > 0 && queue.position === queue.order.length - 1;
+    };
+
+    let extending: { key: string; added: Promise<boolean> } | null = null;
+
+    /** Appends similar Tracks to the Queue; false when there is nothing to carry on with. */
+    const extend = (): Promise<boolean> => {
+      const { queue, activeQueue } = get();
+      const seed = q.currentTrack(queue);
+      if (!similar || !seed) return Promise.resolve(false);
+      const key = `${activeQueue} ${seed.videoId} ${queue.order.length}`;
+      if (extending?.key === key) return extending.added;
+      const added = similar(seed, queue.items.map((t) => t.videoId))
+        .then((tracks) => {
+          const now = get();
+          // The user may have moved on while the source was answering.
+          const still = now.activeQueue === activeQueue && q.currentTrack(now.queue) === seed && atTail();
+          const wanted = still ? (tracks ?? []).filter((t) => !skip(t)) : [];
+          if (wanted.length) set({ queue: wanted.reduce(q.addToQueue, now.queue) });
+          return wanted.length > 0;
+        })
+        // A failure leaves the Queue as it is.
+        .catch(() => false)
+        .then((done) => {
+          if (!done && extending?.key === key) extending = null;
+          return done;
+        });
+      extending = { key, added };
+      return added;
+    };
+
     const syncProgress = () => {
       useProgress.setState({
         positionSec: engine.getPosition(),
@@ -185,9 +223,13 @@ export function createPlayer(
       if (playing && get().status === "playing") listen.tick(playing, engine.getPosition(), duration);
       if (!prefetched && duration > 0 && engine.getPosition() / duration >= 0.5) {
         prefetched = true;
-        const upcoming = nextTrack();
         // Warms the resolver's cache only; no audio bytes are fetched.
-        if (upcoming) resolve(upcoming.videoId).catch(() => {});
+        const warm = () => {
+          const upcoming = nextTrack();
+          if (upcoming) resolve(upcoming.videoId).catch(() => {});
+        };
+        if (atTail()) void extend().then((added) => added && warm());
+        else warm();
       }
     });
     engine.on("durationchange", () => loaded && syncProgress());
@@ -214,8 +256,20 @@ export function createPlayer(
       } else {
         const following = q.isAtEnd(queue) ? queue : passing(queue, q.advance);
         if (following === queue) {
-          wantPlay = false;
-          set({ status: "paused" });
+          const stop = () => {
+            wantPlay = false;
+            set({ status: "paused" });
+          };
+          if (!similar || !atTail()) return stop();
+          const mine = generation;
+          set({ status: "loading" });
+          void extend().then((added) => {
+            if (mine !== generation || !wantPlay) return;
+            const next = added ? passing(get().queue, q.advance) : get().queue;
+            if (next === get().queue) return stop();
+            set({ queue: next });
+            void load();
+          });
         } else {
           set({ queue: following });
           void load();
@@ -385,4 +439,9 @@ export const { usePlayer, useProgress } = createPlayer(
   api.playbackFailed,
   isSkipped,
   (play) => void dataApi.recordPlay(play),
+  async (seed, exclude) => {
+    // A Jam guest follows the host's Queue, so adds nothing of its own.
+    if (useSettings.getState().autoplayOff || useJam.getState().role === "guest") return [];
+    return radioApi.radio({ kind: "track", videoId: seed.videoId }, exclude);
+  },
 );
