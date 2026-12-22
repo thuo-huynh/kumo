@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Providers, routes } from "./App";
@@ -214,5 +214,52 @@ describe("Year in review", () => {
     expect(drawn).toEqual(expect.arrayContaining(["Kumo 2025", "3", "1 h 30 min", "1. Song top", "1. Artist"]));
     await vi.waitFor(() => expect(useUi.getState().toasts.at(-1)?.text).toContain("year.png"));
     getContext.mockRestore();
+  });
+});
+
+describe("Rule-based playlists", () => {
+  const rules = [{ kind: "liked", value: true }];
+  const saved = { id: "r1", name: "Fresh", rules };
+
+  it("makes one from conditions", async () => {
+    replies.rules_list = [];
+    replies.rules_save = "r1";
+    open("/library?tab=rules");
+    fireEvent.click(await button("New rule playlist"));
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
+    expect(within(dialog).getByRole("alert")).toHaveTextContent("Give it a name");
+    fireEvent.change(within(dialog).getByRole("textbox", { name: "Playlist name" }), { target: { value: "Rare" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Add condition" }));
+    const second = within(dialog).getAllByRole("combobox", { name: "Condition" })[1];
+    fireEvent.change(second, { target: { value: "plays" } });
+    fireEvent.change(within(dialog).getAllByRole("combobox", { name: "Comparison" })[1], { target: { value: "atMost" } });
+    fireEvent.change(within(dialog).getByRole("spinbutton", { name: "Plays" }), { target: { value: "9" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
+    await vi.waitFor(() =>
+      expect(called("rules_save")).toEqual([
+        {
+          id: null,
+          name: "Rare",
+          rules: [...rules, { kind: "plays", op: "atMost", count: 9, days: null }],
+        },
+      ]),
+    );
+  });
+
+  it("lists what matches now, and loads again after a listen", async () => {
+    let tracks = [track("a")];
+    replies.rules_list = [saved];
+    replies.rules_get = () => ({ playlist: saved, tracks });
+    replies.rules_delete = null;
+    open("/library?tab=rules");
+    fireEvent.click(await screen.findByRole("link", { name: "Fresh" }));
+    expect(await screen.findByText("Song a")).toBeInTheDocument();
+    tracks = [track("b")];
+    act(() => void window.dispatchEvent(new Event("kumo:history")));
+    expect(await screen.findByText("Song b")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+    fireEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Delete" }));
+    await vi.waitFor(() => expect(called("rules_delete")).toEqual([{ id: "r1" }]));
   });
 });

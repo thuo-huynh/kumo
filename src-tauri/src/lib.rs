@@ -14,6 +14,7 @@ pub mod model;
 pub mod output;
 pub mod proxy;
 pub mod queues;
+pub mod rules;
 pub mod settings;
 pub mod sponsor;
 pub mod stats;

@@ -9,6 +9,7 @@ import { Cover } from "../components/Cover";
 import { updateSettings, useSettings } from "../stores/settings";
 import { DeleteDialog, NameDialog } from "../components/dialogs";
 import { Upcoming } from "../components/Upcoming";
+import { RulePlaylists } from "../components/RuleEditor";
 import { Empty } from "../components/PageState";
 import { menuContent, menuItem, PageTitle, primaryButton, secondaryButton, Tip } from "../components/ui";
 import MoreIcon from "../assets/icons/more.svg?react";
@@ -190,7 +191,7 @@ function Artists() {
   );
 }
 
-const TABS = { playlists: Playlists, albums: Albums, artists: Artists };
+const TABS = { playlists: Playlists, albums: Albums, artists: Artists, rules: RulePlaylists };
 
 export default function Library() {
   const { t } = useTranslation();

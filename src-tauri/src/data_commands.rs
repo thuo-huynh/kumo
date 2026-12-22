@@ -5,6 +5,7 @@ use tauri::State;
 use crate::error::Result;
 use crate::history::Play;
 use crate::queues::SavedQueue;
+use crate::rules::{Rule, RulePage, RulePlaylist};
 use crate::stats::{self, Stats};
 use crate::AppState;
 
@@ -52,4 +53,31 @@ pub fn stats_get(state: State<AppState>, from: Option<i64>, to: Option<i64>) -> 
 #[tauri::command]
 pub fn stats_save_card(app: tauri::AppHandle, png: Vec<u8>) -> Result<String> {
     crate::commands::save_card(&app, &png, "year")
+}
+
+#[tauri::command]
+pub fn rules_list(state: State<AppState>) -> Result<Vec<RulePlaylist>> {
+    state.library.rule_playlists()
+}
+
+#[tauri::command]
+pub fn rules_get(state: State<AppState>, id: String) -> Result<RulePage> {
+    state.library.rule_page(&id)
+}
+
+#[tauri::command]
+pub fn rules_save(
+    state: State<AppState>,
+    id: Option<String>,
+    name: String,
+    rules: Vec<Rule>,
+) -> Result<String> {
+    state
+        .library
+        .save_rule_playlist(id.as_deref(), &name, &rules)
+}
+
+#[tauri::command]
+pub fn rules_delete(state: State<AppState>, id: String) -> Result<()> {
+    state.library.delete_rule_playlist(&id)
 }

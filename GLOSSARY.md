@@ -44,6 +44,10 @@ _Avoid_: Favorites, yêu thích, heart list
 **Like** (Thích):
 Hành động thêm một Track vào Liked Songs; bỏ Like thì xoá Track khỏi đó.
 
+**Rule-based playlist** (Playlist theo luật):
+Danh sách Track khớp mọi điều kiện người dùng đặt (đã Like, số lần nghe, Artist), tự cập nhật; không thêm bớt tay được.
+_Avoid_: Smart playlist, dynamic playlist, Smart list (đó là danh sách Kumo tự làm)
+
 **Saved album**:
 Album của Catalog được người dùng lưu vào Library.
 _Avoid_: Album đã lưu, followed album

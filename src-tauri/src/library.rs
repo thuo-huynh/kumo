@@ -225,6 +225,7 @@ const MIGRATIONS: &[&str] = &[
         PRIMARY KEY (kind, id));",
     crate::history::SCHEMA,
     crate::queues::SCHEMA,
+    crate::rules::SCHEMA,
 ];
 
 fn migrate(db: &Connection) -> Result<()> {
@@ -541,6 +542,7 @@ impl LibraryRepo {
                 "history_tracks",
                 "plays",
                 "queues",
+                "rule_playlists",
             ];
             for table in TABLES.iter().rev() {
                 tx.execute(&format!("DELETE FROM main.{table}"), [])?;

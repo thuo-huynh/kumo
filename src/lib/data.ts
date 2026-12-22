@@ -21,6 +21,17 @@ export interface Stats {
   years: number[];
 }
 
+export type Rule =
+  | { kind: "liked"; value: boolean }
+  | { kind: "plays"; op: "atLeast" | "atMost"; count: number; days: number | null }
+  | { kind: "artist"; name: string; exclude: boolean };
+
+export interface RulePlaylist {
+  id: string;
+  name: string;
+  rules: Rule[];
+}
+
 /** Fired after a backup replaced the database, so what is in memory is loaded again. */
 export const RESTORED = "kumo:restored";
 
@@ -28,6 +39,10 @@ export const RESTORED = "kumo:restored";
 export const HISTORY_CHANGED = "kumo:history";
 
 export const dataApi = {
+  rulePlaylists: () => call<RulePlaylist[]>("rules_list").then((all) => all ?? []),
+  rulePage: (id: string) => call<{ playlist: RulePlaylist; tracks: Track[] }>("rules_get", { id }),
+  saveRules: (id: string | null, name: string, rules: Rule[]) => call<string>("rules_save", { id, name, rules }),
+  deleteRules: (id: string) => call<void>("rules_delete", { id }),
   saveYearCard: (png: Uint8Array) => call<string>("stats_save_card", { png: Array.from(png) }),
   stats: (from: number | null, to: number | null) => call<Stats>("stats_get", { from, to }),
   loadQueues: () => call<SavedQueue[]>("queues_load").then((saved) => saved ?? []),
