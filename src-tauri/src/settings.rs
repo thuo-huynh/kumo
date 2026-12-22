@@ -39,6 +39,13 @@ pub enum AudioEngine {
     Native,
 }
 
+/// Equalizer gains the user saved under a name.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct EqPreset {
+    pub name: String,
+    pub gains: Vec<i8>,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Settings {
@@ -76,6 +83,11 @@ pub struct Settings {
     /// The first-run screen has been seen.
     pub welcomed: bool,
     pub audio_engine: AudioEngine,
+    /// The equalizer, only heard through the native engine.
+    pub eq_enabled: bool,
+    /// dB per band, lowest first; empty is flat.
+    pub eq_gains: Vec<i8>,
+    pub eq_presets: Vec<EqPreset>,
 }
 
 /// Applies the stored fields one at a time, so a bad one cannot reset the others.

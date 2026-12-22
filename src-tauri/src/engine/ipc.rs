@@ -8,6 +8,7 @@ use tauri::{AppHandle, Emitter, Manager, State};
 use super::http::{Http, NewUrl};
 use super::runtime::{self, Command};
 use super::sink::{CpalSink, Sink};
+use super::sound::Sound;
 use crate::error::{AppError, Code, Result};
 use crate::AppState;
 
@@ -83,4 +84,9 @@ pub fn engine_seek(
 #[tauri::command]
 pub fn engine_volume(app: AppHandle, handle: State<Handle>, volume: f32) -> Result<()> {
     send(app, handle, Command::Volume(volume))
+}
+
+#[tauri::command]
+pub fn engine_sound(app: AppHandle, handle: State<Handle>, sound: Sound) -> Result<()> {
+    send(app, handle, Command::Sound(sound))
 }

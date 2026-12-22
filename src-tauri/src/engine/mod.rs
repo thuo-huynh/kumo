@@ -4,9 +4,12 @@
 pub mod core;
 mod deck;
 mod decode;
+pub mod eq;
 pub mod gain;
 pub mod http;
 pub mod ipc;
+mod limiter;
 pub mod media;
 pub mod runtime;
 pub mod sink;
+pub mod sound;

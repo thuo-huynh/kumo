@@ -10,6 +10,7 @@ use serde::Serialize;
 use super::core::{Core, Event};
 use super::media::{Limits, Network};
 use super::sink::Sink;
+use super::sound::Sound;
 use crate::error::{Code, Result};
 
 #[derive(Debug, Clone, PartialEq)]
@@ -26,6 +27,7 @@ pub enum Command {
         session: u64,
     },
     Volume(f32),
+    Sound(Sound),
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -142,6 +144,7 @@ impl Runtime {
                 self.flush();
                 self.core.seek(seconds);
             }
+            Command::Sound(sound) => self.core.set_sound(&sound),
             Command::Volume(volume) => {
                 self.volume = volume;
                 if let Some(sink) = &mut self.sink {

@@ -542,6 +542,7 @@ pub fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static 
         crate::engine::ipc::engine_pause,
         crate::engine::ipc::engine_seek,
         crate::engine::ipc::engine_volume,
+        crate::engine::ipc::engine_sound,
         crate::system_media::media_controls,
         crate::data_commands::history_record,
         crate::data_commands::history_clear,

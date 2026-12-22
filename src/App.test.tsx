@@ -3,7 +3,7 @@ import { act, cleanup, fireEvent, render, screen, within } from "@testing-librar
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Providers, routes } from "./App";
-import { api, ApiError, DEFAULT_SETTINGS, toApiError, type Track } from "./lib/api";
+import { api, ApiError, DEFAULT_SETTINGS, toApiError, type Settings, type Track } from "./lib/api";
 import i18n from "./lib/i18n";
 import { useJam } from "./player/jam";
 import { useRemoteOutput } from "./player/remote";
@@ -641,5 +641,38 @@ describe("Jam", () => {
     fireEvent.click(screen.getByRole("button", { name: "Join" }));
     expect(await button("Leave")).toBeInTheDocument();
     expect(called("jam_join").at(-1)).toEqual({ code: "kumo://jam/KJ1-abc", name: "" });
+  });
+});
+
+describe("Equalizer", () => {
+  const settings = () => called("settings_set").at(-1) as { settings: Settings };
+  beforeEach(() => useSettings.setState({ ...DEFAULT_SETTINGS, welcomed: true, language: "en" }));
+
+  it("is not offered for the WebView2 engine", async () => {
+    open("/settings");
+    expect(await screen.findByText(/WebView2 does not support it/)).toBeInTheDocument();
+    expect(screen.getByRole("checkbox", { name: "Turn the Equalizer on" })).toBeDisabled();
+    expect(called("engine_sound")).toEqual([]);
+  });
+
+  it("shapes the sound of the native engine and keeps the user's preset", async () => {
+    useSettings.setState({ audioEngine: "native", language: "en" });
+    open("/settings");
+    fireEvent.change(await screen.findByRole("slider", { name: "1 kHz" }), { target: { value: "5" } });
+    expect(settings().settings.eqGains[5]).toBe(5);
+    // Off: the engine stays flat.
+    expect((called("engine_sound").at(-1) as { sound: { eq: number[] } }).sound.eq[5]).toBe(0);
+    fireEvent.click(screen.getByRole("checkbox", { name: "Turn the Equalizer on" }));
+    expect((called("engine_sound").at(-1) as { sound: { eq: number[] } }).sound.eq[5]).toBe(5);
+    fireEvent.change(screen.getByRole("textbox", { name: "Preset name" }), { target: { value: "Mine" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save preset" }));
+    expect(settings().settings.eqPresets).toEqual([{ name: "Mine", gains: [0, 0, 0, 0, 0, 5, 0, 0, 0, 0] }]);
+    const preset = screen.getByRole("combobox", { name: /Preset/ });
+    fireEvent.change(preset, { target: { value: "bass" } });
+    expect(settings().settings.eqGains[0]).toBe(6);
+    fireEvent.change(preset, { target: { value: "own:Mine" } });
+    expect(settings().settings.eqGains[5]).toBe(5);
+    fireEvent.click(screen.getByRole("button", { name: "Delete this preset" }));
+    expect(settings().settings.eqPresets).toEqual([]);
   });
 });

@@ -6,7 +6,10 @@ use std::collections::VecDeque;
 use std::sync::Arc;
 
 use super::deck::{Block, Deck};
+use super::eq::Equalizer;
+use super::limiter::Limiter;
 use super::media::{Limits, Media, Network};
+use super::sound::Sound;
 use crate::error::AppError;
 
 #[derive(Debug, Clone)]
@@ -52,6 +55,8 @@ pub struct Core {
     ended: bool,
     start: f64,
     rendered: u64,
+    eq: Equalizer,
+    limiter: Limiter,
     chain: Vec<Box<dyn Processor>>,
     events: Vec<Event>,
 }
@@ -69,6 +74,8 @@ impl Core {
             ended: false,
             start: 0.0,
             rendered: 0,
+            eq: Equalizer::new(rate),
+            limiter: Limiter::new(rate),
             chain: Vec::new(),
             events: Vec::new(),
         }
@@ -76,6 +83,10 @@ impl Core {
 
     pub fn add_processor(&mut self, processor: Box<dyn Processor>) {
         self.chain.push(processor);
+    }
+
+    pub fn set_sound(&mut self, sound: &Sound) {
+        self.eq.set(sound.eq);
     }
 
     pub fn rate(&self) -> u32 {
@@ -87,6 +98,8 @@ impl Core {
         if rate != self.rate {
             let position = self.position();
             self.rate = rate;
+            self.eq.set_rate(rate);
+            self.limiter = Limiter::new(rate);
             self.seek(position);
         }
     }
@@ -115,6 +128,8 @@ impl Core {
         self.start = seconds;
         self.rendered = 0;
         (self.announced, self.waiting, self.ended) = (false, false, false);
+        self.eq.reset();
+        self.limiter.reset();
         for processor in &mut self.chain {
             processor.reset();
         }
@@ -237,8 +252,13 @@ impl Core {
         let frames = samples / 2;
         if frames > 0 {
             self.rendered += frames as u64;
+            let louder = self.eq.is_active();
+            self.eq.process(&mut out[..samples]);
             for processor in &mut self.chain {
                 processor.process(&mut out[..samples]);
+            }
+            if louder {
+                self.limiter.process(&mut out[..samples]);
             }
             if !self.announced {
                 (self.announced, self.waiting) = (true, false);

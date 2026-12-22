@@ -148,6 +148,21 @@ export interface Settings {
   skipExplicit: boolean;
   /** "native" is the Rust engine (ADR-0006). */
   audioEngine: "webview" | "native";
+  /** The equalizer is only heard through the native engine. */
+  eqEnabled: boolean;
+  /** dB per band, lowest first; empty is flat. */
+  eqGains: number[];
+  eqPresets: EqPreset[];
+}
+
+export interface EqPreset {
+  name: string;
+  gains: number[];
+}
+
+/** What the native engine is told about the sound. */
+export interface EngineSound {
+  eq: number[];
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -174,6 +189,9 @@ export const DEFAULT_SETTINGS: Settings = {
   proxy: "",
   skipExplicit: false,
   audioEngine: "webview",
+  eqEnabled: false,
+  eqGains: [],
+  eqPresets: [],
 };
 
 export interface Accent {
@@ -331,6 +349,7 @@ export const api = {
   enginePause: () => call<void>("engine_pause"),
   engineSeek: (seconds: number, session: number) => call<void>("engine_seek", { seconds, session }),
   engineVolume: (volume: number) => call<void>("engine_volume", { volume }),
+  engineSound: (sound: EngineSound) => call<void>("engine_sound", { sound }),
   mediaControls: (now: NowPlayingInfo | null) => call<void>("media_controls", { now }),
   remoteStatus: () => call<RemoteStatus>("remote_status"),
   setRemoteEnabled: (enabled: boolean) => call<RemoteStatus>("remote_set_enabled", { enabled }),

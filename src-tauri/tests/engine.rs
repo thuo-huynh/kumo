@@ -7,6 +7,7 @@ use kumo_lib::engine::core::{Core, Event, Processor};
 use kumo_lib::engine::media::{FetchError, Limits, Network, Part};
 use kumo_lib::engine::runtime::{self, Command, Report};
 use kumo_lib::engine::sink::Sink;
+use kumo_lib::engine::sound::Sound;
 use kumo_lib::error::{AppError, Code};
 
 const OPUS: &[u8] = include_bytes!("fixtures/audio/steps.webm");
@@ -452,4 +453,64 @@ fn a_dropped_network_is_retried_and_then_reported() {
     core.play();
     let (_, events) = render(&mut core, 20.0);
     assert!(matches!(events.last(), Some(Event::Ended)), "{events:?}");
+}
+
+fn rms(frames: &[f32], seconds: f64) -> f64 {
+    let from = (seconds * f64::from(RATE)) as usize * 2;
+    let window = &frames[from..from + RATE as usize / 5 * 2];
+    let sum: f64 = window.iter().map(|&s| f64::from(s) * f64::from(s)).sum();
+    (sum / window.len() as f64).sqrt()
+}
+
+#[allow(clippy::needless_update)]
+fn sound(eq: [f32; 10]) -> Sound {
+    Sound {
+        eq,
+        ..Sound::default()
+    }
+}
+
+#[test]
+fn the_equalizer_changes_its_band_and_leaves_the_others() {
+    let mut plain = playing("opus");
+    let mut cut = playing("opus");
+    let mut eq = [0.0; 10];
+    eq[5] = -12.0; // 1 kHz, the tone of the fifth second.
+    cut.set_sound(&sound(eq));
+    let (flat, _) = render(&mut plain, 12.0);
+    let (shaped, _) = render(&mut cut, 12.0);
+    let change =
+        |second: f64| 20.0 * (rms(&shaped, second + 0.4) / rms(&flat, second + 0.4)).log10();
+    assert!((change(4.0) + 12.0).abs() < 0.5, "{}", change(4.0));
+    for far in [0.0, 11.0] {
+        assert!(change(far).abs() < 2.0, "{far}: {}", change(far));
+    }
+
+    // Flat again, the signal is what it was.
+    let mut again = playing("opus");
+    again.set_sound(&sound(eq));
+    again.set_sound(&sound([0.0; 10]));
+    let (out, _) = render(&mut again, 1.0);
+    assert_eq!(out[..], flat[..out.len()]);
+}
+
+#[test]
+fn a_new_equalizer_setting_glides_in_without_a_click() {
+    let mut plain = playing("opus");
+    let mut core = playing("opus");
+    let (flat, _) = render(&mut plain, 0.8);
+    let (mut out, _) = render(&mut core, 0.4);
+    core.set_sound(&sound([-12.0; 10]));
+    out.extend(render(&mut core, 0.4).0);
+    let steps = |frames: &[f32]| {
+        frames
+            .chunks(2)
+            .map(|f| f[0])
+            .collect::<Vec<_>>()
+            .windows(2)
+            .map(|w| (w[1] - w[0]).abs())
+            .fold(0.0f32, f32::max)
+    };
+    assert!(steps(&out) <= steps(&flat) * 1.05);
+    assert!(rms(&out, 0.6) < rms(&flat, 0.6) * 0.5);
 }
