@@ -1,5 +1,6 @@
 pub mod accent;
 pub mod backup;
+pub mod blend;
 pub mod catalog;
 mod commands;
 pub mod covers;

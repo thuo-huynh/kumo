@@ -27,7 +27,7 @@ impl LibraryRepo {
         Ok(())
     }
 
-    fn taste_since(&self) -> Result<i64> {
+    pub(crate) fn taste_since(&self) -> Result<i64> {
         Ok(self
             .db()
             .query_row("SELECT at FROM taste_reset", [], |r| r.get(0))

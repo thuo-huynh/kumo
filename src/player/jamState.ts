@@ -1,6 +1,6 @@
 /** Where this computer stands in a Jam. Kept apart so the Player can read it. */
 import { create } from "zustand";
-import type { JamPermission } from "../lib/api";
+import type { JamPermission, Track } from "../lib/api";
 
 export const OUT = {
   role: null as "host" | "guest" | null,
@@ -13,3 +13,20 @@ export const OUT = {
 };
 
 export const useJam = create(() => ({ ...OUT }));
+
+export interface Blend {
+  /** Taste match, 0 to 100. */
+  score: number;
+  /** Host, then guest. */
+  names: [string, string];
+  tracks: Track[];
+}
+
+/** Kept when the room is left, so the Blend can still be saved. */
+export const useBlend = create(() => ({
+  /** This side has agreed and waits for the other. */
+  asked: false,
+  /** Who has asked this host and waits for it. */
+  offer: null as string | null,
+  result: null as Blend | null,
+}));

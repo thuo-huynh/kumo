@@ -1,11 +1,12 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Providers, routes } from "./App";
 import { DEFAULT_SETTINGS, type Track } from "./lib/api";
 import i18n from "./lib/i18n";
 import { emptyQueue } from "./lib/queue";
+import { useBlend, useJam } from "./player/jamState";
 import { singleQueue, usePlayer, useProgress } from "./player/store";
 import { useSettings } from "./stores/settings";
 import { useUi } from "./stores/ui";
@@ -183,5 +184,41 @@ describe("Smart shuffle", () => {
     expect(screen.queryByText("Song x")).toBeNull();
     expect(called("library_playlist_add_track")).toEqual([]);
     expect(called("library_playlist_remove_track")).toEqual([]);
+  });
+});
+
+describe("Blend", () => {
+  const blend = { score: 72, names: ["An", "Bo"] as [string, string], tracks: [track("m")] };
+
+  beforeEach(() => {
+    useBlend.setState({ asked: false, offer: null, result: null });
+    useJam.setState({ role: null, connected: false, guests: [], host: null, invite: null });
+  });
+
+  it("is asked for in a room of two, and waits for the other", async () => {
+    replies.jam_blend = null;
+    useJam.setState({ role: "host", connected: true });
+    open("/settings");
+    const ask = await button("Blend our taste");
+    expect(ask).toBeDisabled();
+    act(() => useJam.setState({ guests: ["Bo"] }));
+    act(() => useBlend.setState({ offer: "Bo" }));
+    expect(screen.getByText("Bo wants to Blend. Press to agree.")).toBeInTheDocument();
+    expect(called("jam_blend")).toEqual([]);
+    fireEvent.click(ask);
+    await vi.waitFor(() => expect(called("jam_blend")).toHaveLength(1));
+    expect(screen.getByText(/Waiting for the other person/)).toBeInTheDocument();
+    act(() => useBlend.setState({ asked: false, result: blend }));
+    expect(screen.getByRole("heading", { name: "Blend of An and Bo" })).toBeInTheDocument();
+    expect(screen.getByText("Taste match 72%")).toBeInTheDocument();
+    expect(screen.getByText("Song m")).toBeInTheDocument();
+  });
+
+  it("can still be saved after the room is left", async () => {
+    replies.mixes_save = { id: "p9", name: "x", isLiked: false, trackCount: 1 };
+    useBlend.setState({ result: blend });
+    open("/settings");
+    fireEvent.click(await button("Save as Library playlist"));
+    await vi.waitFor(() => expect(called("mixes_save")).toEqual([{ name: "Blend of An and Bo", tracks: [track("m")] }]));
   });
 });

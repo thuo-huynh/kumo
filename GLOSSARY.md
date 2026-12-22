@@ -114,6 +114,22 @@ _Avoid_: Lời bài hát (khi đặt tên trong code), subtitle
 Lyrics có mốc thời gian theo từng dòng, nên biết được dòng đang hát.
 _Avoid_: Karaoke (đó là cách hiển thị Synced lyrics toàn màn hình)
 
+**Radio**:
+Danh sách Track tương tự một hạt giống (Track, Artist, Album, thể loại hay mood), lấy từ Catalog, bỏ thứ bị chặn và xếp theo gu nghe trên máy.
+_Avoid_: Station, mix
+
+**Autoplay**:
+Thêm Radio của Track cuối vào Queue khi sắp hết, lúc Repeat tắt; tắt được trong Settings.
+_Avoid_: Endless queue, radio tự động
+
+**Smart shuffle** (Enhance):
+Chèn Track gợi ý, có đánh dấu, vào giữa các Track sắp phát; bỏ đi thì còn lại đúng danh sách của người dùng.
+_Avoid_: Shuffle (đó là đảo thứ tự)
+
+**Blend**:
+Playlist chung và điểm hợp gu của hai người trong một Jam, chỉ tạo khi cả hai đồng ý.
+_Avoid_: Mix chung
+
 ### Giao diện
 
 **Accent**:
