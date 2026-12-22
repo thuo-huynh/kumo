@@ -1,6 +1,6 @@
 /** Keeps the Queues in the database, so they are still there after a restart. */
 import { useEffect } from "react";
-import { dataApi, RESTORED, type SavedQueue } from "../lib/data";
+import { dataApi, RESTORE_FAILED, RESTORED, RESTORING, type SavedQueue } from "../lib/data";
 import { snapshot, type QueueSlot } from "./slots";
 import { usePlayer, useProgress } from "./store";
 
@@ -69,6 +69,19 @@ function connect() {
     else savePosition();
   };
   const onRestored = () => void load(true);
+  /** Whether writing is to start again if the restore under way fails. */
+  let wasReady = false;
+  // Written now, ahead of the restore; nothing more until it is in.
+  const onRestoring = () => {
+    wasReady = ready;
+    if (pending) save();
+    ready = false;
+  };
+  const onRestoreFailed = () => {
+    ready = wasReady;
+  };
+  window.addEventListener(RESTORING, onRestoring);
+  window.addEventListener(RESTORE_FAILED, onRestoreFailed);
   window.addEventListener("pagehide", onHidden);
   window.addEventListener(RESTORED, onRestored);
   void load(false);
@@ -80,6 +93,8 @@ function connect() {
     offProgress();
     window.removeEventListener("pagehide", onHidden);
     window.removeEventListener(RESTORED, onRestored);
+    window.removeEventListener(RESTORING, onRestoring);
+    window.removeEventListener(RESTORE_FAILED, onRestoreFailed);
   };
 }
 

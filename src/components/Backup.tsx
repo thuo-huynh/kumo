@@ -3,7 +3,7 @@ import { useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { api, toApiError } from "../lib/api";
 import { loadBlocks } from "../lib/blocks";
-import { RESTORED } from "../lib/data";
+import { RESTORE_FAILED, RESTORED, RESTORING } from "../lib/data";
 import { loadSettings } from "../stores/settings";
 import { toast } from "../stores/ui";
 import { secondaryButton } from "./ui";
@@ -17,7 +17,12 @@ export function Backup() {
   const restore = async (chosen: File | undefined) => {
     if (!chosen) return;
     try {
-      await api.restoreBackup(new Uint8Array(await chosen.arrayBuffer()));
+      const bytes = new Uint8Array(await chosen.arrayBuffer());
+      window.dispatchEvent(new Event(RESTORING));
+      await api.restoreBackup(bytes).catch((error) => {
+        window.dispatchEvent(new Event(RESTORE_FAILED));
+        throw error;
+      });
       await loadSettings();
       await loadBlocks();
       window.dispatchEvent(new Event(RESTORED));

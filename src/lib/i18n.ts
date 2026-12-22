@@ -115,7 +115,7 @@ const vi = {
   link: { unsupported: "Link này chưa được hỗ trợ." },
   welcome: { title: "Chào mừng tới Kumo", body: "Chọn ngôn ngữ và Theme. Đổi lại được trong Cài đặt.", start: "Bắt đầu" },
   backup: {
-    hint: "Một file chứa Library, lyrics và Cài đặt. Khôi phục sẽ thay thế dữ liệu hiện có.",
+    hint: "Một file chứa Library, lịch sử nghe, các Queue, playlist theo luật, EQ và profile tai nghe, lyrics và Cài đặt. Khôi phục sẽ thay thế dữ liệu hiện có.",
     export: "Sao lưu", restore: "Khôi phục", saved: "Đã sao lưu: {{path}}", restored: "Đã khôi phục.",
   },
   mini: { strip: "Dải", square: "Vuông", wide: "Rộng", full: "Mở cửa sổ đầy đủ" },
@@ -358,7 +358,7 @@ const en: typeof vi = {
   link: { unsupported: "That link is not supported." },
   welcome: { title: "Welcome to Kumo", body: "Pick a language and a Theme. Both can be changed in Settings.", start: "Start" },
   backup: {
-    hint: "One file with your Library, lyrics and Settings. Restoring replaces what is here now.",
+    hint: "One file with your Library, listening history, Queues, rule-based playlists, EQ and headphone profiles, lyrics and Settings. Restoring replaces what is here now.",
     export: "Back up", restore: "Restore", saved: "Backed up to {{path}}", restored: "Restored.",
   },
   mini: { strip: "Strip", square: "Square", wide: "Wide", full: "Back to the full window" },

@@ -41,6 +41,9 @@ export interface Mix {
   tracks: Track[];
 }
 
+/** Fired as a restore starts, and if it fails: what is in memory must not be written over it. */
+export const RESTORING = "kumo:restoring";
+export const RESTORE_FAILED = "kumo:restore-failed";
 /** Fired after a backup replaced the database, so what is in memory is loaded again. */
 export const RESTORED = "kumo:restored";
 

@@ -231,6 +231,18 @@ const MIGRATIONS: &[&str] = &[
     crate::radio::taste::SCHEMA,
 ];
 
+/// A database as an older Kumo left it, with only the first `steps` of the schema.
+#[cfg(test)]
+pub(crate) fn create_at(path: &Path, steps: usize) -> Connection {
+    let db = Connection::open(path).unwrap();
+    for step in &MIGRATIONS[..steps] {
+        db.execute_batch(step).unwrap();
+    }
+    db.pragma_update(None, "user_version", steps as u32)
+        .unwrap();
+    db
+}
+
 fn migrate(db: &Connection) -> Result<()> {
     let applied: u32 = db.query_row("PRAGMA user_version", [], |r| r.get(0))?;
     for (index, step) in MIGRATIONS.iter().enumerate().skip(applied as usize) {
@@ -525,7 +537,15 @@ impl LibraryRepo {
     }
 
     /// Replaces the user's data with that of another Kumo database, upgrading it first.
+    /// What that database was made too early to hold stays as it is.
     pub fn replace_from(&self, path: &Path) -> Result<()> {
+        // Asked before the upgrade below adds the missing tables, empty.
+        let held: Vec<String> =
+            Connection::open_with_flags(path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)?
+                .prepare("SELECT name FROM sqlite_master WHERE type = 'table'")?
+                .query_map([], |r| r.get(0))?
+                .collect::<rusqlite::Result<_>>()?;
+        let held = |table: &str| held.iter().any(|t| t == table);
         // Opening migrates an older backup and rejects a file that is not a database.
         drop(LibraryRepo::open(path)?);
         let db = self.db();
@@ -550,12 +570,19 @@ impl LibraryRepo {
                 "headphone_devices",
                 "taste_reset",
             ];
-            for table in TABLES.iter().rev() {
+            for table in TABLES.iter().rev().filter(|t| held(t)) {
                 tx.execute(&format!("DELETE FROM main.{table}"), [])?;
             }
-            for table in TABLES {
+            for table in TABLES.iter().filter(|t| held(t)) {
                 tx.execute(
                     &format!("INSERT INTO main.{table} SELECT * FROM backup.{table}"),
+                    [],
+                )?;
+            }
+            // Worked out from the audio, not made by the user: only added to.
+            if held("analysis") {
+                tx.execute(
+                    "INSERT OR REPLACE INTO main.analysis SELECT * FROM backup.analysis",
                     [],
                 )?;
             }

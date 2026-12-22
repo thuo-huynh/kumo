@@ -12,4 +12,4 @@ Chọn thiết bị và exclusive chỉ có ở engine native. WebView2 chỉ đ
 
 - Thiết bị theo mặc định bị rút mà còn thiết bị khác: cpal báo giống hệt khi người dùng tự đổi mặc định, nên việc pause dựa vào watcher của Windows. Có thể lọt vài chục ms ra loa.
 - Exclusive: volume vẫn nhân trong phần mềm, nên chỉ bit-perfect khi volume 100%, không EQ, không crossfeed.
-- Đổi rate giữa hai bài mở lại thiết bị, nên gapless không liền giữa hai rate khác nhau.
+- Đổi rate giữa hai bài mở lại thiết bị: bài kế chờ bài đang phát ra hết rồi mới mở lại, nên giữa hai rate khác nhau không có gapless, crossfade hay AutoMix.

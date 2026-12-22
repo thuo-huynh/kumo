@@ -462,6 +462,9 @@ fn backup_export(app: tauri::AppHandle, state: State<AppState>) -> Result<String
 #[tauri::command]
 fn backup_restore(app: tauri::AppHandle, state: State<AppState>, data: Vec<u8>) -> Result<()> {
     let restored = backup::restore(&state.library, &state.settings, &data, &state.data_dir)?;
+    // The output, crossfeed and the device's headphone profile, as they now are.
+    crate::engine::ipc::apply(&app);
+    crate::engine::ipc::retune(&app);
     if let Err(e) = crate::desktop::apply(&app, &restored) {
         tracing::warn!("restored, but could not apply Windows settings: {e}");
     }

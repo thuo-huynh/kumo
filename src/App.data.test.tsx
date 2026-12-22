@@ -137,6 +137,47 @@ describe("Queues", () => {
     await new Promise((done) => setTimeout(done, 700));
     expect(called("queues_save")).toEqual([]);
   });
+
+  const chooseBackup = async () =>
+    fireEvent.change(await screen.findByLabelText("Restore"), {
+      target: { files: [new File(["db"], "kumo-backup.db")] },
+    });
+
+  it("are written before a restore and not over what it brings back", async () => {
+    replies.queues_load = saved;
+    replies.settings_get = { ...DEFAULT_SETTINGS, language: "en", welcomed: true };
+    replies.blocks_list = [];
+    let restored = () => {};
+    replies.backup_restore = () => new Promise<void>((done) => (restored = done));
+    open("/settings");
+    await vi.waitFor(() => expect(usePlayer.getState().queues).toHaveLength(2));
+    // A change still waiting to be written.
+    act(() => usePlayer.getState().newQueue());
+    await chooseBackup();
+    await vi.waitFor(() => expect(called("backup_restore")).toHaveLength(1));
+    const commands = invoke.mock.calls.map(([command]) => command as string);
+    expect(commands.indexOf("queues_save")).toBeLessThan(commands.indexOf("backup_restore"));
+    expect(commands).toContain("queues_save");
+    invoke.mockClear();
+    act(() => usePlayer.getState().newQueue());
+    await new Promise((done) => setTimeout(done, 700));
+    expect(called("queues_save")).toEqual([]);
+    replies.queues_load = [{ id: "old", active: true, positionSec: 5, state: queueOf("z") }];
+    await act(async () => restored());
+    await vi.waitFor(() => expect(usePlayer.getState().activeQueue).toBe("old"));
+    expect(usePlayer.getState().queues).toHaveLength(1);
+  });
+
+  it("are written again after a restore that failed", async () => {
+    replies.queues_load = saved;
+    replies.backup_restore = () => Promise.reject({ code: "invalid_input", message: "Not a Kumo backup" });
+    open("/settings");
+    await vi.waitFor(() => expect(usePlayer.getState().queues).toHaveLength(2));
+    await chooseBackup();
+    await vi.waitFor(() => expect(useUi.getState().toasts).toHaveLength(1));
+    act(() => usePlayer.getState().newQueue());
+    await vi.waitFor(() => expect(lastSaved()).toHaveLength(3), { timeout: 2000 });
+  });
 });
 
 const heatmap = () => Array.from({ length: 7 }, () => Array<number>(24).fill(0));
