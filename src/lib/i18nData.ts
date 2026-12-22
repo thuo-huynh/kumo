@@ -2,7 +2,7 @@
 import i18n from "./i18n";
 
 const vi = {
-  mixes: {
+  smartLists: {
     title: "Dành cho bạn", daylist: "Daylist", morning: "Daylist buổi sáng", afternoon: "Daylist buổi chiều",
     evening: "Daylist buổi tối", night: "Daylist đêm khuya", dailyMix: "Daily mix", monthFavourites: "Yêu thích tháng này",
     discovery: "Khám phá", forgotten: "Like bị quên", bestAll: "Hay nhất mọi thời", bestYear: "Hay nhất {{year}}",
@@ -44,7 +44,7 @@ const vi = {
 };
 
 const en: typeof vi = {
-  mixes: {
+  smartLists: {
     title: "Made for you", daylist: "Daylist", morning: "Morning daylist", afternoon: "Afternoon daylist",
     evening: "Evening daylist", night: "Late night daylist", dailyMix: "Daily mix", monthFavourites: "This month's favourites",
     discovery: "Discovery", forgotten: "Forgotten likes", bestAll: "Best of all time", bestYear: "Best of {{year}}",

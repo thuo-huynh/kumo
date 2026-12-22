@@ -7,7 +7,7 @@ import { PlayButtons, TrackList } from "../components/TrackList";
 import { PageTitle, secondaryButton } from "../components/ui";
 import { toApiError, type Track } from "../lib/api";
 import { useBlocks } from "../lib/blocks";
-import { dataApi, type Mix as List } from "../lib/data";
+import { dataApi, type SmartList as List } from "../lib/data";
 import { useLibraryMutation } from "../lib/queries";
 import { useHistoryQuery } from "../lib/useHistory";
 import { useSettings } from "../stores/settings";
@@ -20,41 +20,41 @@ function useFilterKey() {
   return `${explicit} ${blocks.map((b) => `${b.kind}:${b.id}`).join()}`;
 }
 
-const useMixes = () => {
+const useSmartLists = () => {
   const filter = useFilterKey();
-  return useHistoryQuery(["mixes", filter], dataApi.mixes);
+  return useHistoryQuery(["smartLists", filter], dataApi.smartLists);
 };
 
 function useTitle() {
   const { t } = useTranslation();
   return (id: string, part?: string | null) => {
-    if (id.startsWith("best-")) return t("mixes.bestYear", { year: id.slice(5) });
-    return t(`mixes.${id === "daylist" && part ? part : id}`);
+    if (id.startsWith("best-")) return t("smartLists.bestYear", { year: id.slice(5) });
+    return t(`smartLists.${id === "daylist" && part ? part : id}`);
   };
 }
 
-export default function Mixes() {
+export default function SmartLists() {
   const { t } = useTranslation();
   const title = useTitle();
-  const { data, error, refetch } = useMixes();
+  const { data, error, refetch } = useSmartLists();
   if (error) return <ErrorState error={toApiError(error)} retry={() => void refetch()} />;
   const cards = [
-    ...(data?.mixes ?? []).map((m) => ({ id: m.id, name: title(m.id, m.part), count: m.tracks.length as number | null })),
+    ...(data?.lists ?? []).map((m) => ({ id: m.id, name: title(m.id, m.part), count: m.tracks.length as number | null })),
     ...(data?.discovery ? [{ id: "discovery", name: title("discovery"), count: null }] : []),
   ];
   return (
     <>
-      <PageTitle>{t("mixes.title")}</PageTitle>
+      <PageTitle>{t("smartLists.title")}</PageTitle>
       {!data ? (
         <Skeleton />
       ) : cards.length === 0 ? (
-        <Empty text={t("mixes.empty")} />
+        <Empty text={t("smartLists.empty")} />
       ) : (
         <ul className="mt-5 grid grid-cols-[repeat(auto-fill,minmax(14rem,1fr))] gap-3">
           {cards.map((card) => (
             <li key={card.id}>
               <Link
-                to={`/mixes/${card.id}`}
+                to={`/smart-lists/${card.id}`}
                 className="flex h-28 flex-col justify-between rounded-surface border border-hairline-subtle bg-bg-raised p-4 hover:bg-overlay-hover"
               >
                 <SparkleIcon className="size-5 text-accent" />
@@ -76,8 +76,8 @@ export default function Mixes() {
 function Tracks({ name, tracks }: { name: string; tracks: Track[] }) {
   const { t, i18n } = useTranslation();
   const save = useLibraryMutation(
-    (title: string) => dataApi.saveMix(title, tracks),
-    (_, title) => toast(t("mixes.saved", { name: title })),
+    (title: string) => dataApi.saveSmartList(title, tracks),
+    (_, title) => toast(t("smartLists.saved", { name: title })),
   );
   return (
     <>
@@ -91,10 +91,10 @@ function Tracks({ name, tracks }: { name: string; tracks: Track[] }) {
           // Dated, so saving again next week does not look like the same one.
           onClick={() => save.mutate(`${name} · ${new Date().toLocaleDateString(i18n.language)}`)}
         >
-          {t("mixes.save")}
+          {t("smartLists.save")}
         </button>
-        <Link to="/mixes" className={secondaryButton}>
-          {t("mixes.back")}
+        <Link to="/smart-lists" className={secondaryButton}>
+          {t("smartLists.back")}
         </Link>
       </div>
       <TrackList tracks={tracks} />
@@ -114,21 +114,21 @@ function Discovery() {
   });
   if (error) return <ErrorState error={toApiError(error)} retry={() => void refetch()} />;
   if (!data) return <Skeleton />;
-  if (!data.length) return <Empty text={t("mixes.nothingNew")} />;
-  return <Tracks name={t("mixes.discovery")} tracks={data} />;
+  if (!data.length) return <Empty text={t("smartLists.nothingNew")} />;
+  return <Tracks name={t("smartLists.discovery")} tracks={data} />;
 }
 
 function Local({ id }: { id: string }) {
   const { t } = useTranslation();
   const title = useTitle();
-  const { data, error, refetch } = useMixes();
+  const { data, error, refetch } = useSmartLists();
   if (error) return <ErrorState error={toApiError(error)} retry={() => void refetch()} />;
   if (!data) return <Skeleton />;
-  const mix: List | undefined = data.mixes.find((m) => m.id === id);
-  return mix ? <Tracks name={title(mix.id, mix.part)} tracks={mix.tracks} /> : <Empty text={t("mixes.gone")} />;
+  const list: List | undefined = data.lists.find((m) => m.id === id);
+  return list ? <Tracks name={title(list.id, list.part)} tracks={list.tracks} /> : <Empty text={t("smartLists.gone")} />;
 }
 
-export function Mix() {
+export function SmartList() {
   const id = useParams().id!;
   return id === "discovery" ? <Discovery /> : <Local id={id} />;
 }

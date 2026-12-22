@@ -23,7 +23,7 @@ const DAY_MS: i64 = 24 * 60 * 60 * 1000;
 const FORGOTTEN_DAYS: i64 = 60;
 
 #[derive(Debug, Serialize)]
-pub struct Mix {
+pub struct SmartList {
     /// `daylist`, `dailyMix`, `monthFavourites`, `forgotten`, `bestAll`, `best-<year>`.
     pub id: String,
     /// The time of day a daylist is for.
@@ -32,8 +32,8 @@ pub struct Mix {
 }
 
 #[derive(Debug, Serialize)]
-pub struct Mixes {
-    pub mixes: Vec<Mix>,
+pub struct SmartLists {
+    pub lists: Vec<SmartList>,
     /// There is enough history to say whose other songs to look for.
     pub discovery: bool,
 }
@@ -152,11 +152,11 @@ fn allowed_candidates(library: &LibraryRepo, filter: &Filter) -> Result<Vec<Cand
     Ok(all)
 }
 
-pub fn mixes<Tz: TimeZone>(
+pub fn smart_lists<Tz: TimeZone>(
     library: &LibraryRepo,
     filter: &Filter,
     now: DateTime<Tz>,
-) -> Result<Mixes> {
+) -> Result<SmartLists> {
     let all = allowed_candidates(library, filter)?;
     let zone = now.timezone();
     let local = |ms: i64| zone.timestamp_millis_opt(ms).single();
@@ -206,11 +206,11 @@ pub fn mixes<Tz: TimeZone>(
         lists.push((format!("best-{year}"), None, tracks));
     }
 
-    Ok(Mixes {
-        mixes: lists
+    Ok(SmartLists {
+        lists: lists
             .into_iter()
             .filter(|(_, _, tracks)| tracks.len() >= MIN_TRACKS)
-            .map(|(id, part, tracks)| Mix { id, part, tracks })
+            .map(|(id, part, tracks)| SmartList { id, part, tracks })
             .collect(),
         discovery: !discovery_artists(&all).is_empty(),
     })
@@ -304,16 +304,16 @@ mod tests {
         tracks.iter().map(|t| t.video_id.as_str()).collect()
     }
 
-    fn list<'a>(mixes: &'a Mixes, id: &str) -> Option<&'a Mix> {
-        mixes.mixes.iter().find(|m| m.id == id)
+    fn list<'a>(made: &'a SmartLists, id: &str) -> Option<&'a SmartList> {
+        made.lists.iter().find(|m| m.id == id)
     }
 
     #[test]
     fn says_nothing_until_there_is_enough() {
         let (_dir, repo) = repo();
         play(&repo, "a", date(2026, 3, 1, 8));
-        let made = mixes(&repo, &none(), date(2026, 3, 2, 8)).unwrap();
-        assert!(made.mixes.is_empty() && !made.discovery);
+        let made = smart_lists(&repo, &none(), date(2026, 3, 2, 8)).unwrap();
+        assert!(made.lists.is_empty() && !made.discovery);
     }
 
     #[test]
@@ -325,7 +325,7 @@ mod tests {
         }
         play(&repo, "e", date(2026, 3, 9, 20));
 
-        let made = mixes(&repo, &none(), date(2026, 3, 10, 9)).unwrap();
+        let made = smart_lists(&repo, &none(), date(2026, 3, 10, 9)).unwrap();
         let daylist = list(&made, "daylist").unwrap();
         assert_eq!(daylist.part, Some("morning"));
         assert_eq!(daylist.tracks.len(), 5);
@@ -341,7 +341,7 @@ mod tests {
         assert_eq!(list(&made, "bestAll").unwrap().tracks[0].video_id, "e");
         assert!(made.discovery);
         // No morning listening in the evening list, and nothing forgotten yet.
-        let evening = mixes(&repo, &none(), date(2026, 4, 10, 19)).unwrap();
+        let evening = smart_lists(&repo, &none(), date(2026, 4, 10, 19)).unwrap();
         assert_eq!(list(&evening, "daylist").unwrap().tracks[0].video_id, "e");
         assert!(list(&evening, "monthFavourites").is_none());
     }
@@ -358,7 +358,7 @@ mod tests {
             blocks: repo.blocks().unwrap(),
             skip_explicit: true,
         };
-        let made = mixes(&repo, &filter, date(2026, 3, 2, 8)).unwrap();
+        let made = smart_lists(&repo, &filter, date(2026, 3, 2, 8)).unwrap();
         let mut best = ids(&list(&made, "bestAll").unwrap().tracks);
         best.sort_unstable();
         assert_eq!(best, ["c", "d", "e", "f", "g"]);
@@ -372,8 +372,8 @@ mod tests {
             blocks: repo.blocks().unwrap(),
             skip_explicit: false,
         };
-        let made = mixes(&repo, &filter, date(2026, 3, 2, 8)).unwrap();
-        assert!(made.mixes.is_empty() && !made.discovery);
+        let made = smart_lists(&repo, &filter, date(2026, 3, 2, 8)).unwrap();
+        assert!(made.lists.is_empty() && !made.discovery);
     }
 
     #[test]
@@ -385,9 +385,13 @@ mod tests {
         // Liked now, so the lists are looked at from the future.
         let later = |days| Utc::now() + chrono::Duration::days(days);
         play(&repo, "a", Utc::now());
-        assert!(list(&mixes(&repo, &none(), later(30)).unwrap(), "forgotten").is_none());
+        assert!(list(
+            &smart_lists(&repo, &none(), later(30)).unwrap(),
+            "forgotten"
+        )
+        .is_none());
         play(&repo, "f", later(90));
-        let made = mixes(&repo, &none(), later(100)).unwrap();
+        let made = smart_lists(&repo, &none(), later(100)).unwrap();
         let tracks = &list(&made, "forgotten").unwrap().tracks;
         assert_eq!(ids(tracks), ["b", "c", "d", "e", "a"]);
     }

@@ -10,10 +10,10 @@ use crate::engine::media::Cancel;
 use crate::error::Result;
 use crate::history::Play;
 use crate::library::Playlist;
-use crate::mixes::{self, Filter, Mixes};
 use crate::model::Track;
 use crate::queues::SavedQueue;
 use crate::rules::{Rule, RulePage, RulePlaylist};
+use crate::smart_lists::{self, Filter, SmartLists};
 use crate::stats::{self, Stats};
 use crate::AppState;
 
@@ -98,15 +98,15 @@ fn filter(state: &AppState) -> Result<Filter> {
 }
 
 #[tauri::command]
-pub fn mixes_list(state: State<AppState>) -> Result<Mixes> {
-    mixes::mixes(&state.library, &filter(&state)?, chrono::Local::now())
+pub fn smart_lists_list(state: State<AppState>) -> Result<SmartLists> {
+    smart_lists::smart_lists(&state.library, &filter(&state)?, chrono::Local::now())
 }
 
 /// Top songs of the most played Artists that are new to the listener.
 #[tauri::command]
-pub async fn mixes_discovery(state: State<'_, AppState>) -> Result<Vec<Track>> {
+pub async fn smart_lists_discovery(state: State<'_, AppState>) -> Result<Vec<Track>> {
     let filter = filter(&state)?;
-    let discovery = mixes::discovery(&state.library, &filter)?;
+    let discovery = smart_lists::discovery(&state.library, &filter)?;
     let mut pages = Vec::new();
     let mut failure = None;
     for artist in &discovery.artists {
@@ -122,7 +122,11 @@ pub async fn mixes_discovery(state: State<'_, AppState>) -> Result<Vec<Track>> {
 }
 
 #[tauri::command]
-pub fn mixes_save(state: State<AppState>, name: String, tracks: Vec<Track>) -> Result<Playlist> {
+pub fn smart_lists_save(
+    state: State<AppState>,
+    name: String,
+    tracks: Vec<Track>,
+) -> Result<Playlist> {
     state.library.save_as_playlist(&name, &tracks)
 }
 

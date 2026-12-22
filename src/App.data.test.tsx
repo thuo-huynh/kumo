@@ -323,7 +323,7 @@ describe("Rule-based playlists", () => {
 
 describe("Made for you", () => {
   const made = {
-    mixes: [
+    lists: [
       { id: "daylist", part: "morning", tracks: [track("a")] },
       { id: "best-2025", part: null, tracks: [track("b")] },
     ],
@@ -331,16 +331,16 @@ describe("Made for you", () => {
   };
 
   it("lists what there is enough for, and saves one as a Library playlist", async () => {
-    replies.mixes_list = made;
-    replies.mixes_save = { id: "p9", name: "x", isLiked: false, trackCount: 1 };
-    open("/mixes");
+    replies.smart_lists_list = made;
+    replies.smart_lists_save = { id: "p9", name: "x", isLiked: false, trackCount: 1 };
+    open("/smart-lists");
     expect(await screen.findByRole("link", { name: /Best of 2025/ })).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: /Discovery/ })).toBeNull();
     fireEvent.click(screen.getByRole("link", { name: /Morning daylist/ }));
     expect(await screen.findByText("Song a")).toBeInTheDocument();
     fireEvent.click(await button("Save as Library playlist"));
     await vi.waitFor(() =>
-      expect(called("mixes_save")).toEqual([
+      expect(called("smart_lists_save")).toEqual([
         { name: `Morning daylist · ${new Date().toLocaleDateString("en")}`, tracks: [track("a")] },
       ]),
     );
@@ -348,18 +348,18 @@ describe("Made for you", () => {
   });
 
   it("explains itself when there is not enough history", async () => {
-    replies.mixes_list = { mixes: [], discovery: false };
-    open("/mixes");
+    replies.smart_lists_list = { lists: [], discovery: false };
+    open("/smart-lists");
     expect(await screen.findByText(/Listen a while/)).toBeInTheDocument();
-    expect(called("mixes_discovery")).toEqual([]);
+    expect(called("smart_lists_discovery")).toEqual([]);
   });
 
   it("looks Discovery up only when it is opened", async () => {
-    replies.mixes_list = { mixes: [], discovery: true };
-    replies.mixes_discovery = [track("n")];
-    open("/mixes");
+    replies.smart_lists_list = { lists: [], discovery: true };
+    replies.smart_lists_discovery = [track("n")];
+    open("/smart-lists");
     fireEvent.click(await screen.findByRole("link", { name: /Discovery/ }));
     expect(await screen.findByText("Song n")).toBeInTheDocument();
-    expect(called("mixes_discovery")).toHaveLength(1);
+    expect(called("smart_lists_discovery")).toHaveLength(1);
   });
 });

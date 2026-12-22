@@ -38,8 +38,8 @@ export function BlendResult() {
   const guest = useJam((s) => s.role === "guest");
   const name = blend ? t("blend.title", { a: blend.names[0], b: blend.names[1] }) : "";
   const save = useLibraryMutation(
-    () => dataApi.saveMix(name, blend!.tracks),
-    () => toast(t("mixes.saved", { name })),
+    () => dataApi.saveSmartList(name, blend!.tracks),
+    () => toast(t("smartLists.saved", { name })),
   );
   if (!blend) return null;
   return (
@@ -49,7 +49,7 @@ export function BlendResult() {
       <div className="my-2 flex flex-wrap gap-2">
         {!guest && <PlayButtons tracks={blend.tracks} />}
         <button type="button" className={secondaryButton} disabled={save.isPending} onClick={() => save.mutate()}>
-          {t("mixes.save")}
+          {t("smartLists.save")}
         </button>
       </div>
       <TrackList tracks={blend.tracks} />

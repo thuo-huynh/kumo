@@ -215,10 +215,10 @@ describe("Blend", () => {
   });
 
   it("can still be saved after the room is left", async () => {
-    replies.mixes_save = { id: "p9", name: "x", isLiked: false, trackCount: 1 };
+    replies.smart_lists_save = { id: "p9", name: "x", isLiked: false, trackCount: 1 };
     useBlend.setState({ result: blend });
     open("/settings");
     fireEvent.click(await button("Save as Library playlist"));
-    await vi.waitFor(() => expect(called("mixes_save")).toEqual([{ name: "Blend of An and Bo", tracks: [track("m")] }]));
+    await vi.waitFor(() => expect(called("smart_lists_save")).toEqual([{ name: "Blend of An and Bo", tracks: [track("m")] }]));
   });
 });

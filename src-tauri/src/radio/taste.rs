@@ -9,8 +9,8 @@ use rusqlite::{params, OptionalExtension};
 
 use crate::error::Result;
 use crate::library::{now, Block, LibraryRepo};
-use crate::mixes::part_of_day;
 use crate::model::Track;
+use crate::smart_lists::part_of_day;
 
 /// Schema step: when the learned taste was last reset.
 pub const SCHEMA: &str = "

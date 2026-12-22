@@ -11,9 +11,9 @@ use chrono::{DateTime, TimeZone};
 
 use crate::error::{AppError, Code, Result};
 use crate::library::LibraryRepo;
-use crate::mixes::Filter;
 use crate::model::Track;
 use crate::rules::candidates;
+use crate::smart_lists::Filter;
 use source::{interleave, Seed, Suggestions};
 use taste::{artist_name, Taste};
 

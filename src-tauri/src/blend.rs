@@ -8,10 +8,10 @@ use serde::{Deserialize, Serialize};
 
 use crate::error::{AppError, Code, Result};
 use crate::library::LibraryRepo;
-use crate::mixes::Filter;
 use crate::model::Track;
 use crate::radio::source::interleave;
 use crate::rules::candidates;
+use crate::smart_lists::Filter;
 
 pub const TOP_ARTISTS: usize = 30;
 pub const TOP_TRACKS: usize = 50;
