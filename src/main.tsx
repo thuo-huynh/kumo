@@ -5,12 +5,17 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import "./lib/i18n";
 import "./styles/index.css";
 import { createRouter, Providers } from "./App";
+import { connectMediaSession, connectTaskbar } from "./player/media";
+import { usePlayer, useProgress } from "./player/store";
 import { TitleBar } from "./components/TitleBar";
 import { loadSettings } from "./stores/settings";
 
 const queryClient = new QueryClient({
   defaultOptions: { queries: { staleTime: 5 * 60 * 1000, refetchOnWindowFocus: false, retry: 1 } },
 });
+
+connectMediaSession({ usePlayer, useProgress });
+connectTaskbar({ usePlayer, useProgress });
 
 // Settings come first so the first render has the right Theme and language.
 void loadSettings().then(() => {
