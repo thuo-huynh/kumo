@@ -85,6 +85,20 @@ pub fn run() {
             });
             Ok(())
         })
+        // WebView2 keeps the page "visible" while its window is minimized. Hiding the webview
+        // is what sets `document.hidden`, which stops progress updates and animations.
+        .on_window_event(|window, event| {
+            if let tauri::WindowEvent::Resized(_) = event {
+                if let Some(webview) = window.app_handle().get_webview_window(window.label()) {
+                    let view: &tauri::Webview = webview.as_ref();
+                    let _ = if window.is_minimized().unwrap_or(false) {
+                        view.hide()
+                    } else {
+                        view.show()
+                    };
+                }
+            }
+        })
         .register_asynchronous_uri_scheme_protocol("kumo-cover", |ctx, request, responder| {
             let app = ctx.app_handle().clone();
             let uri = request.uri().to_string();

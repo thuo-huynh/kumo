@@ -5,7 +5,7 @@ import type { Track } from "../lib/api";
 import { useLiked, useToggleLiked } from "../lib/queries";
 import { currentTrack } from "../lib/queue";
 import { usePlayer } from "../player/store";
-import { useUi } from "../stores/ui";
+import { toast, useUi } from "../stores/ui";
 import HeartIcon from "../assets/icons/heart.svg?react";
 import HeartFilledIcon from "../assets/icons/heart-filled.svg?react";
 import MoreIcon from "../assets/icons/more.svg?react";
@@ -15,7 +15,7 @@ import UpIcon from "../assets/icons/chevron-up.svg?react";
 import DownIcon from "../assets/icons/chevron-down.svg?react";
 import CloseIcon from "../assets/icons/close.svg?react";
 import { Cover } from "./Cover";
-import { IconButton, menuContent, menuItem, primaryButton, secondaryButton } from "./ui";
+import { IconButton, menuContent, menuItem, primaryButton, secondaryButton, Tip } from "./ui";
 import { VirtualList } from "./VirtualList";
 
 export function formatTime(seconds: number) {
@@ -31,18 +31,32 @@ export function TrackMenu({ track }: { track: Track }) {
   const { playNext, addToQueue } = usePlayer.getState();
   return (
     <DropdownMenu.Root>
-      <DropdownMenu.Trigger
-        aria-label={t("track.more", { title: track.title })}
-        className="flex size-8 shrink-0 items-center justify-center rounded-control text-fg-secondary hover:bg-overlay-hover"
-      >
-        <MoreIcon className="size-4" />
-      </DropdownMenu.Trigger>
+      <Tip label={t("track.more", { title: track.title })}>
+        <DropdownMenu.Trigger
+          aria-label={t("track.more", { title: track.title })}
+          className="flex size-8 shrink-0 items-center justify-center rounded-control text-fg-secondary hover:bg-overlay-hover"
+        >
+          <MoreIcon className="size-4" />
+        </DropdownMenu.Trigger>
+      </Tip>
       <DropdownMenu.Portal>
         <DropdownMenu.Content align="end" className={menuContent}>
-          <DropdownMenu.Item className={menuItem} onSelect={() => playNext(track)}>
+          <DropdownMenu.Item
+            className={menuItem}
+            onSelect={() => {
+              playNext(track);
+              toast(t("track.playingNext", { title: track.title }));
+            }}
+          >
             {t("track.playNext")}
           </DropdownMenu.Item>
-          <DropdownMenu.Item className={menuItem} onSelect={() => addToQueue(track)}>
+          <DropdownMenu.Item
+            className={menuItem}
+            onSelect={() => {
+              addToQueue(track);
+              toast(t("track.queued", { title: track.title }));
+            }}
+          >
             {t("track.addToQueue")}
           </DropdownMenu.Item>
           <DropdownMenu.Item className={menuItem} onSelect={() => useUi.setState({ addingTrack: track })}>

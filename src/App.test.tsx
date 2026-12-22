@@ -228,6 +228,28 @@ describe("Track menu and Queue", () => {
     expect(called("library_playlist_add_track")).toEqual([{ id: "p1", track: track("a") }]);
   });
 
+  it("announces Play next, Add to queue and a failed playback in a toast", async () => {
+    open("/album/MPRE1");
+    await openMenu("Options for Song b");
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Play next" }));
+    expect(await screen.findByText("Play next: Song b")).toBeInTheDocument();
+    await openMenu("Options for Song a");
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Add to queue" }));
+    expect(await screen.findByText("Added to the Queue: Song a")).toBeInTheDocument();
+    replies.stream_resolve = { code: "stream", message: "nope" };
+    fireEvent.click(await button("Play Song a"));
+    await vi.waitFor(() => expect(useUi.getState().toasts.map((t) => t.tone)).toContain("error"));
+    // Changing language must not announce the same failure again.
+    await act(() => i18n.changeLanguage("vi"));
+    expect(useUi.getState().toasts.filter((t) => t.tone === "error")).toHaveLength(1);
+  });
+
+  it("names the icon controls in tooltips", async () => {
+    open("/album/MPRE1");
+    fireEvent.focus(await button("Options for Song a"));
+    expect(await screen.findByRole("tooltip")).toHaveTextContent("Options for Song a");
+  });
+
   it("likes a Track from its row", async () => {
     open("/album/MPRE1");
     const likes = await screen.findAllByRole("button", { name: "Like" });

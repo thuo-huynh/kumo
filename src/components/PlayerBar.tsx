@@ -17,7 +17,7 @@ import MuteIcon from "../assets/icons/mute.svg?react";
 import QueueIcon from "../assets/icons/queue.svg?react";
 import { Cover } from "./Cover";
 import { formatTime, LikeButton } from "./TrackList";
-import { IconButton, secondaryButton } from "./ui";
+import { IconButton, secondaryButton, Tip } from "./ui";
 
 function Bar({
   label,
@@ -131,15 +131,17 @@ export function PlayerBar() {
           <IconButton label={t("player.previous")} disabled={!track} onClick={player.previous}>
             <PrevIcon className="size-4" />
           </IconButton>
-          <button
-            type="button"
-            aria-label={t(playing ? "player.pause" : "player.play")}
-            className="flex size-10 items-center justify-center rounded-control bg-accent text-accent-on hover:bg-accent-hover active:bg-accent-pressed disabled:opacity-40"
-            disabled={!track}
-            onClick={player.toggle}
-          >
-            {playing ? <PauseIcon className="size-4" /> : <PlayIcon className="size-4" />}
-          </button>
+          <Tip label={t(playing ? "player.pause" : "player.play")}>
+            <button
+              type="button"
+              aria-label={t(playing ? "player.pause" : "player.play")}
+              className="flex size-10 items-center justify-center rounded-control bg-accent text-accent-on hover:bg-accent-hover active:bg-accent-pressed disabled:opacity-40"
+              disabled={!track}
+              onClick={player.toggle}
+            >
+              {playing ? <PauseIcon className="size-4" /> : <PlayIcon className="size-4" />}
+            </button>
+          </Tip>
           <IconButton label={t("player.next")} disabled={!track} onClick={player.next}>
             <NextIcon className="size-4" />
           </IconButton>

@@ -150,6 +150,9 @@ export const api = {
   album: (browseId: string) => call<AlbumPage>("catalog_album", { browseId }),
   catalogPlaylist: (playlistId: string) => call<CatalogPlaylistPage>("catalog_playlist", { playlistId }),
   resolveStream: (videoId: string, fresh = false) => call<StreamInfo>("stream_resolve", { videoId, fresh }),
+  /** Only writes a log line, so a failure to do that is ignored. */
+  playbackFailed: (videoId: string, message: string) =>
+    void call<void>("playback_failed", { videoId, message }).catch(() => {}),
   likedList: () => call<Track[]>("library_liked_list"),
   toggleLiked: (track: Track) => call<{ liked: boolean }>("library_liked_toggle", { track }),
   playlists: () => call<Playlist[]>("library_playlists_list"),

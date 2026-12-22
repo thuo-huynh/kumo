@@ -13,6 +13,19 @@ export const primaryButton =
 export const secondaryButton =
   "inline-flex h-9 items-center gap-2 rounded-control border border-hairline-control px-4 text-[13px] hover:bg-overlay-hover disabled:opacity-40";
 
+export function Tip({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <Tooltip.Root>
+      <Tooltip.Trigger asChild>{children}</Tooltip.Trigger>
+      <Tooltip.Portal>
+        <Tooltip.Content sideOffset={6} className="z-50 rounded-control bg-bg-elevated px-2 py-1 text-[12px]">
+          {label}
+        </Tooltip.Content>
+      </Tooltip.Portal>
+    </Tooltip.Root>
+  );
+}
+
 /** An icon-only button: the label is its accessible name and its tooltip. */
 export function IconButton({
   label,
@@ -22,26 +35,19 @@ export function IconButton({
   ...props
 }: ComponentProps<"button"> & { label: string; active?: boolean; children: ReactNode }) {
   return (
-    <Tooltip.Root>
-      <Tooltip.Trigger asChild>
-        <button
-          type="button"
-          aria-label={label}
-          aria-pressed={active}
-          className={`flex size-8 shrink-0 items-center justify-center rounded-control hover:bg-overlay-hover disabled:opacity-40 ${
-            active ? "text-accent" : "text-fg-secondary hover:text-fg-primary"
-          } ${className}`}
-          {...props}
-        >
-          {children}
-        </button>
-      </Tooltip.Trigger>
-      <Tooltip.Portal>
-        <Tooltip.Content sideOffset={6} className="z-50 rounded-control bg-bg-elevated px-2 py-1 text-[12px]">
-          {label}
-        </Tooltip.Content>
-      </Tooltip.Portal>
-    </Tooltip.Root>
+    <Tip label={label}>
+      <button
+        type="button"
+        aria-label={label}
+        aria-pressed={active}
+        className={`flex size-8 shrink-0 items-center justify-center rounded-control hover:bg-overlay-hover disabled:opacity-40 ${
+          active ? "text-accent" : "text-fg-secondary hover:text-fg-primary"
+        } ${className}`}
+        {...props}
+      >
+        {children}
+      </button>
+    </Tip>
   );
 }
 

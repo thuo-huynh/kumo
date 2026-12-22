@@ -1,5 +1,6 @@
 import { MotionConfig } from "motion/react";
 import { Tooltip } from "radix-ui";
+import { useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { createHashRouter, NavLink, Outlet, useNavigate, type RouteObject } from "react-router";
 import HomeIcon from "./assets/icons/home.svg?react";
@@ -15,7 +16,9 @@ import { QueuePanel } from "./components/QueuePanel";
 import { Skeleton } from "./components/PageState";
 import { IconButton } from "./components/ui";
 import { useAccentFromCover } from "./lib/accent";
-import { useUi } from "./stores/ui";
+import i18n from "./lib/i18n";
+import { usePlayer } from "./player/store";
+import { toast, useUi } from "./stores/ui";
 
 const navClass = ({ isActive }: { isActive: boolean }) =>
   `flex h-9 items-center gap-3 rounded-control px-3 text-[14px] transition-colors ${
@@ -45,6 +48,11 @@ export function Shell() {
   const navigate = useNavigate();
   const queueOpen = useUi((s) => s.queueOpen);
   useAccentFromCover();
+  const playbackError = usePlayer((s) => (s.status === "error" ? s.error : null));
+  useEffect(() => {
+    // Not `t`: it changes with the language, which would repeat the toast.
+    if (playbackError) toast(i18n.t(`error.${playbackError.code}`), "error");
+  }, [playbackError]);
   return (
     <div className="flex h-full flex-col bg-bg-base">
       <div className="flex min-h-0 flex-1">

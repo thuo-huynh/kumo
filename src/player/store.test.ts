@@ -38,6 +38,9 @@ class FakeAudioEngine implements AudioEngine {
   getDuration() {
     return this.duration;
   }
+  getError() {
+    return "MediaError 4";
+  }
   on(event: EngineEvent, handler: () => void) {
     this.handlers.set(event, handler);
   }
@@ -52,10 +55,11 @@ const flush = () => new Promise((r) => setTimeout(r, 0));
 function setup() {
   const engine = new FakeAudioEngine();
   const resolve = vi.fn(async (id: string, _fresh?: boolean) => ({ url: `u:${id}`, mimeType: "audio/webm" }));
-  const player = createPlayer(engine, resolve);
+  const report = vi.fn();
+  const player = createPlayer(engine, resolve, report);
   const state = () => player.usePlayer.getState();
   const current = () => currentTrack(state().queue)?.videoId;
-  return { engine, resolve, state, current, progress: player.useProgress };
+  return { engine, resolve, report, state, current, progress: player.useProgress };
 }
 
 describe("player store", () => {
@@ -140,6 +144,23 @@ describe("player store", () => {
     expect(t.state().status).toBe("error");
   });
 
+  it("reports a failed Track with the reason from the engine", () => {
+    t.engine.emit("error");
+    expect(t.report).toHaveBeenCalledWith("a", "MediaError 4");
+  });
+
+  it("does not update progress while the window is hidden, and catches up when shown", () => {
+    const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(true);
+    t.engine.position = 30;
+    t.engine.emit("timeupdate");
+    document.dispatchEvent(new Event("visibilitychange"));
+    expect(t.progress.getState().positionSec).toBe(0);
+    hidden.mockReturnValue(false);
+    document.dispatchEvent(new Event("visibilitychange"));
+    expect(t.progress.getState().positionSec).toBe(30);
+    hidden.mockRestore();
+  });
+
   it("removing the current track plays the following one", async () => {
     t.state().removeAt(0);
     await flush();
@@ -167,6 +188,14 @@ describe("player store", () => {
     await flush();
     expect(t.state().status).toBe("paused");
     expect(t.engine.playing).toBe(false);
+  });
+
+  it("reports a rejected play() as a stream error", async () => {
+    t.engine.play = () => Promise.reject(new Error("NotSupportedError"));
+    t.state().next();
+    await flush();
+    await flush();
+    expect(t.state().error?.code).toBe("stream");
   });
 
   it("play next and add to queue place tracks", () => {

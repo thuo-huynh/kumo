@@ -92,7 +92,17 @@ async fn stream_resolve(
     fresh: Option<bool>,
 ) -> Result<StreamInfo> {
     let id = required(&video_id, "videoId")?;
-    state.streams.resolve(id, fresh.unwrap_or(false)).await
+    let result = state.streams.resolve(id, fresh.unwrap_or(false)).await;
+    if let Err(error) = &result {
+        tracing::warn!(video_id = id, "playback failed: {error:?}");
+    }
+    result
+}
+
+/// The audio element failed after the URL was resolved; only the WebView knows.
+#[tauri::command]
+fn playback_failed(video_id: String, message: String) {
+    tracing::warn!(?video_id, ?message, "playback failed");
 }
 
 #[derive(Serialize)]
@@ -244,6 +254,7 @@ pub fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static 
         catalog_album,
         catalog_playlist,
         stream_resolve,
+        playback_failed,
         library_liked_toggle,
         library_liked_list,
         library_playlists_list,
