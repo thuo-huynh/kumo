@@ -6,6 +6,7 @@ import { useLiked, useToggleLiked } from "../lib/queries";
 import { dragTrack } from "../lib/dnd";
 import { currentTrack } from "../lib/queue";
 import { useSettings } from "../stores/settings";
+import { preview } from "../player/preview";
 import { usePlayer } from "../player/store";
 import { toast, useUi } from "../stores/ui";
 import HeartIcon from "../assets/icons/heart.svg?react";
@@ -120,6 +121,35 @@ export function PlayButtons({ tracks }: { tracks: Track[] }) {
   );
 }
 
+const HOLD_MS = 500;
+let holding: ReturnType<typeof setTimeout> | undefined;
+let previewed = false;
+
+/** A click plays; holding the button down previews until it is released. */
+function holdToPreview(track: Track, play: () => void) {
+  const end = () => {
+    clearTimeout(holding);
+    if (previewed) preview.stop();
+  };
+  return {
+    onPointerDown: (e: React.PointerEvent) => {
+      previewed = false;
+      if (e.button !== 0 || (e.target as Element).closest("button, a")) return;
+      holding = setTimeout(() => {
+        previewed = true;
+        void preview.start(track);
+      }, HOLD_MS);
+    },
+    onPointerUp: end,
+    onPointerLeave: end,
+    onPointerCancel: end,
+    onClick: () => {
+      if (!previewed) play();
+      previewed = false;
+    },
+  };
+}
+
 export function TrackList({
   tracks,
   onMove,
@@ -148,8 +178,8 @@ export function TrackList({
           <div
             data-testid="track-row"
             {...dragTrack(track)}
+            {...holdToPreview(track, play)}
             aria-current={playing ? "true" : undefined}
-            onClick={play}
             style={{ height }}
             className={`group flex items-center gap-3 rounded-control px-2 hover:bg-overlay-hover ${
               playing ? "bg-overlay-selected" : ""

@@ -59,6 +59,9 @@ pub struct Settings {
     pub home: Option<Value>,
     pub library_view: String,
     pub library_sort: String,
+    pub sponsor_block: bool,
+    /// The first-run screen has been seen.
+    pub welcomed: bool,
 }
 
 /// Applies the stored fields one at a time, so a bad one cannot reset the others.

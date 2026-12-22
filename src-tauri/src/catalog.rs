@@ -17,6 +17,9 @@ pub trait CatalogSource: Send + Sync {
     async fn artist(&self, channel_id: &str) -> Result<Value>;
     /// The artist's channel carousels: `albums` and `singles` (`get_channel`).
     async fn artist_releases(&self, channel_id: &str) -> Result<Value>;
+    /// Every release behind a section's "more" link.
+    async fn all_releases(&self, browse_id: &str, params: &str) -> Result<Vec<Value>>;
+    async fn song(&self, video_id: &str) -> Result<Value>;
     async fn album(&self, browse_id: &str) -> Result<Value>;
     async fn playlist(&self, playlist_id: &str) -> Result<Value>;
 }
@@ -123,6 +126,27 @@ impl CatalogSource for YtMusicSource {
             .get_channel(channel_id)
             .await
             .map(Value::Object)
+            .map_err(|e| map_error(e, true))
+    }
+
+    /// Not `get_artist_albums`: ytmusic-rs 0.1.1 returns an empty list for it.
+    async fn all_releases(&self, browse_id: &str, params: &str) -> Result<Vec<Value>> {
+        let body = [("browseId", browse_id), ("params", params)]
+            .into_iter()
+            .map(|(k, v)| (k.to_string(), Value::from(v)))
+            .collect();
+        let raw = self
+            .client
+            .debug_send_request("browse", body)
+            .await
+            .map_err(|e| map_error(e, true))?;
+        Ok(release_cards(&raw))
+    }
+
+    async fn song(&self, video_id: &str) -> Result<Value> {
+        self.client
+            .get_song(video_id, None)
+            .await
             .map_err(|e| map_error(e, true))
     }
 
@@ -339,6 +363,43 @@ fn track(value: &Value) -> Option<Track> {
     })
 }
 
+/// Every album card in a raw browse response, in the crate's item shape.
+fn release_cards(raw: &Value) -> Vec<Value> {
+    fn walk(value: &Value, found: &mut Vec<Value>) {
+        if let Some(card) = value.get("musicTwoRowItemRenderer") {
+            let at = |pointer: &str| card.pointer(pointer).cloned().unwrap_or(Value::Null);
+            let subtitle: Vec<&str> = card
+                .pointer("/subtitle/runs")
+                .and_then(Value::as_array)
+                .map(|runs| {
+                    runs.iter()
+                        .filter_map(|r| r.get("text")?.as_str())
+                        .collect()
+                })
+                .unwrap_or_default();
+            let year = subtitle
+                .last()
+                .filter(|t| t.len() == 4 && t.bytes().all(|b| b.is_ascii_digit()));
+            found.push(serde_json::json!({
+                "title": at("/title/runs/0/text"),
+                "browseId": at("/navigationEndpoint/browseEndpoint/browseId"),
+                "type": subtitle.first().filter(|_| subtitle.len() > 1),
+                "year": year,
+                "thumbnails": at("/thumbnailRenderer/musicThumbnailRenderer/thumbnail/thumbnails"),
+            }));
+            return;
+        }
+        match value {
+            Value::Object(map) => map.values().for_each(|v| walk(v, found)),
+            Value::Array(list) => list.iter().for_each(|v| walk(v, found)),
+            _ => {}
+        }
+    }
+    let mut found = Vec::new();
+    walk(raw, &mut found);
+    found
+}
+
 fn release_kind(label: Option<String>) -> String {
     match label.map(|l| l.to_lowercase()).as_deref() {
         Some("single") => "single",
@@ -470,6 +531,44 @@ impl<S: CatalogSource> CatalogService<S> {
         Ok(results)
     }
 
+    pub async fn releases(&self, browse_id: &str, params: &str) -> Result<Vec<AlbumSummary>> {
+        Ok(self
+            .source
+            .all_releases(browse_id, params)
+            .await?
+            .iter()
+            .filter_map(album_summary)
+            .collect())
+    }
+
+    /// One video as a Track, for a pasted link.
+    pub async fn track(&self, video_id: &str) -> Result<Track> {
+        let song = self.source.song(video_id).await?;
+        let details = song
+            .get("videoDetails")
+            .ok_or_else(|| AppError::new(Code::NotFound, "Video not found"))?;
+        let title = text(details, "title")
+            .ok_or_else(|| AppError::new(Code::Parse, "Video has no title"))?;
+        Ok(Track {
+            video_id: video_id.to_string(),
+            title,
+            artists: text(details, "author")
+                .map(|a| vec![a.trim_end_matches(" - Topic").to_string()])
+                .unwrap_or_default(),
+            artist_id: text(details, "channelId"),
+            album: None,
+            duration_sec: text(details, "lengthSeconds")
+                .and_then(|s| s.parse().ok())
+                .unwrap_or(0),
+            thumbnail_url: details
+                .pointer("/thumbnail/thumbnails")
+                .and_then(Value::as_array)
+                .and_then(|list| list.last())
+                .and_then(|t| text(t, "url")),
+            explicit: false,
+        })
+    }
+
     pub async fn artist(&self, channel_id: &str) -> Result<ArtistPage> {
         let (page, releases) = tokio::join!(
             self.source.artist(channel_id),
@@ -498,6 +597,14 @@ impl<S: CatalogSource> CatalogService<S> {
                 })
                 .collect()
         };
+        let more = |key: &str| -> Option<More> {
+            let section = releases.get(key)?;
+            Some(More {
+                browse_id: text(section, "browseId")?,
+                params: text(section, "params")?,
+            })
+        };
+        let (more_albums, more_singles) = (more("albums"), more("singles"));
         let albums = release_list("albums", "album");
         let singles = release_list("singles", "single");
         let top_songs = page
@@ -513,6 +620,8 @@ impl<S: CatalogSource> CatalogService<S> {
                 thumbnail_url: thumbnail(&page),
                 name,
             },
+            more_albums,
+            more_singles,
             top_songs,
             albums,
             singles,
@@ -607,6 +716,20 @@ pub(crate) mod tests {
             self.check()?;
             Ok(self.artist.clone())
         }
+        async fn all_releases(&self, _: &str, _: &str) -> Result<Vec<Value>> {
+            Ok(vec![serde_json::json!(
+                { "title": "Old", "browseId": "MPREb_old", "type": "Album", "year": "1999" }
+            )])
+        }
+
+        async fn song(&self, _: &str) -> Result<Value> {
+            Ok(serde_json::json!({ "videoDetails": {
+                "title": "Pasted", "author": "Someone - Topic", "channelId": "UC1",
+                "lengthSeconds": "95",
+                "thumbnail": { "thumbnails": [{ "url": "small" }, { "url": "large" }] }
+            }}))
+        }
+
         async fn artist_releases(&self, _: &str) -> Result<Value> {
             self.check()?;
             Ok(self.releases.clone())
@@ -813,5 +936,32 @@ pub(crate) mod tests {
             ..Default::default()
         });
         assert_eq!(service.home().await.unwrap_err().code, Code::Network);
+    }
+
+    #[tokio::test]
+    async fn a_pasted_video_and_a_full_discography() {
+        let catalog = CatalogService::new(Fake::default());
+        let track = catalog.track("v").await.unwrap();
+        assert_eq!(track.artists, ["Someone"]);
+        assert_eq!(
+            (track.duration_sec, track.thumbnail_url.as_deref()),
+            (95, Some("large"))
+        );
+        let all = catalog.releases("UC1", "p").await.unwrap();
+        assert_eq!(all[0].title, "Old");
+    }
+
+    #[test]
+    fn reads_every_release_card_of_a_discography_page() {
+        let raw: Value =
+            serde_json::from_str(include_str!("../tests/fixtures/ytmusic/releases.json")).unwrap();
+        let albums: Vec<_> = release_cards(&raw)
+            .iter()
+            .filter_map(album_summary)
+            .collect();
+        assert!(!albums.is_empty());
+        assert!(albums
+            .iter()
+            .all(|a| a.browse_id.starts_with("MPRE") && !a.title.is_empty()));
     }
 }

@@ -9,9 +9,11 @@ import { NowPlaying } from "./components/NowPlaying";
 import { PlayerBar } from "./components/PlayerBar";
 import { QueuePanel } from "./components/QueuePanel";
 import { Sidebar } from "./components/Sidebar";
+import { Welcome } from "./components/Welcome";
 import { Skeleton } from "./components/PageState";
 import { useAccentFromCover } from "./lib/accent";
 import i18n from "./lib/i18n";
+import { usePasteLink } from "./lib/usePasteLink";
 import { useShortcuts } from "./lib/useShortcuts";
 import { usePlayer } from "./player/store";
 import { toast, useUi } from "./stores/ui";
@@ -41,6 +43,7 @@ export function Shell() {
   const nowPlaying = useUi((s) => s.nowPlaying);
   const mini = useUi((s) => s.mini);
   useShortcuts();
+  usePasteLink();
   useMiniWindow();
   const playbackError = usePlayer((s) => (s.status === "error" ? s.error : null));
   useEffect(() => {
@@ -66,6 +69,7 @@ export function Shell() {
       </div>
       <AddToPlaylistDialog />
       <CommandPalette />
+      <Welcome />
       <Toaster />
     </div>
   );

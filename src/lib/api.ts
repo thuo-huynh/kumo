@@ -61,6 +61,18 @@ export interface ArtistPage {
   topSongs: Track[];
   albums: AlbumSummary[];
   singles: AlbumSummary[];
+  moreAlbums?: More;
+  moreSingles?: More;
+}
+
+export interface More {
+  browseId: string;
+  params: string;
+}
+
+export interface Segment {
+  start: number;
+  end: number;
 }
 
 export interface AlbumPage {
@@ -108,6 +120,8 @@ export interface Settings {
   home: HomeLayout | null;
   libraryView: string;
   librarySort: string;
+  sponsorBlock: boolean;
+  welcomed: boolean;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -129,6 +143,8 @@ export const DEFAULT_SETTINGS: Settings = {
   home: null,
   libraryView: "list",
   librarySort: "added",
+  sponsorBlock: false,
+  welcomed: false,
 };
 
 export interface Accent {
@@ -239,6 +255,11 @@ export const api = {
   saveShareCard: (png: Uint8Array) => call<string>("lyrics_save_card", { png: Array.from(png) }),
   notifyTrack: (title: string, artists: string) => call<void>("notify_track", { title, artists }),
   appInfo: () => call<{ name: string; version: string }>("app_info"),
+  releases: (more: More) => call<AlbumSummary[]>("catalog_releases", { ...more }),
+  track: (videoId: string) => call<Track>("catalog_track", { videoId }),
+  sponsorSegments: (videoId: string) => call<Segment[]>("sponsor_segments", { videoId }),
+  exportBackup: () => call<string>("backup_export"),
+  restoreBackup: (data: Uint8Array) => call<void>("backup_restore", { data: Array.from(data) }),
   accentFromCover: (coverUrl: string, mode: "dark" | "light") =>
     call<Accent>("accent_from_cover", { coverUrl, mode }),
 };

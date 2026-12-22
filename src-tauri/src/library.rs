@@ -497,6 +497,50 @@ impl LibraryRepo {
         Ok(())
     }
 
+    /// A compact copy of the whole database.
+    pub fn copy_to(&self, path: &Path) -> Result<()> {
+        self.db()
+            .execute("VACUUM INTO ?1", [path.to_string_lossy()])?;
+        Ok(())
+    }
+
+    /// Replaces the user's data with that of another Kumo database, upgrading it first.
+    pub fn replace_from(&self, path: &Path) -> Result<()> {
+        // Opening migrates an older backup and rejects a file that is not a database.
+        drop(LibraryRepo::open(path)?);
+        let db = self.db();
+        db.execute("ATTACH DATABASE ?1 AS backup", [path.to_string_lossy()])?;
+        let copy = || -> Result<()> {
+            let tx = db.unchecked_transaction()?;
+            // Children go first and come back last, for the foreign keys.
+            const TABLES: [&str; 6] = [
+                "tracks",
+                "playlists",
+                "playlist_tracks",
+                "saved_albums",
+                "followed_artists",
+                "lyrics",
+            ];
+            for table in ["playlist_tracks", "playlists", "tracks"]
+                .iter()
+                .chain(&TABLES[3..])
+            {
+                tx.execute(&format!("DELETE FROM main.{table}"), [])?;
+            }
+            for table in TABLES {
+                tx.execute(
+                    &format!("INSERT INTO main.{table} SELECT * FROM backup.{table}"),
+                    [],
+                )?;
+            }
+            tx.commit()?;
+            Ok(())
+        };
+        let result = copy();
+        db.execute("DETACH DATABASE backup", [])?;
+        result
+    }
+
     /// Cached Catalog JSON no older than `max_age_ms`.
     pub fn cache_get(&self, key: &str, max_age_ms: i64) -> Result<Option<String>> {
         Ok(self

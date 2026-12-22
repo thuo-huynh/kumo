@@ -6,6 +6,7 @@ import "./lib/i18n";
 import "./styles/index.css";
 import { createRouter, Providers } from "./App";
 import { connectMediaSession, connectNotifications, connectTaskbar, connectTray } from "./player/media";
+import { connectSponsorBlock } from "./player/sponsor";
 import { usePlayer, useProgress } from "./player/store";
 import { TitleBar } from "./components/TitleBar";
 import { loadSettings } from "./stores/settings";
@@ -18,6 +19,7 @@ connectMediaSession({ usePlayer, useProgress });
 connectTaskbar({ usePlayer, useProgress });
 connectTray({ usePlayer, useProgress });
 connectNotifications({ usePlayer, useProgress });
+connectSponsorBlock({ usePlayer, useProgress });
 
 // Settings come first so the first render has the right Theme and language.
 void loadSettings().then(() => {

@@ -73,7 +73,7 @@ beforeEach(async () => {
   usePlayer.setState({ queue: emptyQueue(), status: "idle", error: null });
   useProgress.setState({ positionSec: 0, durationSec: 0 });
   useUi.setState({ toasts: [], nowPlaying: false, palette: false, mini: null, queueOpen: false, addingTrack: null });
-  useSettings.setState({ ...DEFAULT_SETTINGS, language: "en" });
+  useSettings.setState({ ...DEFAULT_SETTINGS, language: "en", welcomed: true });
   await i18n.changeLanguage("en");
 });
 
@@ -309,7 +309,7 @@ describe("Settings", () => {
     fireEvent.click(screen.getByRole("radio", { name: "Tiếng Việt" }));
     expect(await screen.findByRole("heading", { name: "Cài đặt" })).toBeInTheDocument();
     expect(called("settings_set").at(-1)).toEqual({
-      settings: { ...DEFAULT_SETTINGS, language: "vi", theme: "system", accentMode: "fixed" },
+      settings: { ...DEFAULT_SETTINGS, language: "vi", theme: "system", accentMode: "fixed", welcomed: true },
     });
   });
 
@@ -502,5 +502,35 @@ describe("Themes and personalization", () => {
     expect(screen.queryByRole("link", { name: /Record/ })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Show as grid" }));
     expect(screen.getByRole("button", { name: "Show as list" })).toBeInTheDocument();
+  });
+});
+
+describe("First run, pasted links, backup", () => {
+  it("shows the welcome screen once", async () => {
+    useSettings.setState({ welcomed: false });
+    open("/");
+    fireEvent.click(await button("Start"));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(called("settings_set").at(-1)).toMatchObject({ settings: { welcomed: true } });
+  });
+
+  it("opens a pasted page and plays a pasted video", async () => {
+    replies.catalog_track = track("z");
+    const router = open("/");
+    await screen.findByRole("heading", { name: "Picks" });
+    const paste = (text: string) => fireEvent.paste(document.body, { clipboardData: { getData: () => text } });
+    paste("https://music.youtube.com/browse/MPRE1");
+    await vi.waitFor(() => expect(router.state.location.pathname).toBe("/album/MPRE1"));
+    paste("https://youtu.be/z");
+    await vi.waitFor(() => expect(called("stream_resolve")).toEqual([{ videoId: "z", fresh: false }]));
+    paste("https://example.com/x");
+    expect(useUi.getState().toasts.at(-1)?.text).toBe("That link is not supported.");
+  });
+
+  it("backs up and reports where", async () => {
+    replies.backup_export = "C:/Documents/Kumo/b.db";
+    open("/settings");
+    fireEvent.click(await button("Back up"));
+    await vi.waitFor(() => expect(useUi.getState().toasts.at(-1)?.text).toBe("Backed up to C:/Documents/Kumo/b.db"));
   });
 });

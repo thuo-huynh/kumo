@@ -1,4 +1,5 @@
 pub mod accent;
+pub mod backup;
 pub mod catalog;
 mod commands;
 pub mod covers;
@@ -8,6 +9,7 @@ pub mod library;
 pub mod lyrics;
 pub mod model;
 pub mod settings;
+pub mod sponsor;
 pub mod stream;
 
 use std::time::Duration;
@@ -27,6 +29,7 @@ pub struct AppState {
     settings: SettingsRepo,
     covers: CoverCache<Http>,
     lyrics: lyrics::Lrclib,
+    web: reqwest::Client,
     accents: std::sync::Mutex<std::collections::HashMap<(String, bool), accent::Accent>>,
     data_dir: std::path::PathBuf,
 }
@@ -75,6 +78,7 @@ pub fn run() {
         .setup(|app| {
             // %LOCALAPPDATA%\Kumo, independent of the bundle identifier.
             let data_dir = app.path().local_data_dir()?.join("Kumo");
+            backup::record_crashes(data_dir.join("crashes"));
             app.manage(AppState {
                 catalog: CatalogService::new(YtMusicSource::new()?),
                 streams: CachedResolver::new(
@@ -98,6 +102,9 @@ pub fn run() {
                         .timeout(Duration::from_secs(15))
                         .build()?,
                 ),
+                web: reqwest::Client::builder()
+                    .timeout(Duration::from_secs(10))
+                    .build()?,
                 accents: Default::default(),
                 data_dir,
             });

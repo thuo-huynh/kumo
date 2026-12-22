@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
+import { Backup } from "../components/Backup";
 import { ThemeStudio } from "../components/ThemeStudio";
 import { ACTIONS, bindings, combo, type Action } from "../lib/shortcuts";
 import { api, type Settings as Model } from "../lib/api";
@@ -52,7 +53,7 @@ function Toggle({
   label,
   disabled,
 }: {
-  name: "closeToTray" | "autostart" | "startHidden" | "notifyTrackChange" | "globalHotkeys" | "compact";
+  name: "closeToTray" | "autostart" | "startHidden" | "notifyTrackChange" | "globalHotkeys" | "compact" | "sponsorBlock";
   label: string;
   disabled?: boolean;
 }) {
@@ -174,6 +175,7 @@ export default function Settings() {
       </label>
       <Toggle name="compact" label={t("settings.compact")} />
       <Group title={t("settings.playback")} />
+      <Toggle name="sponsorBlock" label={t("settings.sponsorBlock")} />
       <fieldset className="mt-4">
         <legend className="font-semibold">{t("settings.windows")}</legend>
         <Toggle name="closeToTray" label={t("settings.closeToTray")} />
@@ -184,6 +186,8 @@ export default function Settings() {
       </fieldset>
       <Group title={t("settings.keyboard")} />
       <Shortcuts />
+      <Group title={t("settings.data")} />
+      <Backup />
       <Group title={t("settings.about")} />
       <p className="mt-3 text-fg-secondary">Kumo {version}</p>
       <p className="max-w-xl text-[13px] text-fg-tertiary">{t("settings.credits")}</p>

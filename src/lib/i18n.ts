@@ -65,7 +65,7 @@ const vi = {
     moveDown: "Chuyển xuống",
     remove: "Bỏ khỏi playlist",
   },
-  artist: { topSongs: "Bài hát hàng đầu", albums: "Album", singles: "Đĩa đơn & EP" },
+  artist: { topSongs: "Bài hát hàng đầu", albums: "Album", singles: "Đĩa đơn & EP", showAll: "Xem tất cả" },
   player: {
     empty: "Chưa phát gì",
     loading: "Đang tải…",
@@ -110,6 +110,12 @@ const vi = {
     saveImage: "Lưu ảnh",
     saved: "Đã lưu ảnh: {{path}}",
   },
+  link: { unsupported: "Link này chưa được hỗ trợ." },
+  welcome: { title: "Chào mừng tới Kumo", body: "Chọn ngôn ngữ và Theme. Đổi lại được trong Cài đặt.", start: "Bắt đầu" },
+  backup: {
+    hint: "Một file chứa Library, lyrics và Cài đặt. Khôi phục sẽ thay thế dữ liệu hiện có.",
+    export: "Sao lưu", restore: "Khôi phục", saved: "Đã sao lưu: {{path}}", restored: "Đã khôi phục.",
+  },
   mini: { strip: "Dải", square: "Vuông", wide: "Rộng", full: "Mở cửa sổ đầy đủ" },
   shortcuts: {
     title: "Phím tắt",
@@ -141,6 +147,7 @@ const vi = {
   settings: {
     title: "Cài đặt",
     appearance: "Giao diện", playback: "Phát nhạc", keyboard: "Bàn phím", about: "Giới thiệu",
+    data: "Dữ liệu", sponsorBlock: "Bỏ qua intro / quảng cáo (gửi ID video tới SponsorBlock)",
     scale: "Cỡ giao diện", compact: "Danh sách gọn",
     credits: "Icon và theme từ ShadeTube (BSD-4-Clause). Lyrics từ LRCLIB.",
     language: "Ngôn ngữ",
@@ -234,7 +241,7 @@ const en: typeof vi = {
     moveDown: "Move down",
     remove: "Remove from playlist",
   },
-  artist: { topSongs: "Top songs", albums: "Albums", singles: "Singles & EPs" },
+  artist: { topSongs: "Top songs", albums: "Albums", singles: "Singles & EPs", showAll: "Show all" },
   player: {
     empty: "Nothing playing",
     loading: "Loading…",
@@ -279,6 +286,12 @@ const en: typeof vi = {
     saveImage: "Save image",
     saved: "Image saved: {{path}}",
   },
+  link: { unsupported: "That link is not supported." },
+  welcome: { title: "Welcome to Kumo", body: "Pick a language and a Theme. Both can be changed in Settings.", start: "Start" },
+  backup: {
+    hint: "One file with your Library, lyrics and Settings. Restoring replaces what is here now.",
+    export: "Back up", restore: "Restore", saved: "Backed up to {{path}}", restored: "Restored.",
+  },
   mini: { strip: "Strip", square: "Square", wide: "Wide", full: "Back to the full window" },
   shortcuts: {
     title: "Keyboard shortcuts",
@@ -310,6 +323,7 @@ const en: typeof vi = {
   settings: {
     title: "Settings",
     appearance: "Appearance", playback: "Playback", keyboard: "Keyboard", about: "About",
+    data: "Data", sponsorBlock: "Skip intros and sponsors (sends the video id to SponsorBlock)",
     scale: "Interface size", compact: "Compact lists",
     credits: "Icons and themes from ShadeTube (BSD-4-Clause). Lyrics from LRCLIB.",
     language: "Language",

@@ -5,12 +5,14 @@ use tauri::{Manager, State};
 use tauri_plugin_notification::NotificationExt;
 
 use crate::accent::{self, Accent, Mode};
+use crate::backup;
 use crate::catalog::Filter;
 use crate::error::{AppError, Code, Result};
 use crate::library::{Playlist, PlaylistPage};
 use crate::lyrics::{self, Candidate, Lyrics};
 use crate::model::*;
 use crate::settings::Settings;
+use crate::sponsor::{self, Segment};
 use crate::stream::StreamInfo;
 use crate::AppState;
 
@@ -292,6 +294,50 @@ fn lyrics_save_card(app: tauri::AppHandle, png: Vec<u8>) -> Result<String> {
     Ok(path.to_string_lossy().into_owned())
 }
 
+#[tauri::command]
+async fn catalog_releases(
+    state: State<'_, AppState>,
+    browse_id: String,
+    params: String,
+) -> Result<Vec<AlbumSummary>> {
+    let browse_id = required(&browse_id, "browseId")?;
+    state
+        .catalog
+        .releases(browse_id, required(&params, "params")?)
+        .await
+}
+
+#[tauri::command]
+async fn catalog_track(state: State<'_, AppState>, video_id: String) -> Result<Track> {
+    state.catalog.track(required(&video_id, "videoId")?).await
+}
+
+#[tauri::command]
+async fn sponsor_segments(state: State<'_, AppState>, video_id: String) -> Result<Vec<Segment>> {
+    sponsor::segments(&state.web, required(&video_id, "videoId")?).await
+}
+
+/// Saves a backup into Documents\Kumo and returns where it went.
+#[tauri::command]
+fn backup_export(app: tauri::AppHandle, state: State<AppState>) -> Result<String> {
+    let dir = app
+        .path()
+        .document_dir()
+        .map_err(|e| AppError::new(Code::Internal, e.to_string()))?
+        .join("Kumo");
+    let path = backup::export(&state.library, &state.settings, &dir)?;
+    Ok(path.to_string_lossy().into_owned())
+}
+
+#[tauri::command]
+fn backup_restore(app: tauri::AppHandle, state: State<AppState>, data: Vec<u8>) -> Result<()> {
+    let restored = backup::restore(&state.library, &state.settings, &data, &state.data_dir)?;
+    if let Err(e) = crate::desktop::apply(&app, &restored) {
+        tracing::warn!("restored, but could not apply Windows settings: {e}");
+    }
+    Ok(())
+}
+
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct AppInfo {
@@ -345,5 +391,10 @@ pub fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static 
         lyrics_set_offset,
         lyrics_set_disabled,
         lyrics_save_card,
+        catalog_releases,
+        catalog_track,
+        sponsor_segments,
+        backup_export,
+        backup_restore,
     ]
 }
