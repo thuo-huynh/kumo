@@ -306,7 +306,8 @@ async fn notify_track(
 /// Toasts take a file, and only PNG or JPEG.
 #[cfg(windows)]
 async fn toast_cover(state: &AppState, url: &str) -> Result<std::path::PathBuf> {
-    let bytes = state.covers.get(url, 256).await?;
+    // Only the sizes in `SIZES` are served.
+    let bytes = state.covers.get(url, crate::covers::SIZES[2]).await?;
     let path = state.data_dir.join("cache").join("toast.png");
     image::load_from_memory(&bytes)
         .and_then(|image| image.save(&path))
