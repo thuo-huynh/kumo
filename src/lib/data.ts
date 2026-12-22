@@ -24,7 +24,8 @@ export interface Stats {
 export type Rule =
   | { kind: "liked"; value: boolean }
   | { kind: "plays"; op: "atLeast" | "atMost"; count: number; days: number | null }
-  | { kind: "artist"; name: string; exclude: boolean };
+  | { kind: "artist"; name: string; exclude: boolean }
+  | { kind: "bpm"; min: number; max: number };
 
 export interface RulePlaylist {
   id: string;

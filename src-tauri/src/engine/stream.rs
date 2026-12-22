@@ -4,19 +4,19 @@
 use std::collections::VecDeque;
 use std::sync::Arc;
 
+use super::analysis::Analysis;
 use super::deck::{Block, Deck};
 use super::job::Job;
-use super::loudness::Loudness;
 use super::media::{Limits, Media, Network};
 use crate::error::AppError;
 
 /// Quieter than this at the end of a Track is silence to leave out (-60 dB).
 const SILENCE: f32 = 0.001;
 
-/// How loud a stream is, and what it is multiplied by.
+/// What is known about a stream, and what it is multiplied by.
 pub struct Level {
-    pub measured: Option<Loudness>,
-    /// Asked for once; nothing comes of a stream that cannot be measured.
+    pub analysis: Option<Analysis>,
+    /// Asked for once; nothing comes of a stream that cannot be read.
     pub job: Option<Job>,
     pub asked: bool,
     /// From what was decoded ahead, until the whole Track is measured.
@@ -27,7 +27,7 @@ pub struct Level {
 impl Default for Level {
     fn default() -> Self {
         Self {
-            measured: None,
+            analysis: None,
             job: None,
             asked: false,
             guess: None,
@@ -46,6 +46,7 @@ pub struct Source {
 }
 
 pub struct Stream {
+    pub url: String,
     pub media: Arc<Media>,
     deck: Option<Deck>,
     /// Decoded stereo frames at the output rate, not yet taken.
@@ -65,8 +66,13 @@ pub struct Stream {
 
 impl Stream {
     pub fn open(source: &Source, url: String) -> Self {
-        let media = Arc::new(Media::open(source.network.clone(), url, source.limits));
+        let media = Arc::new(Media::open(
+            source.network.clone(),
+            url.clone(),
+            source.limits,
+        ));
         Self {
+            url,
             deck: Some(Deck::start(media.clone(), 0.0, source.rate)),
             media,
             pending: VecDeque::new(),

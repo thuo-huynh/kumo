@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 
 use serde::Serialize;
 
-use super::core::{Core, Event};
+use super::core::{Archive, Core, Event};
 use super::media::{Limits, Network};
 use super::sink::Sink;
 use super::sound::{Sound, Transition};
@@ -316,13 +316,18 @@ impl Runtime {
 /// Starts the engine thread. It ends when the sender is dropped.
 pub fn spawn(
     network: Arc<dyn Network>,
+    archive: Option<Box<dyn Archive>>,
     open: impl FnMut() -> Result<Box<dyn Sink>> + Send + 'static,
     report: impl Fn(Report) + Send + 'static,
 ) -> Sender<Command> {
     let (sender, commands) = channel();
     std::thread::spawn(move || {
+        let mut core = Core::new(network, Limits::default(), 48_000);
+        if let Some(archive) = archive {
+            core.set_archive(archive);
+        }
         Runtime {
-            core: Core::new(network, Limits::default(), 48_000),
+            core,
             open: Box::new(open),
             sink: None,
             report: Box::new(report),

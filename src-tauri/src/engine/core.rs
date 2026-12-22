@@ -5,6 +5,7 @@
 use std::collections::VecDeque;
 use std::sync::Arc;
 
+use super::analysis::Analysis;
 use super::eq::Equalizer;
 use super::job::Job;
 use super::limiter::Limiter;
@@ -55,6 +56,12 @@ struct Fade {
     done: usize,
 }
 
+/// Where what is learnt about a Track is kept, by the URL it was heard from.
+pub trait Archive: Send {
+    fn known(&self, url: &str) -> Option<Analysis>;
+    fn keep(&self, url: &str, analysis: &Analysis);
+}
+
 /// Something that reads or changes the frames on their way out, on the engine thread.
 pub trait Processor: Send {
     /// Stereo interleaved.
@@ -82,21 +89,29 @@ pub struct Core {
     ended: bool,
     eq: Equalizer,
     normalize: bool,
+    archive: Option<Box<dyn Archive>>,
     limiter: Limiter,
     chain: Vec<Box<dyn Processor>>,
     events: Vec<Event>,
 }
 
-/// Starts and collects the measurement of a stream.
-fn measure(stream: &mut Stream, normalize: bool) {
+/// Looks up, starts and collects the analysis of a stream. With an archive every Track
+/// heard is analysed, once; without one only when something needs it.
+fn measure(stream: &mut Stream, needed: bool, archive: Option<&dyn Archive>) {
     let level = &mut stream.level;
-    if normalize && !level.asked {
+    if !level.asked && (needed || archive.is_some()) {
         level.asked = true;
-        level.job = Some(Job::start(stream.media.clone()));
+        level.analysis = archive.and_then(|a| a.known(&stream.url));
+        if level.analysis.is_none() {
+            level.job = Some(Job::start(stream.media.clone()));
+        }
     }
     if let Some(found) = level.job.as_ref().and_then(Job::poll) {
         level.job = None;
-        level.measured = found;
+        level.analysis = found;
+        if let (Some(archive), Some(found)) = (archive, &found) {
+            archive.keep(&stream.url, found);
+        }
     }
 }
 
@@ -116,7 +131,7 @@ fn take(stream: &mut Stream, out: &mut [f32], hold: usize, normalize: bool, rate
     let level = &mut stream.level;
     let target = if !normalize {
         1.0
-    } else if let Some(measured) = level.measured {
+    } else if let Some(measured) = level.analysis.and_then(|a| a.loudness) {
         measured.gain()
     } else {
         *level.guess.get_or_insert_with(|| {
@@ -167,6 +182,7 @@ impl Core {
             ended: false,
             eq: Equalizer::new(rate),
             normalize: false,
+            archive: None,
             limiter: Limiter::new(rate),
             chain: Vec::new(),
             events: Vec::new(),
@@ -180,6 +196,10 @@ impl Core {
     pub fn set_sound(&mut self, sound: &Sound) {
         self.eq.set(sound.eq);
         self.normalize = sound.normalize;
+    }
+
+    pub fn set_archive(&mut self, archive: Box<dyn Archive>) {
+        self.archive = Some(archive);
     }
 
     /// How fast to play, the pitch staying as it is.
@@ -343,11 +363,11 @@ impl Core {
                 self.events
                     .extend([Event::LoadedMetadata, Event::DurationChange]);
             }
-            measure(current, self.normalize);
+            measure(current, self.normalize, self.archive.as_deref());
         }
         if let Some(next) = &mut self.next {
             next.pull(&self.source, wanted);
-            measure(next, self.normalize);
+            measure(next, self.normalize, self.archive.as_deref());
             // It is loaded the usual way instead, which asks for a new URL.
             if next.failure.is_some() {
                 self.next = None;

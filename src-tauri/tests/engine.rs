@@ -1,9 +1,11 @@
 //! The engine core: fixtures and commands in, frames and events out, no device.
 
+use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use kumo_lib::engine::core::{Core, Event, Processor};
+use kumo_lib::engine::analysis::Analysis;
+use kumo_lib::engine::core::{Archive, Core, Event, Processor};
 use kumo_lib::engine::media::{FetchError, Limits, Network, Part};
 use kumo_lib::engine::runtime::{self, Command, Report};
 use kumo_lib::engine::sink::Sink;
@@ -14,6 +16,8 @@ const OPUS: &[u8] = include_bytes!("fixtures/audio/steps.webm");
 const AAC: &[u8] = include_bytes!("fixtures/audio/steps.m4a");
 const QUIET: &[u8] = include_bytes!("fixtures/audio/quiet.webm");
 const TAILED: &[u8] = include_bytes!("fixtures/audio/tail.webm");
+const BEAT122: &[u8] = include_bytes!("fixtures/audio/beat122.webm");
+const BEAT128: &[u8] = include_bytes!("fixtures/audio/beat128.webm");
 const RATE: u32 = 48_000;
 const LIMITS: Limits = Limits {
     chunk: 4096,
@@ -36,6 +40,8 @@ impl Network for Files {
             "aac" => AAC,
             "quiet" => QUIET,
             "tail" => TAILED,
+            "beat122" => BEAT122,
+            "beat128" => BEAT128,
             "junk" => &[7u8; 9000],
             _ => return Err(FetchError::Failed("no such file".into())),
         };
@@ -258,6 +264,7 @@ fn the_engine_thread_reports_what_is_heard_and_ends_after_the_last_of_it() {
     let heard = played.clone();
     let commands = runtime::spawn(
         Arc::new(Files::default()),
+        None,
         move || {
             Ok(Box::new(Memory {
                 queued: Default::default(),
@@ -631,6 +638,7 @@ fn the_engine_thread_says_when_the_next_track_is_the_one_heard() {
     let (report, reports) = std::sync::mpsc::channel();
     let commands = runtime::spawn(
         Arc::new(Files::default()),
+        None,
         move || {
             Ok(Box::new(Memory {
                 queued: Default::default(),
@@ -760,4 +768,51 @@ fn position_is_in_track_time_and_normal_speed_returns_without_a_gap() {
     core.set_speed(1.5);
     render(&mut core, 1.0);
     assert!((core.position() - 9.5).abs() < 0.1, "{}", core.position());
+}
+
+#[derive(Default, Clone)]
+struct Kept(Arc<Mutex<HashMap<String, Analysis>>>);
+
+impl Archive for Kept {
+    fn known(&self, url: &str) -> Option<Analysis> {
+        self.0.lock().unwrap().get(url).copied()
+    }
+
+    fn keep(&self, url: &str, analysis: &Analysis) {
+        self.0.lock().unwrap().insert(url.into(), *analysis);
+    }
+}
+
+#[test]
+fn what_is_heard_is_analysed_once_and_kept() {
+    let kept = Kept::default();
+    // Read-ahead enough for the whole file, as the real limits are for a song.
+    let limits = Limits {
+        keep: 256,
+        ..LIMITS
+    };
+    let mut core = Core::new(Arc::new(Files::default()), limits, RATE);
+    core.load("beat122".into());
+    core.set_archive(Box::new(kept.clone()));
+    core.prepare(Some("beat128".into()), Transition::default());
+    let deadline = Instant::now() + Duration::from_secs(20);
+    let mut block = [0.0f32; 960];
+    core.pause();
+    while kept.0.lock().unwrap().len() < 2 {
+        core.render(&mut block);
+        std::thread::sleep(Duration::from_millis(1));
+        assert!(Instant::now() < deadline);
+    }
+    let first = kept.0.lock().unwrap()["beat122"];
+    assert!((first.bpm.unwrap() - 122.0).abs() < 0.3, "{first:?}");
+    assert!((first.downbeat.unwrap() - 0.35).abs() < 0.03, "{first:?}");
+    assert_eq!(first.key, Some(0), "C major");
+    let second = kept.0.lock().unwrap()["beat128"];
+    assert!((second.bpm.unwrap() - 128.0).abs() < 0.3, "{second:?}");
+
+    // What is known is not measured again.
+    let mut core = playing("beat122");
+    core.set_archive(Box::new(kept));
+    core.render(&mut block);
+    assert!(!core.is_measuring());
 }

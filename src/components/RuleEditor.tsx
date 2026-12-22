@@ -14,6 +14,7 @@ const BLANK: Record<Rule["kind"], Rule> = {
   liked: { kind: "liked", value: true },
   plays: { kind: "plays", op: "atLeast", count: 1, days: null },
   artist: { kind: "artist", name: "", exclude: false },
+  bpm: { kind: "bpm", min: 100, max: 130 },
 };
 
 const field = "h-9 min-w-0 rounded-control border border-hairline-control bg-bg-base px-2 text-[13px]";
@@ -78,6 +79,19 @@ function Condition({ rule, change }: { rule: Rule; change: (rule: Rule) => void 
           />
         </>
       )}
+      {rule.kind === "bpm" &&
+        (["min", "max"] as const).map((end) => (
+          <input
+            key={end}
+            type="number"
+            min={0}
+            aria-label={t(`rules.${end}`)}
+            title={t(`rules.${end}`)}
+            className={`w-24 ${field}`}
+            value={rule[end]}
+            onChange={(e) => change({ ...rule, [end]: Math.max(0, Math.floor(Number(e.target.value))) })}
+          />
+        ))}
       {rule.kind === "artist" && (
         <>
           {select(

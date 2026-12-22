@@ -226,6 +226,7 @@ const MIGRATIONS: &[&str] = &[
     crate::history::SCHEMA,
     crate::queues::SCHEMA,
     crate::rules::SCHEMA,
+    crate::analysis::SCHEMA,
 ];
 
 fn migrate(db: &Connection) -> Result<()> {

@@ -2493,6 +2493,7 @@ dependencies = [
  "rubato",
  "rumqttc",
  "rusqlite",
+ "rustfft",
  "rustls-native-certs",
  "serde",
  "serde_json",

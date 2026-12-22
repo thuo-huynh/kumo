@@ -8,3 +8,6 @@ ffmpeg -f lavfi -i "$SRC" -ar 44100 -c:a aac -b:a 48k -movflags +frag_keyframe+e
 ```
 
 `quiet.webm` is 8 s of a 1 kHz tone at 0.08; `tail.webm` 2 s of 440 Hz and 3 s of silence.
+
+`beat128.webm` (A minor, clicks at 1 kHz, first downbeat at 0.2 s) and `beat122.webm` (C major, clicks at
+3 kHz, first downbeat at 0.35 s) are 34 s with a low thump on every fourth beat.
