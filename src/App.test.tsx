@@ -12,6 +12,7 @@ import { emptyQueue } from "./lib/queue";
 
 const invoke = vi.hoisted(() => vi.fn());
 vi.mock("@tauri-apps/api/core", () => ({ invoke, isTauri: () => false, convertFileSrc: (p: string) => p }));
+vi.mock("@tauri-apps/api/event", () => ({ listen: async () => () => {} }));
 
 const track = (id: string): Track => ({
   videoId: id,
@@ -532,5 +533,23 @@ describe("First run, pasted links, backup", () => {
     open("/settings");
     fireEvent.click(await button("Back up"));
     await vi.waitFor(() => expect(useUi.getState().toasts.at(-1)?.text).toBe("Backed up to C:/Documents/Kumo/b.db"));
+  });
+});
+
+describe("Audio engine", () => {
+  it("plays through the native engine once Settings choose it, and back", async () => {
+    open("/settings");
+    const native = await screen.findByRole("radio", { name: "Native (experimental)" });
+    expect(screen.getByRole("radio", { name: "WebView2 (default)" })).toBeChecked();
+    fireEvent.click(native);
+    await vi.waitFor(() =>
+      expect(called("settings_set").at(-1)).toMatchObject({ settings: { audioEngine: "native" } }),
+    );
+    invoke.mockClear();
+    act(() => usePlayer.getState().playQueue([track("a")]));
+    await vi.waitFor(() => expect(called("engine_load").at(-1)).toMatchObject({ url: "u" }));
+    await vi.waitFor(() => expect(called("engine_play")).not.toHaveLength(0));
+    fireEvent.click(screen.getByRole("radio", { name: "WebView2 (default)" }));
+    await vi.waitFor(() => expect(called("engine_pause").length).toBeGreaterThan(0));
   });
 });

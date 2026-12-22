@@ -1,6 +1,6 @@
 //! Resolves a video id to a playable audio URL. Audio bytes are never stored.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -238,6 +238,8 @@ pub struct CachedResolver<R> {
     ttl: Duration,
     capacity: usize,
     entries: Mutex<HashMap<String, Entry>>,
+    /// The last URLs handed out, with their videos.
+    recent: Mutex<VecDeque<(String, String)>>,
 }
 
 impl<R: StreamResolver> CachedResolver<R> {
@@ -247,6 +249,17 @@ impl<R: StreamResolver> CachedResolver<R> {
             ttl,
             capacity,
             entries: Mutex::new(HashMap::new()),
+            recent: Default::default(),
+        }
+    }
+
+    fn remember(&self, url: &str, video_id: &str) {
+        let mut recent = self.recent.lock().unwrap_or_else(|e| e.into_inner());
+        recent.retain(|(known, _)| known != url);
+        recent.push_back((url.to_string(), video_id.to_string()));
+        // Kept past the cache: a song can outlast its cache entry.
+        if recent.len() > self.capacity {
+            recent.pop_front();
         }
     }
 
@@ -278,12 +291,25 @@ impl<R: StreamResolver> CachedResolver<R> {
         entry.cell.clone()
     }
 
+    /// The video a URL handed out by `resolve` belongs to.
+    pub fn video_of(&self, url: &str) -> Option<String> {
+        let recent = self.recent.lock().unwrap_or_else(|e| e.into_inner());
+        recent
+            .iter()
+            .rev()
+            .find(|(known, _)| known == url)
+            .map(|(_, video)| video.clone())
+    }
+
     /// `fresh` skips a cached URL, for retrying after playback failed.
     pub async fn resolve(&self, video_id: &str, fresh: bool) -> Result<StreamInfo> {
         let cell = self.cell(video_id, fresh);
-        cell.get_or_try_init(|| self.inner.resolve(video_id))
+        let stream = cell
+            .get_or_try_init(|| self.inner.resolve(video_id))
             .await
-            .cloned()
+            .cloned()?;
+        self.remember(&stream.url, video_id);
+        Ok(stream)
     }
 }
 
@@ -363,6 +389,17 @@ mod tests {
         cache.resolve("c", false).await.unwrap();
         assert_eq!(cache.resolve("a", false).await.unwrap().url, "a#0");
         assert_eq!(cache.resolve("b", false).await.unwrap().url, "b#3");
+    }
+
+    #[tokio::test]
+    async fn knows_which_video_a_url_was_for_after_it_left_the_cache() {
+        let cache = cached(0, 2);
+        cache.resolve("a", false).await.unwrap();
+        cache.resolve("b", false).await.unwrap();
+        assert_eq!(cache.video_of("a#0").as_deref(), Some("a"));
+        cache.resolve("c", false).await.unwrap();
+        assert_eq!(cache.video_of("a#0"), None);
+        assert_eq!(cache.video_of("c#2").as_deref(), Some("c"));
     }
 
     #[tokio::test]

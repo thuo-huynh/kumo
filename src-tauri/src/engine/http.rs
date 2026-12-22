@@ -1,0 +1,142 @@
+//! Audio bytes over HTTP Range requests. The client follows the proxy like every other
+//! one in Kumo: through the relay when the user set one, else the Windows proxy.
+
+use std::future::Future;
+use std::pin::Pin;
+use std::time::Duration;
+
+use reqwest::StatusCode;
+
+use super::media::{FetchError, Network, Part};
+use crate::error::{AppError, Code, Result};
+
+pub type NewUrl = Pin<Box<dyn Future<Output = Result<String>> + Send>>;
+
+pub struct Http {
+    client: reqwest::Client,
+    runtime: tokio::runtime::Handle,
+    /// Another URL for the audio an old one served.
+    refresh: Box<dyn Fn(String) -> NewUrl + Send + Sync>,
+}
+
+impl Http {
+    pub fn new(
+        client: reqwest::Client,
+        runtime: tokio::runtime::Handle,
+        refresh: impl Fn(String) -> NewUrl + Send + Sync + 'static,
+    ) -> Self {
+        Self {
+            client,
+            runtime,
+            refresh: Box::new(refresh),
+        }
+    }
+
+    pub fn client() -> Result<reqwest::Client> {
+        reqwest::Client::builder()
+            .connect_timeout(Duration::from_secs(10))
+            .timeout(Duration::from_secs(20))
+            .build()
+            .map_err(|e| AppError::new(Code::Internal, e.to_string()))
+    }
+}
+
+/// The whole length out of `bytes 0-99/1000`.
+fn total(content_range: &str) -> Option<u64> {
+    content_range.rsplit_once('/')?.1.parse().ok()
+}
+
+async fn get(
+    client: &reqwest::Client,
+    url: &str,
+    start: u64,
+    len: u64,
+) -> std::result::Result<Part, FetchError> {
+    // The URL is a credential of sorts, so it stays out of messages.
+    let network = |e: reqwest::Error| FetchError::Network(e.without_url().to_string());
+    let response = client
+        .get(url)
+        .header("Range", format!("bytes={start}-{}", start + len - 1))
+        .send()
+        .await
+        .map_err(network)?;
+    let status = response.status();
+    let range = response
+        .headers()
+        .get("content-range")
+        .and_then(|value| value.to_str().ok())
+        .and_then(total);
+    match status {
+        StatusCode::PARTIAL_CONTENT => {
+            let total =
+                range.ok_or_else(|| FetchError::Failed("No length in the answer".into()))?;
+            let bytes = response.bytes().await.map_err(network)?.to_vec();
+            Ok(Part { bytes, total })
+        }
+        StatusCode::FORBIDDEN | StatusCode::GONE => Err(FetchError::Expired),
+        StatusCode::TOO_MANY_REQUESTS => Err(FetchError::Network(status.to_string())),
+        status if status.is_server_error() => Err(FetchError::Network(status.to_string())),
+        status => Err(FetchError::Failed(format!(
+            "The media server answered {status}"
+        ))),
+    }
+}
+
+impl Network for Http {
+    fn fetch(&self, url: &str, start: u64, len: u64) -> std::result::Result<Part, FetchError> {
+        self.runtime.block_on(get(&self.client, url, start, len))
+    }
+
+    fn refresh(&self, url: &str) -> Result<String> {
+        self.runtime.block_on((self.refresh)(url.to_string()))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::{Read, Write};
+
+    /// Answers each request with the status its path names.
+    fn server() -> String {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = format!("http://{}", listener.local_addr().unwrap());
+        std::thread::spawn(move || {
+            for mut client in listener.incoming().flatten() {
+                let mut request = [0; 2048];
+                let n = client.read(&mut request).unwrap_or(0);
+                let request = String::from_utf8_lossy(&request[..n]).to_lowercase();
+                let status = request.split(['/', ' ']).nth(2).unwrap_or("");
+                let answer = if status == "206" && request.contains("range: bytes=2-5") {
+                    "206 Partial Content\r\nContent-Range: bytes 2-5/10\r\nContent-Length: 4\r\n\r\ncdef"
+                        .to_string()
+                } else {
+                    format!("{status} X\r\nContent-Length: 0\r\n\r\n")
+                };
+                let _ = client.write_all(format!("HTTP/1.1 {answer}").as_bytes());
+            }
+        });
+        address
+    }
+
+    #[test]
+    fn asks_for_a_range_and_tells_an_expired_url_from_a_network_fault() {
+        let runtime = tokio::runtime::Runtime::new().unwrap();
+        let client = reqwest::Client::builder().no_proxy().build().unwrap();
+        let http = Http::new(client, runtime.handle().clone(), |url| {
+            Box::pin(async move { Ok(format!("{url}?again")) })
+        });
+        let base = server();
+        let fetch = |status: &str| http.fetch(&format!("{base}/{status}"), 2, 4);
+        let part = fetch("206").unwrap();
+        assert_eq!((part.bytes.as_slice(), part.total), (&b"cdef"[..], 10));
+        for status in ["403", "410"] {
+            assert!(matches!(fetch(status), Err(FetchError::Expired)));
+        }
+        for status in ["429", "503"] {
+            assert!(matches!(fetch(status), Err(FetchError::Network(_))));
+        }
+        assert!(matches!(fetch("404"), Err(FetchError::Failed(_))));
+        assert_eq!(http.refresh("u").unwrap(), "u?again");
+    }
+}

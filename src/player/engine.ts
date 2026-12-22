@@ -1,3 +1,5 @@
+import type { ErrorCode } from "../lib/api";
+
 export type EngineEvent =
   | "ended"
   | "timeupdate"
@@ -18,6 +20,10 @@ export interface AudioEngine {
   getDuration(): number;
   /** Why the last load or play failed, for the log. */
   getError(): string;
+  /** The kind of failure, when the engine can tell. */
+  getErrorCode?(): ErrorCode | undefined;
+  /** Lets go of the stream, when another engine takes over. */
+  release?(): void;
   on(event: EngineEvent, handler: () => void): void;
 }
 
@@ -52,6 +58,12 @@ export class HtmlAudioEngine implements AudioEngine {
 
   setMuted(muted: boolean) {
     this.audio.muted = muted;
+  }
+
+  release() {
+    // A loaded element would keep the WebView's media session, and the media keys.
+    this.audio.removeAttribute("src");
+    this.audio.load();
   }
 
   getPosition() {

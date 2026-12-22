@@ -30,6 +30,15 @@ pub enum AccentMode {
     Album,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum AudioEngine {
+    #[default]
+    Webview,
+    /// The Rust engine (ADR-0006).
+    Native,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Settings {
@@ -66,6 +75,7 @@ pub struct Settings {
     pub skip_explicit: bool,
     /// The first-run screen has been seen.
     pub welcomed: bool,
+    pub audio_engine: AudioEngine,
 }
 
 /// Applies the stored fields one at a time, so a bad one cannot reset the others.

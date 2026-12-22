@@ -13,7 +13,7 @@ import { toast } from "../stores/ui";
 import { PageTitle, secondaryButton } from "../components/ui";
 
 /** Native radios give arrow-key navigation and grouping for free. */
-function Choice<K extends "language" | "theme" | "accentMode">({
+function Choice<K extends "language" | "theme" | "accentMode" | "audioEngine">({
   name,
   label,
   options,
@@ -177,6 +177,15 @@ export default function Settings() {
       </label>
       <Toggle name="compact" label={t("settings.compact")} />
       <Group title={t("settings.playback")} />
+      <Choice
+        name="audioEngine"
+        label={t("settings.audioEngine")}
+        options={[
+          ["webview", t("settings.engineWebview")],
+          ["native", t("settings.engineNative")],
+        ]}
+      />
+      <p className="mt-2 max-w-xl text-[13px] text-fg-tertiary">{t("settings.engineHint")}</p>
       <Toggle name="sponsorBlock" label={t("settings.sponsorBlock")} />
       <Toggle name="skipExplicit" label={t("settings.skipExplicit")} />
       <Blocked />

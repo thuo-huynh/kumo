@@ -10,3 +10,8 @@ This product includes software developed by shadesofdeath.
 Giấy phép đầy đủ: [LICENSES/ShadeTube-BSD-4-Clause.txt](LICENSES/ShadeTube-BSD-4-Clause.txt).
 
 Fonts Bricolage Grotesque và JetBrains Mono: SIL Open Font License 1.1 (xem `assets/fonts/OFL.txt` khi được thêm vào).
+
+Engine audio native (ADR-0006):
+
+- libopus (mã nguồn đóng gói trong crate `opusic-sys`), giấy phép BSD-3-Clause, Copyright Xiph.Org, Skype, Octasic, Jean-Marc Valin, Timothy B. Terriberry, CSIRO, Gregory Maxwell, Mark Borgerding, Erik de Castro Lopo.
+- Symphonia, giấy phép MPL-2.0: https://github.com/pdeljanov/Symphonia

@@ -92,7 +92,7 @@ export function connectTaskbarButtons({ usePlayer }: Player, send = api.playback
   });
 }
 
-/** Controls from the tray, the taskbar and the sound output watcher. */
+/** Controls from the tray, the taskbar, the media keys and the sound output watcher. */
 export function connectTray({ usePlayer }: Player) {
   if (!isTauri()) return;
   void listen<string>("player-action", ({ payload }) => {
@@ -100,8 +100,12 @@ export function connectTray({ usePlayer }: Player) {
     if (payload === "next") usePlayer.getState().next();
     if (payload === "previous") usePlayer.getState().previous();
     const { status } = usePlayer.getState();
-    if (payload === "pause" && (status === "playing" || status === "loading")) usePlayer.getState().toggle();
+    const playing = status === "playing" || status === "loading";
+    if (payload === "play" && !playing) usePlayer.getState().toggle();
+    if (payload === "pause" && playing) usePlayer.getState().toggle();
   });
+  // Dragging the position in the media flyout.
+  void listen<number>("player-seek", ({ payload }) => usePlayer.getState().seek(payload));
 }
 
 /** A notification when a different Track starts, if Settings ask for it. */
