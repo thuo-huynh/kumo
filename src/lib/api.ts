@@ -248,6 +248,12 @@ export interface OutputDevice {
   name: string;
 }
 
+export interface Headphones {
+  profiles: { id: number; name: string }[];
+  /** Device id to profile id. */
+  devices: Record<string, number>;
+}
+
 export interface StreamInfo {
   url: string;
   mimeType: string;
@@ -344,6 +350,11 @@ export const api = {
   engineSeek: (seconds: number, session: number) => call<void>("engine_seek", { seconds, session }),
   engineVolume: (volume: number) => call<void>("engine_volume", { volume }),
   outputDevices: () => call<OutputDevice[]>("output_devices"),
+  headphones: () => call<Headphones>("headphones_list"),
+  importHeadphones: (name: string, source: string) => call<number>("headphones_import", { name, source }),
+  deleteHeadphones: (id: number) => call<void>("headphones_delete", { id }),
+  assignHeadphones: (deviceId: string, profileId: number | null) =>
+    call<void>("headphones_assign", { deviceId, profileId }),
   mediaControls: (now: NowPlayingInfo | null) => call<void>("media_controls", { now }),
   remoteStatus: () => call<RemoteStatus>("remote_status"),
   setRemoteEnabled: (enabled: boolean) => call<RemoteStatus>("remote_set_enabled", { enabled }),

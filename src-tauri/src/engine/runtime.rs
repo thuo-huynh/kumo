@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 
 use serde::Serialize;
 
-use super::core::{Core, Event};
+use super::core::{Core, Event, Processor};
 use super::media::{Limits, Network};
 use super::sink::{Sink, Want};
 use crate::error::{Code, Result};
@@ -315,10 +315,24 @@ pub fn spawn(
     open: impl FnMut(&Want) -> Result<Box<dyn Sink>> + Send + 'static,
     report: impl Fn(Report) + Send + 'static,
 ) -> Sender<Command> {
+    spawn_with(network, Vec::new(), open, report)
+}
+
+/// `spawn`, with these on the way out, in this order.
+pub fn spawn_with(
+    network: Arc<dyn Network>,
+    processors: Vec<Box<dyn Processor>>,
+    open: impl FnMut(&Want) -> Result<Box<dyn Sink>> + Send + 'static,
+    report: impl Fn(Report) + Send + 'static,
+) -> Sender<Command> {
     let (sender, commands) = channel();
     std::thread::spawn(move || {
+        let mut core = Core::new(network, Limits::default(), 48_000);
+        for processor in processors {
+            core.add_processor(processor);
+        }
         Runtime {
-            core: Core::new(network, Limits::default(), 48_000),
+            core,
             open: Box::new(open),
             sink: None,
             report: Box::new(report),

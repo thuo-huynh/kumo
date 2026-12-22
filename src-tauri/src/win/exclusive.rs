@@ -37,6 +37,8 @@ pub struct ExclusiveSink {
     rate: u32,
     stop: Arc<AtomicBool>,
     thread: Option<std::thread::JoinHandle<()>>,
+    /// The id of the device opened.
+    device: String,
 }
 
 impl ExclusiveSink {
@@ -58,13 +60,18 @@ impl ExclusiveSink {
                 controls.broken.store(true, Ordering::Release);
             }
         });
-        answer.recv().map_err(refused)??;
+        let device = answer.recv().map_err(refused)??;
         Ok(Self {
             feed,
             rate,
             stop,
             thread: Some(thread),
+            device,
         })
+    }
+
+    pub fn device(&self) -> &str {
+        &self.device
     }
 }
 
@@ -84,7 +91,7 @@ fn run(
     mut ring: rtrb::Consumer<f32>,
     controls: &Controls,
     stop: &AtomicBool,
-    opened: &Sender<Result<()>>,
+    opened: &Sender<Result<String>>,
 ) -> Result<()> {
     initialize_mta().ok().map_err(refused)?;
     let device = find(id)?;
@@ -131,7 +138,7 @@ fn run(
     let mut samples = Vec::new();
     let mut bytes = Vec::new();
     let mut started = false;
-    let _ = opened.send(Ok(()));
+    let _ = opened.send(Ok(device.get_id().map_err(refused)?));
     while !stop.load(Ordering::Acquire) {
         let frames = client.get_available_space_in_frames().map_err(refused)? as usize;
         samples.resize(frames * CHANNELS, 0.0f32);

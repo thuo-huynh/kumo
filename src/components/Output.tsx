@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 import { api, toApiError, type OutputDevice, type Settings } from "../lib/api";
 import { updateSettings, useSettings } from "../stores/settings";
 import { toast } from "../stores/ui";
+import { HeadphoneSettings } from "./Headphones";
 
 /** The outputs present now, kept up to date as they are plugged and unplugged. */
 export function useOutputDevices(enabled: boolean) {
@@ -66,6 +67,7 @@ export function OutputSettings() {
         />
         {t("sound.exclusive")}
       </label>
+      <HeadphoneSettings devices={devices ?? []} />
     </div>
   );
 }

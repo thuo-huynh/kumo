@@ -1,10 +1,14 @@
 //! The engine's commands. They are not `async`, so they arrive in the order sent.
 
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::Sender;
 use std::sync::{Arc, Mutex};
 
 use tauri::{AppHandle, Emitter, Manager, State};
 
+use super::core::Processor;
+use super::correction::{Correction, Selected};
+use super::crossfeed::Crossfeed;
 use super::http::{Http, NewUrl};
 use super::runtime::{self, Command};
 use super::sink::{self, CpalSink, Sink, Want};
@@ -15,7 +19,16 @@ use crate::AppState;
 
 /// The engine thread, started by the first command.
 #[derive(Default)]
-pub struct Handle(Mutex<Option<Sender<Command>>>);
+pub struct Handle(Mutex<Option<Sender<Command>>>, Tone);
+
+/// What the processors are set to, changed from outside the engine thread.
+#[derive(Default, Clone)]
+struct Tone {
+    crossfeed: Arc<AtomicBool>,
+    correction: Selected,
+    /// The id of the output device in use.
+    device: Arc<Mutex<String>>,
+}
 
 fn new_url(app: AppHandle, old: String) -> NewUrl {
     Box::pin(async move {
@@ -36,24 +49,72 @@ fn start(app: AppHandle) -> Result<Sender<Command>> {
         move |old| new_url(refresher.clone(), old),
     );
     let settings = app.state::<AppState>().settings.get();
-    let sender = runtime::spawn(Arc::new(network), open, move |report| {
+    let tone = app.state::<Handle>().1.clone();
+    tone.crossfeed.store(settings.crossfeed, Ordering::Relaxed);
+    // An equalizer goes between these two.
+    let processors: Vec<Box<dyn Processor>> = vec![
+        Box::new(Correction::new(tone.correction.clone())),
+        Box::new(Crossfeed::new(tone.crossfeed.clone())),
+    ];
+    let tuned = app.clone();
+    let open = move |want: &Want| {
+        let (sink, device) = open(want)?;
+        *tuned
+            .state::<Handle>()
+            .1
+            .device
+            .lock()
+            .unwrap_or_else(|e| e.into_inner()) = device;
+        retune(&tuned);
+        Ok(sink)
+    };
+    let sender = runtime::spawn_with(Arc::new(network), processors, open, move |report| {
         let _ = app.emit("engine", report);
     });
     let _ = sender.send(output_command(&settings));
     Ok(sender)
 }
 
-/// The device and mode asked for, or the shared default when they cannot be had.
-fn open(want: &Want) -> Result<Box<dyn Sink>> {
+/// The device and mode asked for, or the shared default when they cannot be had; with
+/// the id of the device opened.
+fn open(want: &Want) -> Result<(Box<dyn Sink>, String)> {
     let device = want.device.as_deref();
     #[cfg(windows)]
     if want.exclusive {
         match crate::win::exclusive::ExclusiveSink::open(device, want.rate) {
-            Ok(sink) => return Ok(Box::new(sink)),
+            Ok(sink) => {
+                let id = sink.device().to_string();
+                return Ok((Box::new(sink), id));
+            }
             Err(e) => tracing::warn!("exclusive mode: {e}"),
         }
     }
-    Ok(Box::new(CpalSink::open(device)?))
+    let sink = CpalSink::open(device)?;
+    let id = sink.device().to_string();
+    Ok((Box::new(sink), id))
+}
+
+/// Gives the device in use its headphone profile.
+pub fn retune(app: &AppHandle) {
+    let tone = &app.state::<Handle>().1;
+    let device = tone
+        .device
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .clone();
+    let profile = app
+        .state::<AppState>()
+        .library
+        .profile_for(&device)
+        .unwrap_or_else(|e| {
+            tracing::warn!("headphone profile: {e}");
+            None
+        });
+    let mut selected = tone.correction.lock().unwrap_or_else(|e| e.into_inner());
+    // The same profile read again is not a change.
+    if selected.as_deref() != profile.as_deref() {
+        *selected = profile;
+    }
 }
 
 fn output_command(settings: &Settings) -> Command {
@@ -75,6 +136,10 @@ fn notify(app: &AppHandle, command: Command) {
 /// Settings were saved, or devices came or went.
 pub fn apply(app: &AppHandle) {
     let settings = app.state::<AppState>().settings.get();
+    app.state::<Handle>()
+        .1
+        .crossfeed
+        .store(settings.crossfeed, Ordering::Relaxed);
     notify(app, output_command(&settings));
 }
 

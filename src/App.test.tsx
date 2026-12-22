@@ -694,3 +694,36 @@ describe("Codec badge", () => {
     expect(screen.queryByTestId("codec-badge")).not.toBeInTheDocument();
   });
 });
+
+describe("Headphones", () => {
+  beforeEach(() => {
+    replies.output_devices = [{ id: "usb", name: "USB headset" }];
+    replies.headphones_list = { profiles: [{ id: 1, name: "HD 600" }], devices: {} };
+    useSettings.setState({ audioEngine: "native" });
+  });
+
+  it("turns crossfeed on and gives a device a profile", async () => {
+    open("/settings");
+    fireEvent.click(await screen.findByRole("checkbox", { name: "Headphone crossfeed" }));
+    await vi.waitFor(() => expect(called("settings_set").at(-1)).toMatchObject({ settings: { crossfeed: true } }));
+    fireEvent.change(await screen.findByRole("combobox", { name: "Profile for USB headset" }), {
+      target: { value: "1" },
+    });
+    await vi.waitFor(() => expect(called("headphones_assign")).toEqual([{ deviceId: "usb", profileId: 1 }]));
+  });
+
+  it("imports a file, and says why a broken one is refused", async () => {
+    replies.headphones_import = { code: "invalid_input", message: "Line 2: unreadable filter" };
+    open("/settings");
+    const pick = async () =>
+      fireEvent.change(await screen.findByLabelText("Import a profile"), {
+        target: { files: [new File(["Preamp: -1 dB\nFilter: ?"], "My cans.txt")] },
+      });
+    await pick();
+    expect(await screen.findByText(/Line 2: unreadable filter/)).toBeInTheDocument();
+    expect(called("headphones_import")).toEqual([{ name: "My cans", source: "Preamp: -1 dB\nFilter: ?" }]);
+    replies.headphones_import = 2;
+    await pick();
+    expect(await screen.findByText("Imported My cans")).toBeInTheDocument();
+  });
+});
