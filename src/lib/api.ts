@@ -146,6 +146,8 @@ export interface Settings {
   /** Empty follows Windows, "direct" ignores it, else http:// or socks5://. */
   proxy: string;
   skipExplicit: boolean;
+  /** "native" is the Rust engine (ADR-0006). */
+  audioEngine: "webview" | "native";
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -171,6 +173,7 @@ export const DEFAULT_SETTINGS: Settings = {
   welcomed: false,
   proxy: "",
   skipExplicit: false,
+  audioEngine: "webview",
 };
 
 export interface Accent {
@@ -300,6 +303,11 @@ export const api = {
   sponsorSegments: (videoId: string) => call<Segment[]>("sponsor_segments", { videoId }),
   exportBackup: () => call<string>("backup_export"),
   restoreBackup: (data: Uint8Array) => call<void>("backup_restore", { data: Array.from(data) }),
+  engineLoad: (url: string, session: number) => call<void>("engine_load", { url, session }),
+  enginePlay: () => call<void>("engine_play"),
+  enginePause: () => call<void>("engine_pause"),
+  engineSeek: (seconds: number, session: number) => call<void>("engine_seek", { seconds, session }),
+  engineVolume: (volume: number) => call<void>("engine_volume", { volume }),
   accentFromCover: (coverUrl: string, mode: "dark" | "light") =>
     call<Accent>("accent_from_cover", { coverUrl, mode }),
 };

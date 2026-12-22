@@ -1,0 +1,118 @@
+import type { AudioEngine, EngineEvent } from "./engine";
+
+export type EngineKind = "webview" | "native";
+
+const EVENTS: EngineEvent[] = [
+  "ended",
+  "timeupdate",
+  "loadedmetadata",
+  "durationchange",
+  "playing",
+  "waiting",
+  "error",
+];
+
+/**
+ * The engine chosen in Settings, behind one `AudioEngine`, so the Player never
+ * knows which it has. A change carries the stream and its position across.
+ */
+export class SwitchableEngine implements AudioEngine {
+  private engines = new Map<EngineKind, AudioEngine>();
+  private handlers = new Map<EngineEvent, (() => void)[]>();
+  private kind: EngineKind = "webview";
+  private url = "";
+  private wantPlay = false;
+  private volume = 1;
+  private muted = false;
+
+  constructor(private make: Record<EngineKind, () => AudioEngine>) {}
+
+  private get active(): AudioEngine {
+    let engine = this.engines.get(this.kind);
+    if (!engine) {
+      const made = this.make[this.kind]();
+      for (const event of EVENTS) {
+        // The one switched away from stays quiet.
+        made.on(event, () => this.engines.get(this.kind) === made && this.emit(event));
+      }
+      this.engines.set(this.kind, made);
+      engine = made;
+    }
+    return engine;
+  }
+
+  private emit(event: EngineEvent) {
+    if (event === "ended") this.wantPlay = false;
+    for (const handler of this.handlers.get(event) ?? []) handler();
+  }
+
+  select(kind: EngineKind) {
+    if (kind === this.kind) return;
+    let position = 0;
+    const old = this.engines.get(this.kind);
+    if (old) {
+      position = old.getPosition();
+      old.pause();
+    }
+    this.kind = kind;
+    if (!this.url) return;
+    const next = this.active;
+    next.setVolume(this.volume);
+    next.setMuted(this.muted);
+    next.load(this.url);
+    if (position > 0) next.seek(position);
+    if (this.wantPlay) next.play().catch(() => this.emit("error"));
+  }
+
+  load(url: string) {
+    this.url = url;
+    const engine = this.active;
+    engine.setVolume(this.volume);
+    engine.setMuted(this.muted);
+    engine.load(url);
+  }
+
+  play() {
+    this.wantPlay = true;
+    return this.active.play();
+  }
+
+  pause() {
+    this.wantPlay = false;
+    this.engines.get(this.kind)?.pause();
+  }
+
+  seek(sec: number) {
+    this.active.seek(sec);
+  }
+
+  setVolume(volume: number) {
+    this.volume = volume;
+    this.engines.get(this.kind)?.setVolume(volume);
+  }
+
+  setMuted(muted: boolean) {
+    this.muted = muted;
+    this.engines.get(this.kind)?.setMuted(muted);
+  }
+
+  getPosition() {
+    return this.engines.get(this.kind)?.getPosition() ?? 0;
+  }
+
+  getDuration() {
+    return this.engines.get(this.kind)?.getDuration() ?? 0;
+  }
+
+  getError() {
+    return this.engines.get(this.kind)?.getError() ?? "";
+  }
+
+  getErrorCode() {
+    return this.engines.get(this.kind)?.getErrorCode?.();
+  }
+
+  on(event: EngineEvent, handler: () => void) {
+    this.handlers.set(event, [...(this.handlers.get(event) ?? []), handler]);
+  }
+}

@@ -1,0 +1,306 @@
+//! The engine core: fixtures and commands in, frames and events out, no device.
+
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+use kumo_lib::engine::core::{Core, Event, Processor};
+use kumo_lib::engine::media::{FetchError, Limits, Network, Part};
+use kumo_lib::engine::runtime::{self, Command, Report};
+use kumo_lib::engine::sink::Sink;
+use kumo_lib::error::{AppError, Code};
+
+const OPUS: &[u8] = include_bytes!("fixtures/audio/steps.webm");
+const AAC: &[u8] = include_bytes!("fixtures/audio/steps.m4a");
+const RATE: u32 = 48_000;
+const LIMITS: Limits = Limits {
+    chunk: 4096,
+    keep: 64,
+    retries: &[Duration::from_millis(1), Duration::from_millis(1)],
+};
+
+/// Serves the fixture named by the URL.
+#[derive(Default)]
+struct Files {
+    /// The byte offsets asked for.
+    asked: Mutex<Vec<u64>>,
+}
+
+impl Network for Files {
+    fn fetch(&self, url: &str, start: u64, len: u64) -> Result<Part, FetchError> {
+        self.asked.lock().unwrap().push(start);
+        let file = match url {
+            "opus" => OPUS,
+            "aac" => AAC,
+            "junk" => &[7u8; 9000],
+            _ => return Err(FetchError::Failed("no such file".into())),
+        };
+        let from = (start as usize).min(file.len());
+        let to = (from + len as usize).min(file.len());
+        Ok(Part {
+            bytes: file[from..to].to_vec(),
+            total: file.len() as u64,
+        })
+    }
+
+    fn refresh(&self, _url: &str) -> Result<String, AppError> {
+        Err(AppError::new(Code::Stream, "no other URL"))
+    }
+}
+
+fn core(network: Arc<dyn Network>) -> Core {
+    Core::new(network, LIMITS, RATE)
+}
+
+fn playing(url: &str) -> Core {
+    let mut core = core(Arc::new(Files::default()));
+    core.load(url.into());
+    core.play();
+    core
+}
+
+/// Renders until `seconds` of frames came out, or the stream ended or failed.
+fn render(core: &mut Core, seconds: f64) -> (Vec<f32>, Vec<Event>) {
+    let wanted = (seconds * f64::from(core.rate())) as usize * 2;
+    let (mut out, mut events) = (Vec::new(), Vec::new());
+    let mut block = [0.0f32; 960];
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while out.len() < wanted {
+        let len = block.len().min(wanted - out.len());
+        let frames = core.render(&mut block[..len]);
+        out.extend_from_slice(&block[..frames * 2]);
+        events.extend(core.take_events());
+        if events
+            .iter()
+            .any(|e| matches!(e, Event::Ended | Event::Failed(_)))
+        {
+            break;
+        }
+        if frames == 0 {
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        assert!(Instant::now() < deadline, "stuck: {events:?}");
+    }
+    (out, events)
+}
+
+/// The tone in `seconds..seconds + 0.2` of the frames, from the left channel.
+fn hertz(frames: &[f32], seconds: f64) -> f64 {
+    let from = (seconds * f64::from(RATE)) as usize * 2;
+    let window: Vec<f32> = frames[from..from + RATE as usize / 5 * 2]
+        .iter()
+        .step_by(2)
+        .copied()
+        .collect();
+    let rises = window.windows(2).filter(|w| w[0] <= 0.0 && w[1] > 0.0);
+    rises.count() as f64 * 5.0
+}
+
+fn has(events: &[Event], wanted: fn(&Event) -> bool) -> bool {
+    events.iter().any(wanted)
+}
+
+#[test]
+fn decodes_opus_and_aac_to_the_output_rate_and_ends() {
+    for url in ["opus", "aac"] {
+        let mut core = playing(url);
+        let (frames, events) = render(&mut core, 20.0);
+        let seconds = frames.len() as f64 / 2.0 / f64::from(RATE);
+        assert!((seconds - 12.0).abs() < 0.1, "{url}: {seconds}");
+        assert!((core.duration() - 12.0).abs() < 0.1, "{url}");
+        for second in [0, 3, 11] {
+            let expected = 200.0 * f64::from(second + 1);
+            let heard = hertz(&frames, f64::from(second) + 0.4);
+            assert!((heard - expected).abs() <= 10.0, "{url} {second}: {heard}");
+        }
+        // Both channels carry the mono source.
+        assert!(frames.chunks(2).all(|f| f[0] == f[1]), "{url}");
+        assert!(has(&events, |e| matches!(e, Event::LoadedMetadata)));
+        assert!(has(&events, |e| matches!(e, Event::Playing)));
+        assert!(matches!(events.last(), Some(Event::Ended)), "{events:?}");
+        assert!(!core.is_playing());
+
+        // Play after the end starts over.
+        core.play();
+        let (frames, _) = render(&mut core, 0.5);
+        assert!((hertz(&frames, 0.2) - 200.0).abs() <= 10.0, "{url}");
+    }
+}
+
+#[test]
+fn seeks_forward_and_back_to_the_asked_position() {
+    for url in ["opus", "aac"] {
+        let mut core = playing(url);
+        render(&mut core, 0.5);
+        for target in [8.3, 2.3, 10.3, 0.0] {
+            core.seek(target);
+            assert_eq!(core.position(), target);
+            let (frames, events) = render(&mut core, 0.5);
+            let expected = 200.0 * (target.floor() + 1.0);
+            let heard = hertz(&frames, 0.2);
+            assert!(
+                (heard - expected).abs() <= 10.0,
+                "{url} {target}: {heard} Hz"
+            );
+            assert!((core.position() - target - 0.5).abs() < 0.01);
+            assert!(has(&events, |e| matches!(e, Event::Playing)));
+        }
+        // The next tone starts where it should, to within a few hundredths.
+        core.seek(4.0 - 0.3);
+        let (frames, _) = render(&mut core, 0.6);
+        let at = |from: f64| {
+            let from = (from * f64::from(RATE)) as usize;
+            let rises = (from..from + 2400)
+                .filter(|&i| frames[i * 2] <= 0.0 && frames[i * 2 + 2] > 0.0)
+                .count();
+            rises * 20
+        };
+        assert!(at(0.2).abs_diff(800) <= 40, "{url}: {}", at(0.2));
+        assert!(at(0.35).abs_diff(1000) <= 40, "{url}: {}", at(0.35));
+        core.seek(99.0);
+        let (_, events) = render(&mut core, 1.0);
+        assert!(has(&events, |e| matches!(e, Event::Ended)), "{url}");
+    }
+}
+
+#[test]
+fn a_paused_core_says_nothing_and_resumes_where_it_was() {
+    let mut core = playing("opus");
+    render(&mut core, 0.5);
+    core.pause();
+    let mut block = [0.0f32; 960];
+    assert_eq!(core.render(&mut block), 0);
+    assert_eq!(core.position(), 0.5);
+    core.play();
+    let (_, events) = render(&mut core, 0.5);
+    assert!(has(&events, |e| matches!(e, Event::Playing)));
+    assert_eq!(core.position(), 1.0);
+}
+
+#[test]
+fn unreadable_and_missing_audio_fail() {
+    for url in ["junk", "nothing"] {
+        let mut core = playing(url);
+        let (frames, events) = render(&mut core, 1.0);
+        assert!(frames.is_empty());
+        let Some(Event::Failed(error)) = events.last() else {
+            panic!("{url}: {events:?}");
+        };
+        assert_eq!(error.code, Code::Stream, "{url}");
+        assert!(!core.is_loading());
+    }
+}
+
+/// What an equalizer or the visualizer feed will do.
+struct Halve(Arc<Mutex<usize>>);
+
+impl Processor for Halve {
+    fn process(&mut self, frames: &mut [f32]) {
+        *self.0.lock().unwrap() += frames.len() / 2;
+        frames.iter_mut().for_each(|s| *s *= 0.5);
+    }
+}
+
+#[test]
+fn processors_see_and_change_every_frame() {
+    let seen = Arc::new(Mutex::new(0));
+    let mut plain = playing("opus");
+    let mut core = playing("opus");
+    core.add_processor(Box::new(Halve(seen.clone())));
+    let (loud, _) = render(&mut plain, 0.5);
+    let (quiet, _) = render(&mut core, 0.5);
+    assert_eq!(*seen.lock().unwrap(), RATE as usize / 2);
+    assert!(loud.iter().zip(&quiet).all(|(a, b)| a * 0.5 == *b));
+}
+
+/// Plays 100 ms each time the engine asks for room.
+struct Memory {
+    queued: Arc<Mutex<usize>>,
+    played: Arc<Mutex<usize>>,
+}
+
+impl Sink for Memory {
+    fn rate(&self) -> u32 {
+        RATE
+    }
+    fn free(&self) -> usize {
+        let mut queued = self.queued.lock().unwrap();
+        let heard = (*queued).min(4800);
+        *queued -= heard;
+        *self.played.lock().unwrap() += heard;
+        9600 - *queued
+    }
+    fn queued(&self) -> usize {
+        *self.queued.lock().unwrap()
+    }
+    fn write(&mut self, frames: &[f32]) {
+        *self.queued.lock().unwrap() += frames.len() / 2;
+    }
+    fn flush(&mut self) {
+        *self.queued.lock().unwrap() = 0;
+    }
+    fn set_paused(&mut self, _: bool) {}
+    fn idle(&mut self) {}
+    fn set_volume(&mut self, _: f32) {}
+    fn broken(&self) -> bool {
+        false
+    }
+}
+
+#[test]
+fn the_engine_thread_reports_what_is_heard_and_ends_after_the_last_of_it() {
+    let played = Arc::new(Mutex::new(0));
+    let (report, reports) = std::sync::mpsc::channel();
+    let heard = played.clone();
+    let commands = runtime::spawn(
+        Arc::new(Files::default()),
+        move || {
+            Ok(Box::new(Memory {
+                queued: Default::default(),
+                played: heard.clone(),
+            }) as Box<dyn Sink>)
+        },
+        move |r: Report| {
+            let _ = report.send(r);
+        },
+    );
+    let send = |c| commands.send(c).unwrap();
+    send(Command::Load {
+        url: "opus".into(),
+        session: 7,
+    });
+    send(Command::Play);
+    let mut all = Vec::new();
+    let next = |all: &mut Vec<Report>| {
+        let report = reports.recv_timeout(Duration::from_secs(10)).unwrap();
+        all.push(report.clone());
+        report
+    };
+    while next(&mut all).kind != "ended" {}
+    assert!(all.iter().all(|r| r.session == 7));
+    for kind in ["loadedmetadata", "durationchange", "playing", "timeupdate"] {
+        assert!(all.iter().any(|r| r.kind == kind), "{kind}");
+    }
+    let last = all.last().unwrap();
+    assert!((last.position - 12.0).abs() < 0.1, "{}", last.position);
+    assert!((*played.lock().unwrap() as f64 / f64::from(RATE) - 12.0).abs() < 0.1);
+    assert!(all
+        .windows(2)
+        .all(|w| w[1].position >= w[0].position - 0.25));
+
+    send(Command::Seek {
+        seconds: 6.0,
+        session: 8,
+    });
+    send(Command::Play);
+    let report = loop {
+        let report = next(&mut all);
+        if report.session == 8 && report.kind == "timeupdate" {
+            break report;
+        }
+    };
+    assert!(
+        (5.99..=12.1).contains(&report.position),
+        "{}",
+        report.position
+    );
+}

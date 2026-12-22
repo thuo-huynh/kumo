@@ -5,6 +5,7 @@ mod commands;
 pub mod covers;
 pub mod credits;
 mod desktop;
+pub mod engine;
 pub mod error;
 pub mod library;
 pub mod lyrics;
@@ -176,6 +177,7 @@ pub fn run() {
                 data_dir,
                 relay,
             });
+            app.manage(engine::ipc::Handle::default());
             // Made here, not from the config, so it can be given the proxy.
             let config = app
                 .config()

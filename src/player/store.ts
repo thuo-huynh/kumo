@@ -2,7 +2,10 @@ import { create } from "zustand";
 import { api, toApiError, type ApiError, type StreamInfo, type Track } from "../lib/api";
 import { isSkipped } from "../lib/blocks";
 import * as q from "../lib/queue";
+import { useSettings } from "../stores/settings";
 import { HtmlAudioEngine, type AudioEngine } from "./engine";
+import { NativeAudioEngine } from "./native";
+import { SwitchableEngine } from "./switch";
 
 export type PlayerStatus = "idle" | "loading" | "playing" | "paused" | "error";
 
@@ -140,7 +143,12 @@ export function createPlayer(
     engine.on("loadedmetadata", () => loaded && syncProgress());
     engine.on("playing", () => loaded && set({ status: "playing", error: null }));
     engine.on("waiting", () => loaded && wantPlay && set({ status: "loading" }));
-    engine.on("error", () => loaded && fail({ code: "stream", message: engine.getError() || "Audio playback failed" }));
+    engine.on(
+      "error",
+      () =>
+        loaded &&
+        fail({ code: engine.getErrorCode?.() ?? "stream", message: engine.getError() || "Audio playback failed" }),
+    );
     engine.on("ended", () => {
       if (!loaded) return;
       const { queue } = get();
@@ -274,8 +282,14 @@ export function createPlayer(
   return { usePlayer, useProgress };
 }
 
+const engine = new SwitchableEngine({
+  webview: () => new HtmlAudioEngine(),
+  native: () => new NativeAudioEngine(),
+});
+useSettings.subscribe((settings) => engine.select(settings.audioEngine));
+
 export const { usePlayer, useProgress } = createPlayer(
-  new HtmlAudioEngine(),
+  engine,
   api.resolveStream,
   api.playbackFailed,
   isSkipped,
