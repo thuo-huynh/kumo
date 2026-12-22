@@ -138,6 +138,7 @@ export default function Settings() {
   const version = info.data?.version ?? "";
   const autostart = useSettings((s) => s.autostart);
   const engine = useSettings((s) => s.audioEngine);
+  const crossfade = useSettings((s) => s.crossfadeSec);
   return (
     <>
       <PageTitle>{t("settings.title")}</PageTitle>
@@ -192,6 +193,19 @@ export default function Settings() {
       />
       <p className="mt-2 max-w-xl text-[13px] text-fg-tertiary">{t("settings.engineHint")}</p>
       <Toggle name="normalize" label={t("settings.normalize")} disabled={engine !== "native"} />
+      <label className={`mt-4 flex items-center gap-2 ${engine === "native" ? "" : "text-fg-disabled"}`}>
+        {t("settings.crossfade")}
+        <input
+          type="range"
+          min={0}
+          max={12}
+          step={1}
+          disabled={engine !== "native"}
+          value={crossfade}
+          onChange={(e) => void updateSettings({ crossfadeSec: Number(e.target.value) })}
+        />
+        {crossfade ? t("settings.seconds", { count: crossfade }) : t("settings.off")}
+      </label>
       <Equalizer />
       <Toggle name="sponsorBlock" label={t("settings.sponsorBlock")} />
       <Toggle name="skipExplicit" label={t("settings.skipExplicit")} />

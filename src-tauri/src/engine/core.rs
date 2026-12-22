@@ -9,7 +9,7 @@ use super::job::Job;
 use super::limiter::Limiter;
 use super::loudness::Meter;
 use super::media::{Limits, Network};
-use super::sound::Sound;
+use super::sound::{Sound, Transition};
 use super::stream::{Source, Stream};
 use crate::error::AppError;
 
@@ -18,6 +18,8 @@ use crate::error::AppError;
 const HOLD: f64 = 10.0;
 /// Seconds to move the normalization gain by 20 dB once a Track is being heard.
 const GLIDE: f32 = 3.0;
+/// The longest crossfade, in seconds.
+const MAX_FADE: f64 = 12.0;
 
 #[derive(Debug, Clone)]
 pub enum Event {
@@ -39,6 +41,14 @@ pub enum Event {
     },
 }
 
+/// The Track on its way out, still heard under the one coming in.
+struct Fade {
+    old: Stream,
+    /// Frames in all, and mixed so far.
+    length: usize,
+    done: usize,
+}
+
 /// Something that reads or changes the frames on their way out, on the engine thread.
 pub trait Processor: Send {
     /// Stereo interleaved.
@@ -51,6 +61,8 @@ pub struct Core {
     source: Source,
     current: Option<Stream>,
     next: Option<Stream>,
+    transition: Transition,
+    fade: Option<Fade>,
     hold: f64,
     playing: bool,
     /// `Playing` was sent for the frames now coming out.
@@ -132,6 +144,8 @@ impl Core {
             },
             current: None,
             next: None,
+            transition: Transition::default(),
+            fade: None,
             hold: HOLD,
             playing: false,
             announced: false,
@@ -188,13 +202,15 @@ impl Core {
     }
 
     /// The stream to carry on with when the loaded one ends; `None` takes it back.
-    pub fn prepare(&mut self, url: Option<String>) {
+    pub fn prepare(&mut self, url: Option<String>, transition: Transition) {
+        self.transition = transition;
         self.next = url.map(|url| Stream::open(&self.source, url));
     }
 
     pub fn stop(&mut self) {
         self.current = None;
         self.next = None;
+        self.fade = None;
         self.playing = false;
         self.restart();
     }
@@ -231,6 +247,7 @@ impl Core {
         let end = current.duration.unwrap_or(f64::MAX);
         let seconds = if seconds.is_finite() { seconds } else { 0.0 }.clamp(0.0, end);
         current.seek(seconds, rate);
+        self.fade = None;
         self.restart();
     }
 
@@ -265,9 +282,22 @@ impl Core {
         (self.hold * f64::from(self.source.rate)) as usize * 2
     }
 
+    /// Frames the two Tracks are to overlap.
+    fn fade_frames(&self) -> usize {
+        let rate = f64::from(self.source.rate);
+        let Some(next) = &self.next else {
+            return 0;
+        };
+        // Never more than half of the one coming in.
+        let half = next.duration.map_or(MAX_FADE, |d| d / 2.0);
+        let seconds = self.transition.crossfade.min(half).clamp(0.0, MAX_FADE);
+        (seconds * rate) as usize
+    }
+
     /// Decodes ahead and measures.
     fn feed(&mut self, wanted: usize) {
-        let wanted = wanted.max(self.hold_samples());
+        let fading = self.fade_frames() * 2;
+        let wanted = wanted.max(self.hold_samples().max(fading) + self.source.rate as usize * 2);
         if let Some(current) = &mut self.current {
             if current.pull(&self.source, wanted) {
                 self.events
@@ -285,14 +315,20 @@ impl Core {
         }
     }
 
-    /// The prepared stream takes over, `at` frames into the block being filled.
-    fn advance(&mut self, at: usize) -> bool {
+    /// The prepared stream takes over, `at` frames into the block being filled. With
+    /// `overlap` the one before keeps sounding for that many frames.
+    fn advance(&mut self, at: usize, overlap: usize) -> bool {
         let Some(next) = self.next.take() else {
             return false;
         };
         let (from, duration) = (self.position(), self.duration());
         let ready = next.ready;
-        self.current = Some(next);
+        let old = self.current.replace(next);
+        self.fade = old.filter(|_| overlap > 0).map(|old| Fade {
+            old,
+            length: overlap,
+            done: 0,
+        });
         self.events.push(Event::Advanced { at, from, duration });
         if ready {
             self.events
@@ -301,15 +337,100 @@ impl Core {
         true
     }
 
+    /// Frames of both Tracks of a crossfade, along an equal-power curve.
+    fn cross(&mut self, out: &mut [f32]) -> usize {
+        let hold = self.hold_samples();
+        let (Some(fade), Some(current)) = (&mut self.fade, &mut self.current) else {
+            return 0;
+        };
+        let room = out.len().min((fade.length - fade.done) * 2);
+        let coming = take(
+            current,
+            &mut out[..room],
+            hold,
+            self.normalize,
+            self.source.rate,
+        );
+        // The one coming in sets the pace; short of it, both wait.
+        let samples = if coming == 0 && current.finished() {
+            room.min(fade.old.pending.len())
+        } else {
+            out[coming..room].fill(0.0);
+            coming
+        };
+        let mut leaving = vec![0.0; samples];
+        take(
+            &mut fade.old,
+            &mut leaving,
+            hold,
+            self.normalize,
+            self.source.rate,
+        );
+        for (i, (frame, old)) in out[..samples]
+            .chunks_exact_mut(2)
+            .zip(leaving.chunks_exact(2))
+            .enumerate()
+        {
+            if coming == 0 {
+                frame.fill(0.0);
+            }
+            let angle = (fade.done + i) as f32 / fade.length as f32 * std::f32::consts::FRAC_PI_2;
+            let (incoming, outgoing) = angle.sin_cos();
+            frame[0] = frame[0] * incoming + old[0] * outgoing;
+            frame[1] = frame[1] * incoming + old[1] * outgoing;
+        }
+        fade.done += samples / 2;
+        if fade.done >= fade.length || fade.old.pending.is_empty() {
+            self.fade = None;
+        }
+        samples
+    }
+
     /// Frames of the streams themselves, before anything changes the sound.
     fn mix(&mut self, out: &mut [f32]) -> usize {
         let hold = self.hold_samples();
+        let out_len = out.len() & !1;
         let mut filled = 0;
-        while let Some(current) = &mut self.current {
-            let room = &mut out[filled..];
-            filled += take(current, room, hold, self.normalize, self.source.rate);
+        while filled < out_len {
+            if self.fade.is_some() {
+                let mixed = self.cross(&mut out[filled..out_len]);
+                filled += mixed;
+                if mixed == 0 {
+                    break;
+                }
+                continue;
+            }
+            let overlap = self.fade_frames() * 2;
+            let next_ready = self.next.as_ref().is_some_and(|n| !n.pending.is_empty());
+            let Some(current) = &mut self.current else {
+                break;
+            };
+            let mut room = out_len - filled;
+            if overlap > 0 {
+                let before = current.pending.len().saturating_sub(overlap);
+                if current.decoded_all && before == 0 && next_ready {
+                    let rest = current.frames();
+                    self.advance(filled / 2, rest);
+                    continue;
+                }
+                // What will be faded is kept back until the end is known.
+                if !current.decoded_all || next_ready {
+                    room = room.min(before);
+                }
+            }
+            let taken = take(
+                current,
+                &mut out[filled..filled + room],
+                hold,
+                self.normalize,
+                self.source.rate,
+            );
+            filled += taken;
             // Straight on into the next one, with not a sample between.
-            if filled >= out.len() & !1 || !current.finished() || !self.advance(filled / 2) {
+            if current.finished() && self.advance(filled / 2, 0) {
+                continue;
+            }
+            if taken == 0 {
                 break;
             }
         }
@@ -329,7 +450,7 @@ impl Core {
         };
         let frames = samples / 2;
         if frames > 0 {
-            let louder = self.eq.is_active() || self.normalize;
+            let louder = self.eq.is_active() || self.normalize || self.fade.is_some();
             self.eq.process(&mut out[..samples]);
             for processor in &mut self.chain {
                 processor.process(&mut out[..samples]);

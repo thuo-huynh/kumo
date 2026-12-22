@@ -7,7 +7,7 @@ use kumo_lib::engine::core::{Core, Event, Processor};
 use kumo_lib::engine::media::{FetchError, Limits, Network, Part};
 use kumo_lib::engine::runtime::{self, Command, Report};
 use kumo_lib::engine::sink::Sink;
-use kumo_lib::engine::sound::Sound;
+use kumo_lib::engine::sound::{Sound, Transition};
 use kumo_lib::error::{AppError, Code};
 
 const OPUS: &[u8] = include_bytes!("fixtures/audio/steps.webm");
@@ -581,7 +581,7 @@ fn the_prepared_stream_follows_without_a_gap() {
     for (first, second) in [("opus", "aac"), ("aac", "quiet")] {
         let apart = [whole(first), whole(second)].concat();
         let mut core = playing(first);
-        core.prepare(Some(second.into()));
+        core.prepare(Some(second.into()), Transition::default());
         let (joined, events) = render(&mut core, 40.0);
         assert_eq!(joined.len(), apart.len(), "{first} {second}");
         assert!(joined == apart, "{first} {second}");
@@ -597,23 +597,23 @@ fn the_prepared_stream_follows_without_a_gap() {
 #[test]
 fn a_prepared_stream_can_be_changed_or_taken_back() {
     let mut core = playing("opus");
-    core.prepare(Some("aac".into()));
+    core.prepare(Some("aac".into()), Transition::default());
     render(&mut core, 1.0);
-    core.prepare(Some("quiet".into()));
+    core.prepare(Some("quiet".into()), Transition::default());
     let (out, _) = render(&mut core, 40.0);
     assert_eq!(out.len(), 19 * RATE as usize * 2);
 
     let mut core = playing("opus");
-    core.prepare(Some("aac".into()));
+    core.prepare(Some("aac".into()), Transition::default());
     render(&mut core, 1.0);
-    core.prepare(None);
+    core.prepare(None, Transition::default());
     let (out, events) = render(&mut core, 40.0);
     assert_eq!(out.len(), 11 * RATE as usize * 2);
     assert!(!has(&events, |e| matches!(e, Event::Advanced { .. })));
 
     // One that cannot be read is left to the usual load.
     let mut core = playing("opus");
-    core.prepare(Some("junk".into()));
+    core.prepare(Some("junk".into()), Transition::default());
     let (_, events) = render(&mut core, 40.0);
     assert!(matches!(events.last(), Some(Event::Ended)), "{events:?}");
 }
@@ -649,6 +649,7 @@ fn the_engine_thread_says_when_the_next_track_is_the_one_heard() {
     send(Command::Prepare {
         url: Some("quiet".into()),
         session: 2,
+        transition: Transition::default(),
     });
     send(Command::Play);
     let mut all = Vec::new();
@@ -664,4 +665,61 @@ fn the_engine_thread_says_when_the_next_track_is_the_one_heard() {
     assert!(all[at].position < 0.3, "{:?}", all[at]);
     assert!((all[at].duration - 8.0).abs() < 0.1, "{:?}", all[at]);
     assert!((all.last().unwrap().position - 8.0).abs() < 0.1);
+}
+
+#[allow(clippy::needless_update)]
+fn crossfade(seconds: f64) -> Transition {
+    Transition {
+        crossfade: seconds,
+        ..Transition::default()
+    }
+}
+
+#[test]
+fn a_crossfade_lasts_as_long_as_asked_along_an_equal_power_curve() {
+    let (first, second) = (whole("opus"), whole("quiet"));
+    for seconds in [2.0, 11.5] {
+        // Never more than half of the Track coming in , which says 8.008 s.
+        let fade = (f64::min(seconds, 8.008 / 2.0) * f64::from(RATE)) as usize;
+        let mut core = playing("opus");
+        core.prepare(Some("quiet".into()), crossfade(seconds));
+        let (mixed, events) = render(&mut core, 40.0);
+        let (first_frames, second_frames) = (first.len() / 2, second.len() / 2);
+        assert_eq!(mixed.len() / 2, first_frames + second_frames - fade);
+        let start = first_frames - fade;
+        for i in 0..mixed.len() / 2 {
+            let expected = if i < start {
+                first[i * 2]
+            } else if i < first_frames {
+                let angle = (i - start) as f32 / fade as f32 * std::f32::consts::FRAC_PI_2;
+                first[i * 2] * angle.cos() + second[(i - start) * 2] * angle.sin()
+            } else {
+                second[(i - start) * 2]
+            };
+            assert!((mixed[i * 2] - expected).abs() < 1e-5, "{seconds} at {i}");
+        }
+        assert!(has(&events, |e| matches!(e, Event::Advanced { .. })));
+    }
+}
+
+#[test]
+fn seeking_or_loading_during_a_crossfade_leaves_one_track_playing() {
+    for seek in [true, false] {
+        let mut core = playing("opus");
+        core.prepare(Some("quiet".into()), crossfade(4.0));
+        // A second into the fade.
+        render(&mut core, 9.0);
+        if seek {
+            core.seek(1.0);
+        } else {
+            core.load("quiet".into());
+            core.play();
+        }
+        let (out, _) = render(&mut core, 1.0);
+        let mut alone = playing("quiet");
+        if seek {
+            alone.seek(1.0);
+        }
+        assert_eq!(out, render(&mut alone, 1.0).0, "seek: {seek}");
+    }
 }

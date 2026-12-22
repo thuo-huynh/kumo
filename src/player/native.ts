@@ -1,5 +1,5 @@
 import { listen } from "@tauri-apps/api/event";
-import { api, toApiError, type ErrorCode } from "../lib/api";
+import { api, toApiError, type ErrorCode, type Transition } from "../lib/api";
 import type { AudioEngine, EngineEvent, EngineHandler } from "./engine";
 
 /** What the Rust engine says, on the "engine" event. */
@@ -76,10 +76,10 @@ export class NativeAudioEngine implements AudioEngine {
     this.send(command).catch((error) => this.failed(error));
   }
 
-  prepare(url: string | null) {
+  prepare(url: string | null, transition: Transition = { crossfade: 0 }) {
     const session = ++this.sessions;
     if (url !== null) this.prepared.set(session, url);
-    this.run(() => api.enginePrepare(url, session));
+    this.run(() => api.enginePrepare(url, session, transition));
   }
 
   load(url: string) {

@@ -113,6 +113,15 @@ export function isAtEnd(state: QueueState): boolean {
   return state.order.length === 0 || (state.position >= state.order.length - 1 && state.repeat !== "all");
 }
 
+/** Whether `next` is the Track after this one on the same Album, in the Album's order. */
+export function runsOn(state: QueueState, next: QueueState): boolean {
+  const here = state.order[state.position];
+  const there = next.order[next.position];
+  const album = (track?: Track) => track?.album && (track.album.browseId ?? track.album.title);
+  const same = album(state.items[here]);
+  return there === here + 1 && !!same && same === album(next.items[there]);
+}
+
 export function previous(state: QueueState): QueueState {
   if (state.order.length === 0) return state;
   if (state.position > 0) return { ...state, position: state.position - 1 };

@@ -8,7 +8,7 @@ use tauri::{AppHandle, Emitter, Manager, State};
 use super::http::{Http, NewUrl};
 use super::runtime::{self, Command};
 use super::sink::{CpalSink, Sink};
-use super::sound::Sound;
+use super::sound::{Sound, Transition};
 use crate::error::{AppError, Code, Result};
 use crate::AppState;
 
@@ -67,8 +67,17 @@ pub fn engine_prepare(
     handle: State<Handle>,
     url: Option<String>,
     session: u64,
+    transition: Transition,
 ) -> Result<()> {
-    send(app, handle, Command::Prepare { url, session })
+    send(
+        app,
+        handle,
+        Command::Prepare {
+            url,
+            session,
+            transition,
+        },
+    )
 }
 
 #[tauri::command]

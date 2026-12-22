@@ -1,4 +1,4 @@
-import type { ErrorCode } from "../lib/api";
+import type { ErrorCode, Transition } from "../lib/api";
 
 export type EngineEvent =
   | "ended"
@@ -34,7 +34,7 @@ export interface AudioEngine {
    * The stream to carry straight on with when this one ends, or null to take that back.
    * An engine without it just ends.
    */
-  prepare?(url: string | null): void;
+  prepare?(url: string | null, transition?: Transition): void;
 }
 
 /** HTML5 audio. The WebView streams with HTTP Range requests; nothing is written to disk. */

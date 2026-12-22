@@ -391,8 +391,10 @@ describe("the next Track, prepared ahead", () => {
       this.loads++;
       this.prepared = null;
     }
-    prepare(url: string | null) {
+    fade = 0;
+    prepare(url: string | null, transition?: { crossfade: number }) {
       this.prepared = url;
+      this.fade = transition?.crossfade ?? 0;
     }
     /** Carries on into the prepared stream, as the native engine does by itself. */
     advance() {
@@ -487,5 +489,44 @@ describe("the next Track, prepared ahead", () => {
     t.engine.advance();
     await flush();
     expect([t.current(), t.engine.url, t.state().status]).toEqual(["x", "u:x", "playing"]);
+  });
+});
+
+describe("crossfade", () => {
+  const onAlbum = (videoId: string, album?: string): Track => ({
+    ...tracks[0],
+    videoId,
+    ...(album && { album: { browseId: album, title: album } }),
+  });
+
+  it("is asked for, except between Tracks that follow each other on an Album", async () => {
+    const engine = new FakeAudioEngine();
+    const prepare = vi.fn();
+    Object.assign(engine, { prepare });
+    let seconds = 6;
+    const player = createPlayer(
+      engine,
+      async (id) => ({ url: `u:${id}`, mimeType: "audio/webm" }),
+      undefined,
+      undefined,
+      undefined,
+      () => seconds,
+    ).usePlayer;
+    const prepared = async (queue: Track[], at = 0) => {
+      player.getState().playQueue(queue, at);
+      await flush();
+      engine.position = 60;
+      engine.emit("timeupdate");
+      await flush();
+      return prepare.mock.calls.at(-1)![1].crossfade;
+    };
+    expect(await prepared([onAlbum("a", "X"), onAlbum("b", "X")])).toBe(0);
+    expect(await prepared([onAlbum("a", "X"), onAlbum("b", "Y")])).toBe(6);
+    expect(await prepared([onAlbum("a"), onAlbum("b")])).toBe(6);
+    // A change of the setting is heard at the next Track change.
+    seconds = 3;
+    engine.emit("timeupdate");
+    await flush();
+    expect(prepare.mock.calls.at(-1)![1].crossfade).toBe(3);
   });
 });

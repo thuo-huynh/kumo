@@ -54,6 +54,8 @@ export function createPlayer(
   report: (videoId: string, message: string) => void = () => {},
   skip: (track: Track) => boolean = () => false,
   record: (play: Play) => void = () => {},
+  /** Seconds of crossfade the listener asked for. */
+  crossfade: () => number = () => 0,
 ) {
   /** Kept apart so a new second does not re-render the Queue or Library (ADR-0004). */
   const useProgress = create(() => ({ positionSec: 0, durationSec: 0 }));
@@ -67,7 +69,7 @@ export function createPlayer(
     /** Past halfway: what comes next is kept ready. */
     let armed = false;
     /** What was made ready, and its URL once the engine has it. */
-    let ready: { id: string; url?: string } | null = null;
+    let ready: { key: string; url?: string } | null = null;
     /** The current Track waits, not loaded, until Play is pressed. */
     let parked = false;
     /** Where the Track being loaded is to start. */
@@ -177,6 +179,10 @@ export function createPlayer(
       return next === queue ? null : next;
     };
 
+    /** No crossfade where one Track is meant to run into the next. */
+    const fadeInto = (queue: q.QueueState, next: q.QueueState) =>
+      queue.repeat === "one" || q.runsOn(queue, next) ? 0 : crossfade();
+
     /**
      * Keeps the resolver and the engine ready for what the current Track leads to. An
      * engine that cannot carry on by itself only gets the resolver's cache warmed.
@@ -185,17 +191,19 @@ export function createPlayer(
       if (!armed || !loaded) return;
       const next = following(get().queue);
       const id = next ? q.currentTrack(next)!.videoId : "";
-      if (ready?.id === id) return;
+      const transition = { crossfade: next ? fadeInto(get().queue, next) : 0 };
+      const key = `${id} ${transition.crossfade}`;
+      if (ready?.key === key) return;
       // Taken back at once, so the engine never carries on into the wrong one.
       if (ready?.url) engine.prepare?.(null);
-      const wanted: typeof ready = (ready = { id });
+      const wanted: typeof ready = (ready = { key });
       const mine = generation;
       if (!id) return;
       resolve(id).then(
         (stream) => {
           if (ready !== wanted || mine !== generation) return;
           wanted.url = stream.url;
-          engine.prepare?.(stream.url);
+          engine.prepare?.(stream.url, transition);
         },
         () => {},
       );
@@ -432,4 +440,5 @@ export const { usePlayer, useProgress } = createPlayer(
   api.playbackFailed,
   isSkipped,
   (play) => void dataApi.recordPlay(play),
+  () => useSettings.getState().crossfadeSec,
 );

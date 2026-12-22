@@ -15,3 +15,7 @@
 
 - [ ] Nghe một Album liền mạch bằng stream thật (itag 251 và 140): không hở, không lụp bụp ở chỗ nối.
 - [ ] itag 140 thật có `elst` hay không, và đầu bài có mất tiếng không.
+
+## Crossfade (#68)
+
+Đường cong equal-power (cos / sin). Bài đang ra được giữ lại đúng đoạn sẽ fade cho đến khi biết điểm kết. Độ dài bị giới hạn ở nửa bài đang vào và 12 giây. Player tắt fade (gapless) khi Repeat one và khi hai Track đứng liền nhau trên cùng một Album trong Queue. `advanced` phát lúc bắt đầu fade, nên Seek / Next trong lúc fade tác động lên bài mới và bài cũ bị bỏ ngay.

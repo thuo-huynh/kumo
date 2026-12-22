@@ -155,11 +155,19 @@ export interface Settings {
   eqPresets: EqPreset[];
   /** Every Track at about the same loudness (native engine). */
   normalize: boolean;
+  /** Seconds of crossfade between Tracks (native engine); 0 is gapless. */
+  crossfadeSec: number;
 }
 
 export interface EqPreset {
   name: string;
   gains: number[];
+}
+
+/** How the prepared Track is to follow the one playing. */
+export interface Transition {
+  /** Seconds; 0 is gapless. */
+  crossfade: number;
 }
 
 /** What the native engine is told about the sound. */
@@ -196,6 +204,7 @@ export const DEFAULT_SETTINGS: Settings = {
   eqGains: [],
   eqPresets: [],
   normalize: false,
+  crossfadeSec: 0,
 };
 
 export interface Accent {
@@ -349,7 +358,8 @@ export const api = {
   exportBackup: () => call<string>("backup_export"),
   restoreBackup: (data: Uint8Array) => call<void>("backup_restore", { data: Array.from(data) }),
   engineLoad: (url: string, session: number) => call<void>("engine_load", { url, session }),
-  enginePrepare: (url: string | null, session: number) => call<void>("engine_prepare", { url, session }),
+  enginePrepare: (url: string | null, session: number, transition: Transition) =>
+    call<void>("engine_prepare", { url, session, transition }),
   enginePlay: () => call<void>("engine_play"),
   enginePause: () => call<void>("engine_pause"),
   engineSeek: (seconds: number, session: number) => call<void>("engine_seek", { seconds, session }),

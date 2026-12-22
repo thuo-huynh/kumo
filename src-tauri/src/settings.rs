@@ -90,6 +90,8 @@ pub struct Settings {
     pub eq_presets: Vec<EqPreset>,
     /// Every Track at about the same loudness (native engine).
     pub normalize: bool,
+    /// Seconds of crossfade between Tracks (native engine); 0 is gapless.
+    pub crossfade_sec: u8,
 }
 
 /// Applies the stored fields one at a time, so a bad one cannot reset the others.

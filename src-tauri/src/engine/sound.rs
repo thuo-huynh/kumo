@@ -10,3 +10,11 @@ pub struct Sound {
     /// Volume normalization.
     pub normalize: bool,
 }
+
+/// How the prepared stream is to follow the one playing.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Transition {
+    /// Seconds both are heard, one fading out as the other fades in; 0 is gapless.
+    pub crossfade: f64,
+}

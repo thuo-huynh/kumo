@@ -2,6 +2,7 @@
  * Where the sound comes out. The Player only ever sees one `AudioEngine`; this one passes
  * it to the engine in use, so moving to a phone and back keeps the Track and the position.
  */
+import type { Transition } from "../lib/api";
 import type { AudioEngine, EngineEvent, EngineHandler } from "./engine";
 
 const EVENTS: EngineEvent[] = ["ended", "timeupdate", "loadedmetadata", "durationchange", "playing", "waiting", "error", "advanced"];
@@ -50,8 +51,8 @@ export class OutputEngine implements AudioEngine {
     this.url = url;
     this.active.load(url);
   }
-  prepare(url: string | null) {
-    this.active.prepare?.(url);
+  prepare(url: string | null, transition?: Transition) {
+    this.active.prepare?.(url, transition);
   }
   play() {
     this.wanted = true;

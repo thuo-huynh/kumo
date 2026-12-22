@@ -1,3 +1,4 @@
+import type { Transition } from "../lib/api";
 import type { AudioEngine, EngineEvent, EngineHandler } from "./engine";
 
 export type EngineKind = "webview" | "native";
@@ -75,8 +76,8 @@ export class SwitchableEngine implements AudioEngine {
     engine.load(url);
   }
 
-  prepare(url: string | null) {
-    this.engines.get(this.kind)?.prepare?.(url);
+  prepare(url: string | null, transition?: Transition) {
+    this.engines.get(this.kind)?.prepare?.(url, transition);
   }
 
   play() {

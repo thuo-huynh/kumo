@@ -10,7 +10,7 @@ use serde::Serialize;
 use super::core::{Core, Event};
 use super::media::{Limits, Network};
 use super::sink::Sink;
-use super::sound::Sound;
+use super::sound::{Sound, Transition};
 use crate::error::{Code, Result};
 
 #[derive(Debug, Clone, PartialEq)]
@@ -24,6 +24,7 @@ pub enum Command {
     Prepare {
         url: Option<String>,
         session: u64,
+        transition: Transition,
     },
     Play,
     Pause,
@@ -174,11 +175,15 @@ impl Runtime {
                     sink.set_paused(true);
                 }
             }
-            Command::Prepare { url, session } => {
+            Command::Prepare {
+                url,
+                session,
+                transition,
+            } => {
                 if url.is_some() {
                     self.prepared = session;
                 }
-                self.core.prepare(url);
+                self.core.prepare(url, transition);
             }
             Command::Seek { seconds, session } => {
                 self.switched();
