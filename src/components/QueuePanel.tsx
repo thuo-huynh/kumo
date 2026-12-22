@@ -1,5 +1,6 @@
 import { useTranslation } from "react-i18next";
 import { useTrackDrop } from "../lib/dnd";
+import * as q from "../lib/queue";
 import { usePlayer } from "../player/store";
 import { MAX_QUEUES } from "../player/slots";
 import { useUi } from "../stores/ui";
@@ -7,6 +8,7 @@ import CloseIcon from "../assets/icons/close.svg?react";
 import PlusIcon from "../assets/icons/plus.svg?react";
 import TrashIcon from "../assets/icons/trash.svg?react";
 import { Cover } from "./Cover";
+import { SmartReorder } from "./SmartReorder";
 import { IconButton } from "./ui";
 import { VirtualList } from "./VirtualList";
 
@@ -48,7 +50,8 @@ function QueueTabs() {
 export function QueuePanel() {
   const { t } = useTranslation();
   const queue = usePlayer((s) => s.queue);
-  const { jumpTo, removeAt, addToQueue } = usePlayer.getState();
+  const active = usePlayer((s) => s.activeQueue);
+  const { jumpTo, removeAt, addToQueue, reorderUpcoming } = usePlayer.getState();
   const { over, drop } = useTrackDrop(addToQueue);
   return (
     <aside
@@ -65,6 +68,11 @@ export function QueuePanel() {
         </IconButton>
       </div>
       <QueueTabs />
+      {queue.order.length > 0 && (
+        <div className="mb-2">
+          <SmartReorder list={`queue:${active}`} tracks={q.upcoming(queue)} reorder={reorderUpcoming} />
+        </div>
+      )}
       {queue.order.length === 0 && <p className="text-fg-secondary">{t("player.queueEmpty")}</p>}
       <VirtualList
         count={queue.order.length}

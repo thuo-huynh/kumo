@@ -122,6 +122,25 @@ export function runsOn(state: QueueState, next: QueueState): boolean {
   return there === here + 1 && !!same && same === album(next.items[there]);
 }
 
+/** The Tracks after the current one, in play order. */
+export function upcoming(state: QueueState): Track[] {
+  return state.order.slice(state.position + 1).map((i) => state.items[i]);
+}
+
+/** Puts the Tracks after the current one in the order of `tracks`; the current stays. */
+export function reorderUpcoming(state: QueueState, tracks: Track[]): QueueState {
+  const later = state.order.slice(state.position + 1);
+  const taken = new Set<number>();
+  const found = tracks.flatMap((track) => {
+    const index = later.find((i) => !taken.has(i) && state.items[i].videoId === track.videoId);
+    if (index === undefined) return [];
+    taken.add(index);
+    return [index];
+  });
+  const rest = later.filter((i) => !taken.has(i));
+  return { ...state, order: [...state.order.slice(0, state.position + 1), ...found, ...rest] };
+}
+
 export function previous(state: QueueState): QueueState {
   if (state.order.length === 0) return state;
   if (state.position > 0) return { ...state, position: state.position - 1 };

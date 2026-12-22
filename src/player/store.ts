@@ -34,6 +34,8 @@ export interface PlayerState extends Queues {
   playNext(track: Track): void;
   addToQueue(track: Track): void;
   removeAt(position: number): void;
+  /** A new order for what comes after the current Track. */
+  reorderUpcoming(tracks: Track[]): void;
   jumpTo(position: number): void;
   retry(): void;
   /** Adds an empty Queue and switches to it; nothing past ten. */
@@ -397,6 +399,9 @@ export function createPlayer(
         const { queue } = get();
         if (queue.order.length === 0) return get().playQueue([track]);
         set({ queue: q.addToQueue(queue, track) });
+      },
+      reorderUpcoming(tracks) {
+        set({ queue: q.reorderUpcoming(get().queue, tracks) });
       },
       removeAt(position) {
         const { queue } = get();

@@ -691,3 +691,58 @@ describe("Playback speed", () => {
     await act(() => updateSettings({ audioEngine: "webview" }));
   });
 });
+
+describe("Smart reorder", () => {
+  const songs = [track("a"), track("b"), track("c"), track("d")];
+  const tone = (videoId: string, bpm: number) => ({ videoId, bpm, key: 0 });
+  const tones = [tone("a", 90), tone("b", 120), tone("c", 92), tone("d", 118)];
+  const titles = () => {
+    const { items, order } = usePlayer.getState().queue;
+    return order.map((i) => items[i].videoId);
+  };
+
+  it("previews, applies and restores the order of the Queue after the current Track", async () => {
+    replies.analysis_get = tones.filter((t) => t.videoId !== "c");
+    replies.analysis_run = null;
+    replies.analysis_stop = null;
+    open("/library");
+    act(() => usePlayer.getState().playQueue(songs));
+    fireEvent.click(await button("Queue"));
+    fireEvent.click(await button("Smart reorder"));
+    const dialog = await screen.findByRole("dialog");
+    const preview = await within(dialog).findByRole("list", { name: "New order" });
+    const listed = () => within(preview).getAllByRole("listitem").map((li) => li.firstChild!.textContent);
+    // From b: d is nearest; c has nothing known and stays at the end.
+    expect(listed()).toEqual(["Song b", "Song d", "Song c"]);
+    expect(within(dialog).getByText(/1 Track has no BPM/)).toBeInTheDocument();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Analyze now" }));
+    expect(called("analysis_run")).toEqual([{ videoIds: ["c"] }]);
+    fireEvent.click(within(dialog).getByRole("button", { name: "Stop" }));
+    expect(called("analysis_stop")).toHaveLength(1);
+    fireEvent.click(within(dialog).getByRole("button", { name: "Apply" }));
+    expect(titles()).toEqual(["a", "b", "d", "c"]);
+    fireEvent.click(await button("Restore the previous order"));
+    expect(titles()).toEqual(["a", "b", "c", "d"]);
+    act(() => useUi.setState({ queueOpen: false }));
+  });
+
+  it("reorders a Library playlist and can put it back", async () => {
+    let stored = songs;
+    replies.library_playlist_get = () => ({ playlist, tracks: stored });
+    replies.library_playlist_reorder = (args: { videoIds: string[] }) => {
+      stored = args.videoIds.map((id) => songs.find((s) => s.videoId === id)!);
+      return null;
+    };
+    replies.analysis_get = tones;
+    open("/library/playlist/p1");
+    fireEvent.click(await button("Smart reorder"));
+    fireEvent.click(await within(await screen.findByRole("dialog")).findByRole("button", { name: "Apply" }));
+    await vi.waitFor(() =>
+      expect(called("library_playlist_reorder")).toEqual([{ id: "p1", videoIds: ["a", "c", "d", "b"] }]),
+    );
+    fireEvent.click(await button("Restore the previous order"));
+    await vi.waitFor(() =>
+      expect(called("library_playlist_reorder").at(-1)).toEqual({ id: "p1", videoIds: ["a", "b", "c", "d"] }),
+    );
+  });
+});
