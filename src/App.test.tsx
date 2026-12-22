@@ -127,7 +127,7 @@ describe("Home", () => {
     const ok = replies.catalog_home;
     replies.catalog_home = { code: "network", message: "offline" };
     open("/");
-    expect(await screen.findByRole("alert", {}, { timeout: 4000 })).toHaveTextContent("Network error");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Network error");
     replies.catalog_home = ok;
     fireEvent.click(screen.getByRole("button", { name: "Retry" }));
     expect(await screen.findByRole("heading", { name: "Picks" })).toBeInTheDocument();
@@ -137,7 +137,7 @@ describe("Home", () => {
     replies.catalog_cached = replies.catalog_home;
     replies.catalog_home = { code: "network", message: "offline" };
     open("/");
-    expect(await screen.findByText(/saved copy/, {}, { timeout: 4000 })).toBeInTheDocument();
+    expect(await screen.findByText(/saved copy/)).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Picks" })).toBeInTheDocument();
   });
 
@@ -173,7 +173,7 @@ describe("Catalog pages", () => {
     replies.library_saved_albums_list = [album];
     open("/album/MPRE1");
     expect(await screen.findByRole("heading", { name: "Record" })).toBeInTheDocument();
-    expect(await screen.findByRole("alert", {}, { timeout: 4000 })).toHaveTextContent("Network error");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Network error");
   });
 
   it("Artist: shows top songs and albums, and follows", async () => {
@@ -190,7 +190,7 @@ describe("Catalog pages", () => {
     cleanup();
     replies.catalog_playlist = { code: "not_found", message: "gone" };
     open("/playlist/PL2");
-    expect(await screen.findByRole("alert", {}, { timeout: 4000 })).toHaveTextContent("Not found");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Not found");
   });
 
   it("Search: debounces into the URL and switches filters", async () => {
@@ -385,7 +385,7 @@ describe("Now Playing", () => {
   it("shows a lyrics network error with retry", async () => {
     replies.lyrics_get = { code: "network", message: "offline" };
     await show();
-    expect(await screen.findByRole("alert", {}, { timeout: 4000 })).toHaveTextContent("Network error");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Network error");
   });
 
   it("turns lyrics off and loads an .lrc file", async () => {

@@ -122,10 +122,10 @@ describe("Queues", () => {
     expect(within(panel).getByRole("button", { name: "Jump to Song a" })).toBeInTheDocument();
     fireEvent.click(within(panel).getByRole("button", { name: "New Queue" }));
     expect(within(panel).getByText("The Queue is empty.")).toBeInTheDocument();
-    await vi.waitFor(() => expect(lastSaved()).toHaveLength(3), { timeout: 2000 });
+    await vi.waitFor(() => expect(lastSaved()).toHaveLength(3));
     expect(lastSaved()![1]).toMatchObject({ id: "two", active: false, positionSec: 64 });
     fireEvent.click(within(panel).getByRole("button", { name: "Close this Queue" }));
-    await vi.waitFor(() => expect(lastSaved()).toHaveLength(2), { timeout: 2000 });
+    await vi.waitFor(() => expect(lastSaved()).toHaveLength(2));
   });
 
   it("are not overwritten when they could not be loaded", async () => {
@@ -176,7 +176,7 @@ describe("Queues", () => {
     await chooseBackup();
     await vi.waitFor(() => expect(useUi.getState().toasts).toHaveLength(1));
     act(() => usePlayer.getState().newQueue());
-    await vi.waitFor(() => expect(lastSaved()).toHaveLength(3), { timeout: 2000 });
+    await vi.waitFor(() => expect(lastSaved()).toHaveLength(3));
   });
 });
 
