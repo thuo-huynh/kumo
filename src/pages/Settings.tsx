@@ -1,9 +1,11 @@
 import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
+import { ThemeStudio } from "../components/ThemeStudio";
 import { ACTIONS, bindings, combo, type Action } from "../lib/shortcuts";
-import type { Settings as Model } from "../lib/api";
+import { api, type Settings as Model } from "../lib/api";
 import { toApiError } from "../lib/api";
-import { updateSettings, useSettings } from "../stores/settings";
+import { clampScale, updateSettings, useSettings } from "../stores/settings";
 import { toast } from "../stores/ui";
 import { PageTitle, secondaryButton } from "../components/ui";
 
@@ -50,7 +52,7 @@ function Toggle({
   label,
   disabled,
 }: {
-  name: "closeToTray" | "autostart" | "startHidden" | "notifyTrackChange" | "globalHotkeys";
+  name: "closeToTray" | "autostart" | "startHidden" | "notifyTrackChange" | "globalHotkeys" | "compact";
   label: string;
   disabled?: boolean;
 }) {
@@ -118,12 +120,20 @@ function Shortcuts() {
   );
 }
 
+const Group = ({ title }: { title: string }) => (
+  <h2 className="mt-10 border-b border-hairline-subtle pb-1 font-display text-[22px] font-bold">{title}</h2>
+);
+
 export default function Settings() {
   const { t } = useTranslation();
+  const scale = clampScale(useSettings((s) => s.uiScale));
+  const info = useQuery({ queryKey: ["appInfo"], queryFn: () => api.appInfo().catch(() => null) });
+  const version = info.data?.version ?? "";
   const autostart = useSettings((s) => s.autostart);
   return (
     <>
       <PageTitle>{t("settings.title")}</PageTitle>
+      <Group title={t("settings.appearance")} />
       <Choice
         name="language"
         label={t("settings.language")}
@@ -149,7 +159,22 @@ export default function Settings() {
           ["album", t("settings.album")],
         ]}
       />
-      <fieldset className="mt-6">
+      <ThemeStudio />
+      <label className="mt-4 flex items-center gap-2">
+        {t("settings.scale")}
+        <input
+          type="range"
+          min={80}
+          max={150}
+          step={10}
+          value={scale}
+          onChange={(e) => void updateSettings({ uiScale: Number(e.target.value) })}
+        />
+        {scale}%
+      </label>
+      <Toggle name="compact" label={t("settings.compact")} />
+      <Group title={t("settings.playback")} />
+      <fieldset className="mt-4">
         <legend className="font-semibold">{t("settings.windows")}</legend>
         <Toggle name="closeToTray" label={t("settings.closeToTray")} />
         <Toggle name="autostart" label={t("settings.autostart")} />
@@ -157,7 +182,11 @@ export default function Settings() {
         <Toggle name="notifyTrackChange" label={t("settings.notify")} />
         <Toggle name="globalHotkeys" label={t("settings.globalHotkeys")} />
       </fieldset>
+      <Group title={t("settings.keyboard")} />
       <Shortcuts />
+      <Group title={t("settings.about")} />
+      <p className="mt-3 text-fg-secondary">Kumo {version}</p>
+      <p className="max-w-xl text-[13px] text-fg-tertiary">{t("settings.credits")}</p>
     </>
   );
 }

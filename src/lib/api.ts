@@ -1,5 +1,7 @@
 /** The only door to the Rust side. Components never call `invoke` themselves. */
 import { convertFileSrc, invoke, isTauri } from "@tauri-apps/api/core";
+import type { HomeLayout } from "./home";
+import type { Theme } from "./theme";
 
 export interface Track {
   videoId: string;
@@ -97,6 +99,15 @@ export interface Settings {
   globalHotkeys: boolean;
   /** Only the shortcuts changed from their defaults. */
   shortcuts: Partial<Record<string, string>>;
+  themePreset: string;
+  customTheme: Theme | null;
+  uiScale: number;
+  compact: boolean;
+  sidebarCollapsed: boolean;
+  sidebarWidth: number;
+  home: HomeLayout | null;
+  libraryView: string;
+  librarySort: string;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -109,6 +120,15 @@ export const DEFAULT_SETTINGS: Settings = {
   notifyTrackChange: false,
   globalHotkeys: false,
   shortcuts: {},
+  themePreset: "",
+  customTheme: null,
+  uiScale: 100,
+  compact: false,
+  sidebarCollapsed: false,
+  sidebarWidth: 240,
+  home: null,
+  libraryView: "list",
+  librarySort: "added",
 };
 
 export interface Accent {
@@ -218,6 +238,7 @@ export const api = {
   setLyricsDisabled: (videoId: string, disabled: boolean) => call<void>("lyrics_set_disabled", { videoId, disabled }),
   saveShareCard: (png: Uint8Array) => call<string>("lyrics_save_card", { png: Array.from(png) }),
   notifyTrack: (title: string, artists: string) => call<void>("notify_track", { title, artists }),
+  appInfo: () => call<{ name: string; version: string }>("app_info"),
   accentFromCover: (coverUrl: string, mode: "dark" | "light") =>
     call<Accent>("accent_from_cover", { coverUrl, mode }),
 };

@@ -45,6 +45,20 @@ pub struct Settings {
     pub global_hotkeys: bool,
     /// Keyboard shortcuts changed from their defaults, as the frontend names them.
     pub shortcuts: std::collections::BTreeMap<String, String>,
+    /// Theme preset id; empty for plain dark or light.
+    pub theme_preset: String,
+    /// The user's own Theme; the frontend validates it.
+    pub custom_theme: Option<Value>,
+    /// Percent; 0 means 100.
+    pub ui_scale: u16,
+    pub compact: bool,
+    pub sidebar_collapsed: bool,
+    /// Pixels; 0 means the default width.
+    pub sidebar_width: u16,
+    /// Hidden and ordered Home shelves, and pins.
+    pub home: Option<Value>,
+    pub library_view: String,
+    pub library_sort: String,
 }
 
 /// Applies the stored fields one at a time, so a bad one cannot reset the others.

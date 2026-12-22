@@ -2,10 +2,10 @@ import i18n from "i18next";
 import { initReactI18next } from "react-i18next";
 
 const vi = {
-  nav: { home: "Trang chủ", search: "Tìm kiếm", library: "Thư viện", settings: "Cài đặt", back: "Quay lại", forward: "Tiến" },
+  nav: { home: "Trang chủ", search: "Tìm kiếm", library: "Thư viện", settings: "Cài đặt", back: "Quay lại", forward: "Tiến", collapse: "Thu gọn sidebar", expand: "Mở rộng sidebar", resize: "Đổi độ rộng sidebar" },
   app: { tagline: "Nhạc của bạn, trên mây." },
   window: { minimize: "Thu nhỏ", maximize: "Phóng to", restore: "Khôi phục", close: "Đóng" },
-  home: { title: "Trang chủ", empty: "Chưa có gì để hiển thị." },
+  home: { title: "Trang chủ", empty: "Chưa có gì để hiển thị.", customize: "Tuỳ chỉnh", done: "Xong", pinned: "Đã ghim", pin: "Ghim lên Home", unpin: "Bỏ ghim" },
   search: {
     title: "Tìm kiếm",
     placeholder: "Tìm bài hát, album, nghệ sĩ, playlist…",
@@ -42,6 +42,8 @@ const vi = {
     follow: "Theo dõi",
     unfollow: "Bỏ theo dõi",
     actions: "Tuỳ chọn playlist {{name}}",
+    filter: "Lọc", sort: "Sắp xếp", sortAdded: "Mới thêm", sortName: "A → Z", sortCreator: "Người tạo",
+    asList: "Dạng danh sách", asGrid: "Dạng lưới",
   },
   track: {
     count_one: "{{count}} bài",
@@ -122,13 +124,25 @@ const vi = {
     nowPlaying: "Now Playing",
     queue: "Hàng đợi",
     miniPlayer: "Mini player",
+    sidebar: "Thu / mở sidebar",
+    zoomIn: "Phóng to",
+    zoomOut: "Thu nhỏ",
+    zoomReset: "Cỡ mặc định",
     change: "Đổi phím cho {{name}}",
     press: "Nhấn phím mới…",
     taken: "{{keys}} đang dùng cho {{name}}",
     reset: "Khôi phục mặc định",
   },
+  themes: {
+    title: "Theme studio", none: "Mặc định", background: "Nền", surface: "Bề mặt", text: "Chữ", outline: "Viền",
+    accent: "Accent", radius: "Bo góc", font: "Font", export: "Xuất theme", import: "Nhập theme",
+    badFile: "File theme không hợp lệ.",
+  },
   settings: {
     title: "Cài đặt",
+    appearance: "Giao diện", playback: "Phát nhạc", keyboard: "Bàn phím", about: "Giới thiệu",
+    scale: "Cỡ giao diện", compact: "Danh sách gọn",
+    credits: "Icon và theme từ ShadeTube (BSD-4-Clause). Lyrics từ LRCLIB.",
     language: "Ngôn ngữ",
     theme: "Theme",
     dark: "Tối",
@@ -157,10 +171,10 @@ const vi = {
 };
 
 const en: typeof vi = {
-  nav: { home: "Home", search: "Search", library: "Library", settings: "Settings", back: "Back", forward: "Forward" },
+  nav: { home: "Home", search: "Search", library: "Library", settings: "Settings", back: "Back", forward: "Forward", collapse: "Collapse the sidebar", expand: "Expand the sidebar", resize: "Resize the sidebar" },
   app: { tagline: "Your music, on the cloud." },
   window: { minimize: "Minimize", maximize: "Maximize", restore: "Restore", close: "Close" },
-  home: { title: "Home", empty: "Nothing to show yet." },
+  home: { title: "Home", empty: "Nothing to show yet.", customize: "Customize", done: "Done", pinned: "Pinned", pin: "Pin to Home", unpin: "Unpin" },
   search: {
     title: "Search",
     placeholder: "Search songs, albums, artists, playlists…",
@@ -197,6 +211,8 @@ const en: typeof vi = {
     follow: "Follow",
     unfollow: "Unfollow",
     actions: "Options for playlist {{name}}",
+    filter: "Filter", sort: "Sort", sortAdded: "Recently added", sortName: "A → Z", sortCreator: "Creator",
+    asList: "Show as list", asGrid: "Show as grid",
   },
   track: {
     count_one: "{{count}} track",
@@ -277,13 +293,25 @@ const en: typeof vi = {
     nowPlaying: "Now Playing",
     queue: "Queue",
     miniPlayer: "Mini player",
+    sidebar: "Toggle the sidebar",
+    zoomIn: "Zoom in",
+    zoomOut: "Zoom out",
+    zoomReset: "Reset zoom",
     change: "Change the key for {{name}}",
     press: "Press the new keys…",
     taken: "{{keys}} is already used by {{name}}",
     reset: "Restore defaults",
   },
+  themes: {
+    title: "Theme studio", none: "Default", background: "Background", surface: "Surface", text: "Text", outline: "Outline",
+    accent: "Accent", radius: "Corners", font: "Font", export: "Export theme", import: "Import theme",
+    badFile: "That theme file is not valid.",
+  },
   settings: {
     title: "Settings",
+    appearance: "Appearance", playback: "Playback", keyboard: "Keyboard", about: "About",
+    scale: "Interface size", compact: "Compact lists",
+    credits: "Icons and themes from ShadeTube (BSD-4-Clause). Lyrics from LRCLIB.",
     language: "Language",
     theme: "Theme",
     dark: "Dark",

@@ -263,7 +263,7 @@ describe("Track menu and Queue", () => {
 describe("Library", () => {
   it("creates, renames and deletes a Library playlist", async () => {
     open("/library");
-    expect(await screen.findByRole("link", { name: /Liked Songs/ })).toHaveAttribute("href", "/liked");
+    expect(await within(await screen.findByRole("main")).findByRole("link", { name: /Liked Songs/ })).toHaveAttribute("href", "/liked");
     expect(screen.queryByRole("button", { name: "Options for playlist Liked Songs" })).toBeNull();
 
     fireEvent.click(screen.getByRole("button", { name: "New playlist" }));
@@ -415,7 +415,7 @@ describe("Keyboard, Command palette and Mini player", () => {
     fireEvent.change(box, { target: { value: "settings" } });
     fireEvent.keyDown(box, { key: "Enter" });
     await vi.waitFor(() => expect(router.state.location.pathname).toBe("/settings"));
-    expect(screen.queryByRole("combobox")).toBeNull();
+    expect(screen.queryByRole("combobox", { name: "Command palette" })).toBeNull();
   });
 
   it("plays a Track found in the palette", async () => {
@@ -454,5 +454,53 @@ describe("Keyboard, Command palette and Mini player", () => {
     fireEvent.click(within(region).getByRole("button", { name: "Back to the full window" }));
     expect(screen.queryByRole("region", { name: "Mini player" })).toBeNull();
     expect(usePlayer.getState().queue.items).toHaveLength(2);
+  });
+});
+
+describe("Themes and personalization", () => {
+  it("applies a preset and rejects a broken theme file", async () => {
+    open("/settings");
+    fireEvent.click(await button("Kuzey"));
+    expect(document.documentElement.style.getPropertyValue("--k-bg-base")).toBe("#2E3440");
+    fireEvent.change(screen.getByLabelText("Import theme", { selector: "input" }), {
+      target: { files: [{ text: async () => '{"name":"x","base":"dark","keys":{"accent":"url(x)"}}' }] },
+    });
+    await vi.waitFor(() => expect(useUi.getState().toasts.at(-1)?.text).toBe("That theme file is not valid."));
+    expect(document.documentElement.style.getPropertyValue("--k-bg-base")).toBe("#2E3440");
+    fireEvent.click(await button("Default"));
+    expect(document.documentElement.style.getPropertyValue("--k-bg-base")).toBe("");
+  });
+
+  it("hides a Home shelf and pins an Album", async () => {
+    open("/");
+    fireEvent.click(await button("Customize"));
+    fireEvent.click(screen.getByRole("checkbox", { name: "Picks" }));
+    fireEvent.click(screen.getByRole("button", { name: "Done" }));
+    expect(screen.queryByRole("heading", { name: "Picks" })).toBeNull();
+    cleanup();
+    open("/album/MPRE1");
+    fireEvent.click(await button("Pin to Home"));
+    cleanup();
+    open("/");
+    expect(await screen.findByRole("heading", { name: "Pinned" })).toBeInTheDocument();
+  });
+
+  it("collapses the sidebar with Ctrl+B and takes a dropped Track", async () => {
+    open("/album/MPRE1");
+    await button("Play Song a");
+    fireEvent.keyDown(document.body, { key: "b", ctrlKey: true });
+    expect(await button("Expand the sidebar")).toBeInTheDocument();
+    const target = await screen.findByRole("link", { name: "Mix" });
+    fireEvent.drop(target, { dataTransfer: { getData: () => JSON.stringify(track("a")) } });
+    await vi.waitFor(() => expect(called("library_playlist_add_track")).toEqual([{ id: "p1", track: track("a") }]));
+  });
+
+  it("filters and switches the Library view", async () => {
+    replies.library_saved_albums_list = [album, { ...album, browseId: "MPRE2", title: "Other" }];
+    open("/library?tab=albums");
+    fireEvent.change(await screen.findByRole("searchbox", { name: "Filter" }), { target: { value: "oth" } });
+    expect(screen.queryByRole("link", { name: /Record/ })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Show as grid" }));
+    expect(screen.getByRole("button", { name: "Show as list" })).toBeInTheDocument();
   });
 });

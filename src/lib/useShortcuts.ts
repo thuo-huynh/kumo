@@ -1,10 +1,13 @@
 import { useEffect } from "react";
 import { usePlayer } from "../player/store";
-import { useSettings } from "../stores/settings";
+import { clampScale, updateSettings, useSettings } from "../stores/settings";
 import { useUi } from "../stores/ui";
 import { ACTIONS, bindings, claimedByTarget, combo, type Action } from "./shortcuts";
 
 const VOLUME_STEP = 0.05;
+const SCALE_STEP = 10;
+
+const zoom = (by: number) => void updateSettings({ uiScale: clampScale(clampScale(useSettings.getState().uiScale) + by) });
 
 export function run(action: Action) {
   const player = usePlayer.getState();
@@ -20,6 +23,10 @@ export function run(action: Action) {
     nowPlaying: () => useUi.setState({ nowPlaying: !ui.nowPlaying }),
     queue: () => useUi.setState({ queueOpen: !ui.queueOpen }),
     miniPlayer: () => useUi.setState({ mini: ui.mini ? null : "strip" }),
+    sidebar: () => void updateSettings({ sidebarCollapsed: !useSettings.getState().sidebarCollapsed }),
+    zoomIn: () => zoom(SCALE_STEP),
+    zoomOut: () => zoom(-SCALE_STEP),
+    zoomReset: () => void updateSettings({ uiScale: 100 }),
   };
   actions[action]();
 }

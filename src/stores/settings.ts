@@ -1,6 +1,9 @@
+import { isTauri } from "@tauri-apps/api/core";
+import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { create } from "zustand";
 import { api, DEFAULT_SETTINGS, type Settings } from "../lib/api";
 import i18n from "../lib/i18n";
+import { applyTheme, PRESETS, validTheme, type Theme } from "../lib/theme";
 
 export const useSettings = create(() => DEFAULT_SETTINGS);
 
@@ -11,9 +14,25 @@ export function resolvedTheme(theme: Settings["theme"]): "dark" | "light" {
   return dark()?.matches === false ? "light" : "dark";
 }
 
+/** The custom or preset Theme in use; it brings its own dark or light base. */
+export function activeTheme(settings: Settings = useSettings.getState()): Theme | null {
+  return validTheme(settings.customTheme) ?? PRESETS[settings.themePreset] ?? null;
+}
+
+export const clampScale = (percent: number) => Math.min(150, Math.max(80, percent || 100));
+
+let zoom = 100;
+
 function apply(settings: Settings) {
   useSettings.setState(settings);
-  document.documentElement.dataset.theme = resolvedTheme(settings.theme);
+  const theme = activeTheme(settings);
+  document.documentElement.dataset.theme = theme?.base ?? resolvedTheme(settings.theme);
+  applyTheme(theme);
+  const scale = clampScale(settings.uiScale);
+  if (isTauri() && scale !== zoom) {
+    zoom = scale;
+    void getCurrentWebview().setZoom(scale / 100);
+  }
   document.documentElement.lang = settings.language;
   // Read by index.html before the first paint of the next launch.
   localStorage.setItem("kumo-theme", settings.theme);

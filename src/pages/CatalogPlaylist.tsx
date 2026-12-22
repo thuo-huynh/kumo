@@ -2,6 +2,7 @@ import { useTranslation } from "react-i18next";
 import { useParams } from "react-router";
 import { api } from "../lib/api";
 import { catalogKeys, useCatalog } from "../lib/queries";
+import { PinButton } from "../components/PinButton";
 import { CollectionHeader } from "../components/CollectionHeader";
 import { ErrorState, Skeleton, StaleNotice } from "../components/PageState";
 import { PlayButtons, TrackList } from "../components/TrackList";
@@ -21,6 +22,7 @@ export default function CatalogPlaylist() {
           meta={[data.playlist.author, t("track.count", { count: data.tracks.length })].filter(Boolean).join(" · ")}
         >
           <PlayButtons tracks={data.tracks} />
+          <PinButton item={{ type: "playlist", ...data.playlist }} />
         </CollectionHeader>
       )}
       {loading && <Skeleton />}

@@ -3,6 +3,7 @@ import { useParams } from "react-router";
 import { api, type AlbumSummary } from "../lib/api";
 import { catalogKeys, useCatalog, useFollowedArtists, useToggleFollowed } from "../lib/queries";
 import { Grid } from "../components/Card";
+import { PinButton } from "../components/PinButton";
 import { CollectionHeader } from "../components/CollectionHeader";
 import { ErrorState, Skeleton, StaleNotice } from "../components/PageState";
 import { PlayButtons, TrackList } from "../components/TrackList";
@@ -31,6 +32,7 @@ export default function Artist() {
       {artist && (
         <CollectionHeader kind="artist" title={artist.name} cover={artist.thumbnailUrl} meta={t("kind.artist")}>
           <PlayButtons tracks={data?.topSongs ?? []} />
+          <PinButton item={{ type: "artist", ...artist }} />
           <button type="button" className={secondaryButton} aria-pressed={!!followed} onClick={() => toggle.mutate(artist)}>
             {t(followed ? "library.unfollow" : "library.follow")}
           </button>

@@ -2,7 +2,8 @@ import { useEffect, useState } from "react";
 import { api, type Accent } from "./api";
 import { currentTrack } from "./queue";
 import { usePlayer } from "../player/store";
-import { resolvedTheme, useSettings } from "../stores/settings";
+import { activeTheme, resolvedTheme, useSettings } from "../stores/settings";
+import { applyTheme } from "./theme";
 
 const VARIABLES: Record<keyof Accent, string> = {
   base: "--k-accent-base",
@@ -26,6 +27,8 @@ export function applyAccent(accent: Accent | null) {
     if (accent) style.setProperty(variable, accent[key as keyof Accent]);
     else style.removeProperty(variable);
   }
+  // Without a cover Accent, a Theme's own comes back.
+  if (!accent) applyTheme(activeTheme());
 }
 
 export function useAccentFromCover() {
@@ -33,7 +36,8 @@ export function useAccentFromCover() {
   const mode = useSettings((s) => s.accentMode);
   const theme = useSettings((s) => s.theme);
   const [, setSystemChange] = useState(0);
-  const resolved = resolvedTheme(theme);
+  const own = useSettings((s) => s.customTheme ?? s.themePreset);
+  const resolved = activeTheme()?.base ?? resolvedTheme(theme);
 
   useEffect(() => {
     const media = window.matchMedia?.("(prefers-color-scheme: dark)");
@@ -55,5 +59,5 @@ export function useAccentFromCover() {
     return () => {
       stale = true;
     };
-  }, [cover, mode, resolved]);
+  }, [cover, mode, resolved, own]);
 }

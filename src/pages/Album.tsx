@@ -2,6 +2,7 @@ import { useTranslation } from "react-i18next";
 import { useParams } from "react-router";
 import { api } from "../lib/api";
 import { catalogKeys, useCatalog, useSavedAlbums, useToggleSavedAlbum } from "../lib/queries";
+import { PinButton } from "../components/PinButton";
 import { CollectionHeader } from "../components/CollectionHeader";
 import { ErrorState, Skeleton, StaleNotice } from "../components/PageState";
 import { PlayButtons, TrackList } from "../components/TrackList";
@@ -29,6 +30,7 @@ export default function Album() {
             .join(" · ")}
         >
           <PlayButtons tracks={tracks} />
+          <PinButton item={{ type: "album", ...album }} />
           <button type="button" className={secondaryButton} aria-pressed={!!saved} onClick={() => toggle.mutate(album)}>
             {t(saved ? "library.unsave" : "library.save")}
           </button>
