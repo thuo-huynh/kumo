@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Providers, routes } from "./App";
 import { api, ApiError, DEFAULT_SETTINGS, toApiError, type Track } from "./lib/api";
 import i18n from "./lib/i18n";
+import { useJam } from "./player/jam";
 import { useRemoteOutput } from "./player/remote";
 import { usePlayer, useProgress } from "./player/store";
 import { useSettings } from "./stores/settings";
@@ -579,5 +580,47 @@ describe("Phone remote", () => {
     expect(await screen.findByText("Playing on iPhone")).toBeInTheDocument();
     fireEvent.click(await button("Play on this computer"));
     expect(called("remote_release")).toHaveLength(1);
+  });
+});
+
+describe("Jam", () => {
+  beforeEach(() => {
+    Object.assign(replies, {
+      // A function, since the fake throws any reply that has a `code`.
+      jam_host: () => ({ code: "KJ1-abc", link: "kumo://jam/KJ1-abc" }),
+      jam_join: null,
+      jam_leave: null,
+      jam_permission: null,
+    });
+    useJam.setState({ role: null, invite: null, guests: [], host: null, connected: false });
+  });
+
+  it("hosts a room, sets what guests may do and ends it", async () => {
+    open("/settings");
+    fireEvent.change(await screen.findByRole("textbox", { name: "Your name" }), { target: { value: "An" } });
+    fireEvent.click(screen.getByRole("button", { name: "Start a room" }));
+    expect(await screen.findByText("kumo://jam/KJ1-abc")).toBeInTheDocument();
+    expect(called("jam_host")).toEqual([{ name: "An", permission: "add" }]);
+    fireEvent.change(screen.getByRole("combobox", { name: "Guests may" }), { target: { value: "listen" } });
+    expect(called("jam_permission")).toEqual([{ permission: "listen" }]);
+    fireEvent.click(screen.getByRole("button", { name: "End the room" }));
+    expect(await button("Start a room")).toBeInTheDocument();
+    expect(called("jam_leave")).toHaveLength(1);
+  });
+
+  it("joins by link and says why an invite is refused", async () => {
+    open("/settings");
+    const box = await screen.findByRole("textbox", { name: "Invite code or link" });
+    replies.jam_join = { code: "invalid_input", message: "Not a Jam invite" };
+    fireEvent.change(box, { target: { value: "nope" } });
+    fireEvent.click(screen.getByRole("button", { name: "Join" }));
+    await vi.waitFor(() => expect(useUi.getState().toasts.at(-1)?.text).toContain("Not a Jam invite"));
+    replies.jam_join = null;
+    const again = screen.getByRole("textbox", { name: "Invite code or link" });
+    expect(again).toHaveValue("nope");
+    fireEvent.change(again, { target: { value: "kumo://jam/KJ1-abc" } });
+    fireEvent.click(screen.getByRole("button", { name: "Join" }));
+    expect(await button("Leave")).toBeInTheDocument();
+    expect(called("jam_join").at(-1)).toEqual({ code: "kumo://jam/KJ1-abc", name: "" });
   });
 });

@@ -7,6 +7,7 @@ import "./lib/i18n";
 import "./styles/index.css";
 import { createRouter, Providers } from "./App";
 import { connectMediaSession, connectNotifications, connectTaskbar, connectTaskbarButtons, connectTray } from "./player/media";
+import { connectJam } from "./player/jam";
 import { connectRemote } from "./player/remote";
 import { connectSponsorBlock } from "./player/sponsor";
 import { output, usePlayer, useProgress } from "./player/store";
@@ -24,6 +25,7 @@ connectTaskbarButtons({ usePlayer, useProgress });
 connectNotifications({ usePlayer, useProgress });
 connectSponsorBlock({ usePlayer, useProgress });
 connectRemote({ usePlayer, useProgress }, output);
+connectJam({ usePlayer, useProgress }, () => output.getPosition());
 
 void loadBlocks();
 

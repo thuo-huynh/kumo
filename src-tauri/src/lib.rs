@@ -6,6 +6,7 @@ pub mod covers;
 pub mod credits;
 mod desktop;
 pub mod error;
+pub mod jam;
 pub mod library;
 pub mod lyrics;
 pub mod model;
@@ -180,6 +181,8 @@ pub fn run() {
             let remote =
                 remote::commands::Remote::new(app.handle(), &app.state::<AppState>().data_dir);
             app.manage(remote);
+            let relayed = app.state::<AppState>().relay.is_some();
+            app.manage(jam::commands::new(app.handle(), relayed));
             let handle = app.handle().clone();
             tauri::async_runtime::spawn(async move {
                 let remote = handle.state::<remote::commands::Remote>();

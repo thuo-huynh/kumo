@@ -540,5 +540,11 @@ pub fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static 
         crate::remote::commands::remote_publish,
         crate::remote::commands::remote_audio,
         crate::remote::commands::remote_release,
+        crate::jam::commands::jam_host,
+        crate::jam::commands::jam_join,
+        crate::jam::commands::jam_leave,
+        crate::jam::commands::jam_permission,
+        crate::jam::commands::jam_publish,
+        crate::jam::commands::jam_add,
     ]
 }

@@ -107,3 +107,20 @@ _Avoid_: Quick search, launcher
 **Theme**:
 Bộ màu và phong cách giao diện: dark, light hoặc system (theo Windows).
 _Avoid_: Chế độ tối, skin, palette
+
+### Thiết bị khác
+
+**Phone remote**:
+Trang mở trên điện thoại cùng mạng nội bộ để xem và điều khiển Player, hoặc nghe ngay trên điện thoại.
+_Avoid_: Web remote, companion app
+
+**Paired device** (Thiết bị đã ghép):
+Trình duyệt đã quét mã ghép của Kumo và còn quyền dùng Phone remote cho đến khi bị thu hồi.
+_Avoid_: Client, session
+
+**Jam**:
+Phòng nghe chung: host phát và quyết định, khách nghe theo và đề nghị thêm Track.
+_Avoid_: Party, listen along, group session
+
+**Host** / **Guest** (khách):
+Người tạo Jam, sở hữu Queue của phòng / người vào Jam bằng lời mời.

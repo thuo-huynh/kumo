@@ -219,6 +219,9 @@ export interface RemoteStatus {
   output?: string | null;
 }
 
+/** What Jam guests may do. */
+export type JamPermission = "listen" | "add" | "playNext";
+
 export interface StreamInfo {
   url: string;
   mimeType: string;
@@ -314,6 +317,11 @@ export const api = {
   pairRemote: () => call<{ url: string; qr: string }>("remote_pair"),
   revokeRemote: (id: string) => call<RemoteStatus>("remote_revoke", { id }),
   releaseRemote: () => call<void>("remote_release"),
+  jamHost: (name: string, permission: JamPermission) =>
+    call<{ code: string; link: string }>("jam_host", { name, permission }),
+  jamJoin: (code: string, name: string) => call<void>("jam_join", { code, name }),
+  jamLeave: () => call<void>("jam_leave"),
+  jamPermission: (permission: JamPermission) => call<void>("jam_permission", { permission }),
   accentFromCover: (coverUrl: string, mode: "dark" | "light") =>
     call<Accent>("accent_from_cover", { coverUrl, mode }),
 };

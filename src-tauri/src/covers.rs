@@ -36,7 +36,7 @@ impl Fetch for Http {
 }
 
 /// Only YouTube's image hosts, so the scheme cannot be used to fetch anything else.
-fn allowed(url: &str) -> bool {
+pub(crate) fn allowed(url: &str) -> bool {
     let Ok(parsed) = url::Url::parse(url) else {
         return false;
     };
