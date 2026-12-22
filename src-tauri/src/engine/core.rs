@@ -7,7 +7,9 @@ use std::sync::Arc;
 
 use super::deck::{Block, Deck};
 use super::eq::Equalizer;
+use super::job::Job;
 use super::limiter::Limiter;
+use super::loudness::{Loudness, Meter};
 use super::media::{Limits, Media, Network};
 use super::sound::Sound;
 use crate::error::AppError;
@@ -41,6 +43,33 @@ struct Current {
     /// Times the stream was started over under another URL.
     replaced: u32,
     duration: Option<f64>,
+    level: Level,
+}
+
+/// Seconds to move the normalization gain by 20 dB once a Track is being heard.
+const GLIDE: f32 = 3.0;
+
+/// How loud this stream is, and what it is multiplied by.
+struct Level {
+    measured: Option<Loudness>,
+    /// Asked for once; nothing comes of a stream that cannot be measured.
+    job: Option<Job>,
+    asked: bool,
+    /// From what was decoded ahead, until the whole Track is measured.
+    guess: Option<f32>,
+    gain: f32,
+}
+
+impl Default for Level {
+    fn default() -> Self {
+        Self {
+            measured: None,
+            job: None,
+            asked: false,
+            guess: None,
+            gain: 1.0,
+        }
+    }
 }
 
 pub struct Core {
@@ -56,6 +85,7 @@ pub struct Core {
     start: f64,
     rendered: u64,
     eq: Equalizer,
+    normalize: bool,
     limiter: Limiter,
     chain: Vec<Box<dyn Processor>>,
     events: Vec<Event>,
@@ -75,6 +105,7 @@ impl Core {
             start: 0.0,
             rendered: 0,
             eq: Equalizer::new(rate),
+            normalize: false,
             limiter: Limiter::new(rate),
             chain: Vec::new(),
             events: Vec::new(),
@@ -87,6 +118,67 @@ impl Core {
 
     pub fn set_sound(&mut self, sound: &Sound) {
         self.eq.set(sound.eq);
+        self.normalize = sound.normalize;
+    }
+
+    /// The loaded Track is still being measured.
+    pub fn is_measuring(&self) -> bool {
+        self.current.as_ref().is_some_and(|c| c.level.job.is_some())
+    }
+
+    /// Starts and collects the measurement of the loaded Track.
+    fn measure(&mut self) {
+        let Some(current) = &mut self.current else {
+            return;
+        };
+        let level = &mut current.level;
+        if self.normalize && !level.asked {
+            level.asked = true;
+            level.job = Some(Job::start(current.media.clone()));
+        }
+        if let Some(found) = level.job.as_ref().and_then(Job::poll) {
+            level.job = None;
+            level.measured = found;
+        }
+    }
+
+    /// Turns the next frames of the loaded Track up or down.
+    fn level(&mut self, frames: &mut [f32]) {
+        let Some(current) = &mut self.current else {
+            return;
+        };
+        // Nothing was heard yet, so the gain can start where it belongs.
+        let fresh = self.rendered == frames.len() as u64 / 2;
+        let level = &mut current.level;
+        let target = if !self.normalize {
+            1.0
+        } else if let Some(measured) = level.measured {
+            measured.gain()
+        } else {
+            *level.guess.get_or_insert_with(|| {
+                let mut meter = Meter::new(self.rate);
+                meter.push(frames);
+                meter.push(current.pending.make_contiguous());
+                meter.loudness().map_or(1.0, |l| l.gain())
+            })
+        };
+        if fresh {
+            level.gain = target;
+        }
+        if level.gain == 1.0 && target == 1.0 {
+            return;
+        }
+        // The same ratio every frame: an even glide in dB.
+        let step = 10f32.powf(1.0 / (GLIDE * self.rate as f32));
+        for frame in frames.chunks_exact_mut(2) {
+            if level.gain < target {
+                level.gain = (level.gain.max(0.001) * step).min(target);
+            } else {
+                level.gain = (level.gain / step).max(target);
+            }
+            frame[0] *= level.gain;
+            frame[1] *= level.gain;
+        }
     }
 
     pub fn rate(&self) -> u32 {
@@ -115,6 +207,7 @@ impl Core {
             ready: false,
             replaced: 0,
             duration: None,
+            level: Level::default(),
         });
     }
 
@@ -238,6 +331,7 @@ impl Core {
     /// Fills the start of `out` with the next frames and says how many there are.
     pub fn render(&mut self, out: &mut [f32]) -> usize {
         self.pull(out.len());
+        self.measure();
         // No room is not the same as nothing to play.
         if !self.playing || out.len() < 2 {
             return 0;
@@ -252,7 +346,8 @@ impl Core {
         let frames = samples / 2;
         if frames > 0 {
             self.rendered += frames as u64;
-            let louder = self.eq.is_active();
+            self.level(&mut out[..samples]);
+            let louder = self.eq.is_active() || self.normalize;
             self.eq.process(&mut out[..samples]);
             for processor in &mut self.chain {
                 processor.process(&mut out[..samples]);

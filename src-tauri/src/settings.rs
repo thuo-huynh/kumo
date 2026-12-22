@@ -88,6 +88,8 @@ pub struct Settings {
     /// dB per band, lowest first; empty is flat.
     pub eq_gains: Vec<i8>,
     pub eq_presets: Vec<EqPreset>,
+    /// Every Track at about the same loudness (native engine).
+    pub normalize: bool,
 }
 
 /// Applies the stored fields one at a time, so a bad one cannot reset the others.

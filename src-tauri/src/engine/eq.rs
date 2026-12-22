@@ -50,6 +50,36 @@ impl Biquad {
         );
     }
 
+    /// A shelf from `hz` up.
+    pub fn high_shelf(&mut self, rate: u32, hz: f64, db: f64, q: f64) {
+        let gain = 10f64.powf(db / 40.0);
+        let w = std::f64::consts::TAU * hz / f64::from(rate);
+        let (cos, alpha) = (w.cos(), w.sin() / (2.0 * q));
+        let root = 2.0 * gain.sqrt() * alpha;
+        let (up, down) = (gain + 1.0, gain - 1.0);
+        self.set(
+            [
+                gain * (up + down * cos + root),
+                -2.0 * gain * (down + up * cos),
+                gain * (up + down * cos - root),
+            ],
+            [
+                up - down * cos + root,
+                2.0 * (down - up * cos),
+                up - down * cos - root,
+            ],
+        );
+    }
+
+    pub fn highpass(&mut self, rate: u32, hz: f64, q: f64) {
+        let w = std::f64::consts::TAU * hz / f64::from(rate);
+        let (cos, alpha) = (w.cos(), w.sin() / (2.0 * q));
+        self.set(
+            [(1.0 + cos) / 2.0, -(1.0 + cos), (1.0 + cos) / 2.0],
+            [1.0 + alpha, -2.0 * cos, 1.0 - alpha],
+        );
+    }
+
     pub fn run(&mut self, channel: usize, x: f32) -> f32 {
         let x = f64::from(x);
         let s = &mut self.state[channel];

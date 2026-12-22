@@ -12,6 +12,7 @@ use kumo_lib::error::{AppError, Code};
 
 const OPUS: &[u8] = include_bytes!("fixtures/audio/steps.webm");
 const AAC: &[u8] = include_bytes!("fixtures/audio/steps.m4a");
+const QUIET: &[u8] = include_bytes!("fixtures/audio/quiet.webm");
 const RATE: u32 = 48_000;
 const LIMITS: Limits = Limits {
     chunk: 4096,
@@ -32,6 +33,7 @@ impl Network for Files {
         let file = match url {
             "opus" => OPUS,
             "aac" => AAC,
+            "quiet" => QUIET,
             "junk" => &[7u8; 9000],
             _ => return Err(FetchError::Failed("no such file".into())),
         };
@@ -462,7 +464,6 @@ fn rms(frames: &[f32], seconds: f64) -> f64 {
     (sum / window.len() as f64).sqrt()
 }
 
-#[allow(clippy::needless_update)]
 fn sound(eq: [f32; 10]) -> Sound {
     Sound {
         eq,
@@ -513,4 +514,42 @@ fn a_new_equalizer_setting_glides_in_without_a_click() {
     };
     assert!(steps(&out) <= steps(&flat) * 1.05);
     assert!(rms(&out, 0.6) < rms(&flat, 0.6) * 0.5);
+}
+
+/// Loads `url` with `sound`, waits for its measurement, then plays it all.
+fn normalized(url: &str, normalize: bool) -> Vec<f32> {
+    let mut core = core(Arc::new(Files::default()));
+    core.set_sound(&Sound {
+        normalize,
+        ..Sound::default()
+    });
+    core.load(url.into());
+    let deadline = Instant::now() + Duration::from_secs(10);
+    loop {
+        core.render(&mut []);
+        if !core.is_measuring() && !core.is_loading() {
+            break;
+        }
+        assert!(Instant::now() < deadline);
+        std::thread::sleep(Duration::from_millis(1));
+    }
+    core.play();
+    render(&mut core, 20.0).0
+}
+
+#[test]
+fn normalization_brings_a_loud_and_a_quiet_track_together_without_clipping() {
+    let loud = normalized("opus", true);
+    let quiet = normalized("quiet", true);
+    let level = |frames: &[f32]| 20.0 * rms(frames, 4.4).log10();
+    let before = level(&normalized("opus", false)) - level(&normalized("quiet", false));
+    let after = level(&loud) - level(&quiet);
+    assert!(before > 12.0, "{before}");
+    assert!(after.abs() < 3.5, "{after}");
+    assert!(loud.iter().chain(&quiet).all(|s| s.abs() <= 1.0));
+
+    // Off, the signal is exactly what was decoded.
+    let mut plain = playing("opus");
+    let (decoded, _) = render(&mut plain, 20.0);
+    assert_eq!(normalized("opus", false), decoded);
 }

@@ -293,10 +293,20 @@ pub struct Cancel(Arc<CancelInner>);
 #[derive(Default)]
 struct CancelInner {
     cancelled: AtomicBool,
+    /// Readers wait for what is fetched and never steer the download.
+    quiet: bool,
     media: Mutex<Vec<std::sync::Weak<Shared>>>,
 }
 
 impl Cancel {
+    /// For readers that must not disturb the one playing.
+    pub fn quiet() -> Self {
+        Self(Arc::new(CancelInner {
+            quiet: true,
+            ..CancelInner::default()
+        }))
+    }
+
     pub fn is_cancelled(&self) -> bool {
         self.0.cancelled.load(Ordering::SeqCst)
     }
@@ -361,7 +371,11 @@ impl Read for Reader {
                 return Ok(0);
             }
             let index = real / chunk;
-            if state.want != index {
+            let quiet = self.cancel.0.quiet;
+            if quiet && state.closed {
+                return Err(io::Error::other("closed"));
+            }
+            if !quiet && state.want != index {
                 state.want = index;
                 self.shared.changed.notify_all();
             }

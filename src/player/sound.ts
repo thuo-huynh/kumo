@@ -6,6 +6,7 @@ import { useSettings } from "../stores/settings";
 
 export const soundOf = (settings: Settings): EngineSound => ({
   eq: gains(settings.eqEnabled ? settings.eqGains : []),
+  normalize: settings.normalize,
 });
 
 export function connectSound(send = api.engineSound, settings = useSettings) {

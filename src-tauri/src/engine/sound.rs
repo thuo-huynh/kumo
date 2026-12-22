@@ -7,4 +7,6 @@ use serde::Deserialize;
 pub struct Sound {
     /// Equalizer gains in dB, lowest band first; all zero when it is off.
     pub eq: [f32; 10],
+    /// Volume normalization.
+    pub normalize: bool,
 }

@@ -153,6 +153,8 @@ export interface Settings {
   /** dB per band, lowest first; empty is flat. */
   eqGains: number[];
   eqPresets: EqPreset[];
+  /** Every Track at about the same loudness (native engine). */
+  normalize: boolean;
 }
 
 export interface EqPreset {
@@ -163,6 +165,7 @@ export interface EqPreset {
 /** What the native engine is told about the sound. */
 export interface EngineSound {
   eq: number[];
+  normalize: boolean;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -192,6 +195,7 @@ export const DEFAULT_SETTINGS: Settings = {
   eqEnabled: false,
   eqGains: [],
   eqPresets: [],
+  normalize: false,
 };
 
 export interface Accent {

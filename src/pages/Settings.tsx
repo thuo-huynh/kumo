@@ -59,7 +59,7 @@ function Toggle({
   label,
   disabled,
 }: {
-  name: "closeToTray" | "autostart" | "startHidden" | "notifyTrackChange" | "globalHotkeys" | "compact" | "sponsorBlock" | "skipExplicit";
+  name: "closeToTray" | "autostart" | "startHidden" | "notifyTrackChange" | "globalHotkeys" | "compact" | "sponsorBlock" | "skipExplicit" | "normalize";
   label: string;
   disabled?: boolean;
 }) {
@@ -137,6 +137,7 @@ export default function Settings() {
   const info = useQuery({ queryKey: ["appInfo"], queryFn: () => api.appInfo().catch(() => null) });
   const version = info.data?.version ?? "";
   const autostart = useSettings((s) => s.autostart);
+  const engine = useSettings((s) => s.audioEngine);
   return (
     <>
       <PageTitle>{t("settings.title")}</PageTitle>
@@ -190,6 +191,7 @@ export default function Settings() {
         ]}
       />
       <p className="mt-2 max-w-xl text-[13px] text-fg-tertiary">{t("settings.engineHint")}</p>
+      <Toggle name="normalize" label={t("settings.normalize")} disabled={engine !== "native"} />
       <Equalizer />
       <Toggle name="sponsorBlock" label={t("settings.sponsorBlock")} />
       <Toggle name="skipExplicit" label={t("settings.skipExplicit")} />
