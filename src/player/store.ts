@@ -31,7 +31,11 @@ type Resolve = (videoId: string, fresh?: boolean) => Promise<StreamInfo>;
 
 const REPEAT: q.RepeatMode[] = ["off", "all", "one"];
 
-export function createPlayer(engine: AudioEngine, resolve: Resolve) {
+export function createPlayer(
+  engine: AudioEngine,
+  resolve: Resolve,
+  report: (videoId: string, message: string) => void = () => {},
+) {
   /** Kept apart so a new second does not re-render the Queue or Library (ADR-0004). */
   const useProgress = create(() => ({ positionSec: 0, durationSec: 0 }));
 
@@ -44,14 +48,17 @@ export function createPlayer(engine: AudioEngine, resolve: Resolve) {
 
     const fail = (error: unknown) => {
       wantPlay = false;
-      set({ status: "error", error: toApiError(error) });
+      const failure = toApiError(error);
+      set({ status: "error", error: failure });
+      const track = q.currentTrack(get().queue);
+      if (track) report(track.videoId, failure.message);
     };
 
     const start = () => {
       const mine = generation;
       engine.play().catch((error) => {
         // A newer load or a pause interrupts play(); that is not a failure.
-        if (mine === generation && wantPlay) fail({ code: "stream", message: String(error) });
+        if (mine === generation && wantPlay) fail({ code: "stream", message: `${error} ${engine.getError()}`.trim() });
       });
     };
 
@@ -118,7 +125,7 @@ export function createPlayer(engine: AudioEngine, resolve: Resolve) {
     engine.on("loadedmetadata", () => loaded && syncProgress());
     engine.on("playing", () => loaded && set({ status: "playing", error: null }));
     engine.on("waiting", () => loaded && wantPlay && set({ status: "loading" }));
-    engine.on("error", () => loaded && fail({ code: "stream", message: "Audio playback failed" }));
+    engine.on("error", () => loaded && fail({ code: "stream", message: engine.getError() || "Audio playback failed" }));
     engine.on("ended", () => {
       if (!loaded) return;
       const { queue } = get();
@@ -246,4 +253,4 @@ export function createPlayer(engine: AudioEngine, resolve: Resolve) {
   return { usePlayer, useProgress };
 }
 
-export const { usePlayer, useProgress } = createPlayer(new HtmlAudioEngine(), api.resolveStream);
+export const { usePlayer, useProgress } = createPlayer(new HtmlAudioEngine(), api.resolveStream, api.playbackFailed);

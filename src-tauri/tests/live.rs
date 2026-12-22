@@ -104,7 +104,7 @@ async fn catalog_pages_and_stream() {
         playlist.tracks.len()
     );
 
-    let stream = InnertubeResolver::default()
+    let stream = <InnertubeResolver>::default()
         .resolve(&album.tracks[0].video_id)
         .await
         .expect("stream");

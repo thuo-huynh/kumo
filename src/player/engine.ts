@@ -16,6 +16,8 @@ export interface AudioEngine {
   setMuted(muted: boolean): void;
   getPosition(): number;
   getDuration(): number;
+  /** Why the last load or play failed, for the log. */
+  getError(): string;
   on(event: EngineEvent, handler: () => void): void;
 }
 
@@ -58,6 +60,11 @@ export class HtmlAudioEngine implements AudioEngine {
 
   getDuration() {
     return Number.isFinite(this.audio.duration) ? this.audio.duration : 0;
+  }
+
+  getError() {
+    const error = this.audio.error;
+    return error ? `MediaError ${error.code} ${error.message}`.trim() : "";
   }
 
   on(event: EngineEvent, handler: () => void) {

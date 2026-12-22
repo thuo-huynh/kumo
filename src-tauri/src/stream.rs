@@ -25,9 +25,37 @@ pub trait StreamResolver: Send + Sync {
     async fn resolve(&self, video_id: &str) -> Result<StreamInfo>;
 }
 
+/// The YouTube calls a resolution needs; faked in tests.
+#[async_trait]
+pub trait Youtube: Send + Sync {
+    type Session: Send + Sync;
+    async fn connect(&self) -> Result<Self::Session>;
+    async fn stream(&self, session: &Self::Session, video_id: &str) -> Result<StreamInfo>;
+    /// False when the media server refuses the URL.
+    async fn accepts(&self, url: &str) -> Result<bool>;
+}
+
 #[derive(Default)]
-pub struct InnertubeResolver {
-    client: OnceCell<Innertube>,
+pub struct Live {
+    http: reqwest::Client,
+}
+
+/// Sessions tried before giving up: roughly one new session in three is refused.
+const SESSIONS: u32 = 5;
+
+pub struct InnertubeResolver<Y: Youtube = Live> {
+    youtube: Y,
+    session: tokio::sync::Mutex<Option<Arc<Y::Session>>>,
+}
+
+// Not derived: that would ask the session type for a Default too.
+impl<Y: Youtube + Default> Default for InnertubeResolver<Y> {
+    fn default() -> Self {
+        Self {
+            youtube: Y::default(),
+            session: Default::default(),
+        }
+    }
 }
 
 fn map_error(error: InnertubeError) -> AppError {
@@ -39,12 +67,14 @@ fn map_error(error: InnertubeError) -> AppError {
 }
 
 #[async_trait]
-impl StreamResolver for InnertubeResolver {
-    async fn resolve(&self, video_id: &str) -> Result<StreamInfo> {
-        let client = self
-            .client
-            .get_or_try_init(|| async { Innertube::new().await.map_err(map_error) })
-            .await?;
+impl Youtube for Live {
+    type Session = Innertube;
+
+    async fn connect(&self) -> Result<Innertube> {
+        Innertube::new().await.map_err(map_error)
+    }
+
+    async fn stream(&self, client: &Innertube, video_id: &str) -> Result<StreamInfo> {
         let format = client
             .get_streaming_data(video_id, &FormatFilter::default())
             .await
@@ -56,6 +86,58 @@ impl StreamResolver for InnertubeResolver {
             mime_type: format.mime_type,
             bitrate: Some(format.bitrate),
         })
+    }
+
+    /// Asks exactly what the audio element asks first; the body is not read.
+    async fn accepts(&self, url: &str) -> Result<bool> {
+        let response = self
+            .http
+            .get(url)
+            .header("Range", "bytes=0-")
+            .timeout(Duration::from_secs(10))
+            .send()
+            .await
+            .map_err(|e| AppError::new(Code::Network, e.without_url().to_string()))?;
+        Ok(response.status() != reqwest::StatusCode::FORBIDDEN)
+    }
+}
+
+impl<Y: Youtube> InnertubeResolver<Y> {
+    async fn session(&self) -> Result<Arc<Y::Session>> {
+        let mut slot = self.session.lock().await;
+        if let Some(session) = &*slot {
+            return Ok(session.clone());
+        }
+        let session = Arc::new(self.youtube.connect().await?);
+        *slot = Some(session.clone());
+        Ok(session)
+    }
+}
+
+#[async_trait]
+impl<Y: Youtube> StreamResolver for InnertubeResolver<Y> {
+    async fn resolve(&self, video_id: &str) -> Result<StreamInfo> {
+        // YouTube answers 403 to every URL of some sessions, so a refused one is dropped.
+        for attempt in 1..=SESSIONS {
+            let session = self.session().await?;
+            let stream = self.youtube.stream(&session, video_id).await?;
+            if self.youtube.accepts(&stream.url).await? {
+                return Ok(stream);
+            }
+            tracing::warn!(
+                video_id,
+                attempt,
+                "stream URL refused (HTTP 403), new session"
+            );
+            let mut slot = self.session.lock().await;
+            if slot.as_ref().is_some_and(|s| Arc::ptr_eq(s, &session)) {
+                *slot = None;
+            }
+        }
+        Err(AppError::new(
+            Code::Stream,
+            "YouTube refused the stream URL",
+        ))
     }
 }
 
@@ -185,6 +267,60 @@ mod tests {
         let cache = cached(1000, 4);
         cache.resolve("a", false).await.unwrap();
         assert_eq!(cache.resolve("a", true).await.unwrap().url, "a#1");
+    }
+
+    /// Sessions are numbered; only those from `first_good` on give working URLs.
+    #[derive(Default)]
+    struct FakeYoutube {
+        sessions: AtomicUsize,
+        first_good: usize,
+    }
+
+    #[async_trait]
+    impl Youtube for FakeYoutube {
+        type Session = usize;
+        async fn connect(&self) -> Result<usize> {
+            Ok(self.sessions.fetch_add(1, Ordering::SeqCst))
+        }
+        async fn stream(&self, session: &usize, video_id: &str) -> Result<StreamInfo> {
+            Ok(StreamInfo {
+                url: format!("{video_id}@{session}"),
+                mime_type: "audio/webm".into(),
+                bitrate: None,
+            })
+        }
+        async fn accepts(&self, url: &str) -> Result<bool> {
+            let session: usize = url.split('@').nth(1).unwrap().parse().unwrap();
+            Ok(session >= self.first_good)
+        }
+    }
+
+    fn resolver(first_good: usize) -> InnertubeResolver<FakeYoutube> {
+        InnertubeResolver {
+            youtube: FakeYoutube {
+                first_good,
+                ..Default::default()
+            },
+            session: Default::default(),
+        }
+    }
+
+    #[tokio::test]
+    async fn refused_sessions_are_replaced_and_a_good_one_is_kept() {
+        let resolver = resolver(2);
+        assert_eq!(resolver.resolve("a").await.unwrap().url, "a@2");
+        assert_eq!(resolver.resolve("b").await.unwrap().url, "b@2");
+        assert_eq!(resolver.youtube.sessions.load(Ordering::SeqCst), 3);
+    }
+
+    #[tokio::test]
+    async fn gives_up_when_every_session_is_refused() {
+        let resolver = resolver(usize::MAX);
+        assert_eq!(resolver.resolve("a").await.unwrap_err().code, Code::Stream);
+        assert_eq!(
+            resolver.youtube.sessions.load(Ordering::SeqCst),
+            SESSIONS as usize
+        );
     }
 
     #[tokio::test]
