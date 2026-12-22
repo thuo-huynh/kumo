@@ -7,8 +7,9 @@ import "./lib/i18n";
 import "./styles/index.css";
 import { createRouter, Providers } from "./App";
 import { connectMediaSession, connectNotifications, connectTaskbar, connectTaskbarButtons, connectTray } from "./player/media";
+import { connectRemote } from "./player/remote";
 import { connectSponsorBlock } from "./player/sponsor";
-import { usePlayer, useProgress } from "./player/store";
+import { output, usePlayer, useProgress } from "./player/store";
 import { TitleBar } from "./components/TitleBar";
 import { loadSettings } from "./stores/settings";
 
@@ -22,6 +23,7 @@ connectTray({ usePlayer, useProgress });
 connectTaskbarButtons({ usePlayer, useProgress });
 connectNotifications({ usePlayer, useProgress });
 connectSponsorBlock({ usePlayer, useProgress });
+connectRemote({ usePlayer, useProgress }, output);
 
 void loadBlocks();
 

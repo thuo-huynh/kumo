@@ -3,6 +3,7 @@ import { api, toApiError, type ApiError, type StreamInfo, type Track } from "../
 import { isSkipped } from "../lib/blocks";
 import * as q from "../lib/queue";
 import { HtmlAudioEngine, type AudioEngine } from "./engine";
+import { SwitchableEngine } from "./outputs";
 
 export type PlayerStatus = "idle" | "loading" | "playing" | "paused" | "error";
 
@@ -274,8 +275,11 @@ export function createPlayer(
   return { usePlayer, useProgress };
 }
 
+/** Where the sound comes out: this computer, or a paired phone. */
+export const output = new SwitchableEngine(new HtmlAudioEngine());
+
 export const { usePlayer, useProgress } = createPlayer(
-  new HtmlAudioEngine(),
+  output,
   api.resolveStream,
   api.playbackFailed,
   isSkipped,

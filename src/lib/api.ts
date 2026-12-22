@@ -210,6 +210,15 @@ export interface LyricsCandidate {
   synced: boolean;
 }
 
+export interface RemoteStatus {
+  enabled: boolean;
+  /** Absent while the server is not running. */
+  url?: string | null;
+  devices: { id: string; name: string; lastSeen: number; connected: boolean }[];
+  /** The phone the sound is on. */
+  output?: string | null;
+}
+
 export interface StreamInfo {
   url: string;
   mimeType: string;
@@ -300,6 +309,11 @@ export const api = {
   sponsorSegments: (videoId: string) => call<Segment[]>("sponsor_segments", { videoId }),
   exportBackup: () => call<string>("backup_export"),
   restoreBackup: (data: Uint8Array) => call<void>("backup_restore", { data: Array.from(data) }),
+  remoteStatus: () => call<RemoteStatus>("remote_status"),
+  setRemoteEnabled: (enabled: boolean) => call<RemoteStatus>("remote_set_enabled", { enabled }),
+  pairRemote: () => call<{ url: string; qr: string }>("remote_pair"),
+  revokeRemote: (id: string) => call<RemoteStatus>("remote_revoke", { id }),
+  releaseRemote: () => call<void>("remote_release"),
   accentFromCover: (coverUrl: string, mode: "dark" | "light") =>
     call<Accent>("accent_from_cover", { coverUrl, mode }),
 };

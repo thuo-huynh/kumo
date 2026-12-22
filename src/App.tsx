@@ -9,6 +9,7 @@ import { MiniPlayer, useMiniWindow } from "./components/MiniPlayer";
 import { NowPlaying } from "./components/NowPlaying";
 import { PlayerBar } from "./components/PlayerBar";
 import { QueuePanel } from "./components/QueuePanel";
+import { RemoteBanner } from "./components/Remote";
 import { Sidebar } from "./components/Sidebar";
 import { SourceDialog } from "./components/SourceDialog";
 import { Welcome } from "./components/Welcome";
@@ -67,6 +68,7 @@ export function Shell() {
         {queueOpen && <QueuePanel />}
       </div>
       <div inert={nowPlaying || mini !== null}>
+        <RemoteBanner />
         <PlayerBar />
       </div>
       <AddToPlaylistDialog />

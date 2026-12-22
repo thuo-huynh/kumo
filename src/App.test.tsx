@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Providers, routes } from "./App";
 import { api, ApiError, DEFAULT_SETTINGS, toApiError, type Track } from "./lib/api";
 import i18n from "./lib/i18n";
+import { useRemoteOutput } from "./player/remote";
 import { usePlayer, useProgress } from "./player/store";
 import { useSettings } from "./stores/settings";
 import { useUi } from "./stores/ui";
@@ -532,5 +533,51 @@ describe("First run, pasted links, backup", () => {
     open("/settings");
     fireEvent.click(await button("Back up"));
     await vi.waitFor(() => expect(useUi.getState().toasts.at(-1)?.text).toBe("Backed up to C:/Documents/Kumo/b.db"));
+  });
+});
+
+describe("Phone remote", () => {
+  const off = { enabled: false, devices: [] };
+  const device = { id: "d1", name: "iPhone", lastSeen: 0, connected: true };
+  const on = { enabled: true, url: "http://192.168.1.2:47860", devices: [device] };
+
+  beforeEach(() => {
+    Object.assign(replies, {
+      remote_status: off,
+      remote_set_enabled: on,
+      remote_pair: { url: "http://192.168.1.2:47860/pair?code=x", qr: "<svg/>" },
+      remote_revoke: { ...on, devices: [] },
+      remote_release: null,
+    });
+    useRemoteOutput.setState({ name: null, clients: 0 });
+  });
+
+  it("is off until turned on, then pairs by QR code", async () => {
+    open("/settings");
+    const toggle = await screen.findByRole("checkbox", { name: /control Kumo/ });
+    expect(toggle).not.toBeChecked();
+    expect(screen.queryByRole("button", { name: "Pair a phone" })).not.toBeInTheDocument();
+    fireEvent.click(toggle);
+    fireEvent.click(await button("Pair a phone"));
+    expect(called("remote_set_enabled")).toEqual([{ enabled: true }]);
+    const qr = await screen.findByRole("img", { name: "Pairing QR code" });
+    expect(qr.getAttribute("src")).toContain("data:image/svg+xml");
+    expect(screen.getByText("http://192.168.1.2:47860/pair?code=x")).toBeInTheDocument();
+  });
+
+  it("lists paired devices and revokes one", async () => {
+    replies.remote_status = on;
+    open("/settings");
+    fireEvent.click(await button("Revoke iPhone"));
+    expect(await screen.findByText("No device is paired.")).toBeInTheDocument();
+    expect(called("remote_revoke")).toEqual([{ id: "d1" }]);
+  });
+
+  it("says when a phone has the sound and takes it back", async () => {
+    open("/");
+    useRemoteOutput.setState({ name: "iPhone" });
+    expect(await screen.findByText("Playing on iPhone")).toBeInTheDocument();
+    fireEvent.click(await button("Play on this computer"));
+    expect(called("remote_release")).toHaveLength(1);
   });
 });
