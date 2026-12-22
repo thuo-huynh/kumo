@@ -7,6 +7,7 @@ import { Blocked, Proxy } from "../components/Network";
 import { ThemeStudio } from "../components/ThemeStudio";
 import { JamSettings } from "../components/Jam";
 import { RemoteSettings } from "../components/Remote";
+import { OutputSettings } from "../components/Output";
 import { Updates } from "../components/Updates";
 import { ACTIONS, bindings, combo, type Action } from "../lib/shortcuts";
 import { api, type Settings as Model } from "../lib/api";
@@ -189,6 +190,7 @@ export default function Settings() {
         ]}
       />
       <p className="mt-2 max-w-xl text-[13px] text-fg-tertiary">{t("settings.engineHint")}</p>
+      <OutputSettings />
       <Toggle name="sponsorBlock" label={t("settings.sponsorBlock")} />
       <Toggle name="skipExplicit" label={t("settings.skipExplicit")} />
       <Blocked />

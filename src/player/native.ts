@@ -1,12 +1,15 @@
 import { listen } from "@tauri-apps/api/event";
 import { api, toApiError, type ErrorCode } from "../lib/api";
+import i18n from "../lib/i18n";
+import { toast } from "../stores/ui";
 import type { AudioEngine, EngineEvent } from "./engine";
 
 /** What the Rust engine says, on the "engine" event. */
 export interface EngineReport {
   /** Which load or seek it is about. */
   session: number;
-  type: EngineEvent;
+  /** "exclusiverefused" is about the output, not the stream: playback carries on. */
+  type: EngineEvent | "exclusiverefused";
   position: number;
   duration: number;
   message?: string;
@@ -38,6 +41,7 @@ export class NativeAudioEngine implements AudioEngine {
   }
 
   private receive(report: EngineReport) {
+    if (report.type === "exclusiverefused") return toast(i18n.t("sound.exclusiveRefused"), "error");
     // News about a stream or a position already left behind.
     if (report.session !== this.session) return;
     this.position = report.position;

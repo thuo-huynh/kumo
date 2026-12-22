@@ -76,6 +76,12 @@ pub struct Settings {
     /// The first-run screen has been seen.
     pub welcomed: bool,
     pub audio_engine: AudioEngine,
+    /// The native engine's output device; empty follows Windows.
+    pub output_device: String,
+    /// WASAPI exclusive mode, native engine only.
+    pub wasapi_exclusive: bool,
+    /// Headphone crossfeed, native engine only.
+    pub crossfeed: bool,
 }
 
 /// Applies the stored fields one at a time, so a bad one cannot reset the others.

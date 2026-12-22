@@ -148,6 +148,10 @@ export interface Settings {
   skipExplicit: boolean;
   /** "native" is the Rust engine (ADR-0006). */
   audioEngine: "webview" | "native";
+  /** The native engine's output device; empty follows Windows. */
+  outputDevice: string;
+  wasapiExclusive: boolean;
+  crossfeed: boolean;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -174,6 +178,9 @@ export const DEFAULT_SETTINGS: Settings = {
   proxy: "",
   skipExplicit: false,
   audioEngine: "webview",
+  outputDevice: "",
+  wasapiExclusive: false,
+  crossfeed: false,
 };
 
 export interface Accent {
@@ -235,6 +242,11 @@ export interface RemoteStatus {
 
 /** What Jam guests may do. */
 export type JamPermission = "listen" | "add" | "playNext";
+
+export interface OutputDevice {
+  id: string;
+  name: string;
+}
 
 export interface StreamInfo {
   url: string;
@@ -331,6 +343,7 @@ export const api = {
   enginePause: () => call<void>("engine_pause"),
   engineSeek: (seconds: number, session: number) => call<void>("engine_seek", { seconds, session }),
   engineVolume: (volume: number) => call<void>("engine_volume", { volume }),
+  outputDevices: () => call<OutputDevice[]>("output_devices"),
   mediaControls: (now: NowPlayingInfo | null) => call<void>("media_controls", { now }),
   remoteStatus: () => call<RemoteStatus>("remote_status"),
   setRemoteEnabled: (enabled: boolean) => call<RemoteStatus>("remote_set_enabled", { enabled }),

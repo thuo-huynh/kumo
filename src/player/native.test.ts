@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Track } from "../lib/api";
 import { NativeAudioEngine, type EngineReport } from "./native";
 import { createPlayer } from "./store";
+import { useUi } from "../stores/ui";
 import { SwitchableEngine } from "./switch";
 
 const invoke = vi.hoisted(() => vi.fn(async (_command: string, _args?: unknown) => {}));
@@ -79,6 +80,13 @@ describe("the native engine behind the Player", () => {
   it("keeps the error's kind", () => {
     report({ type: "error", message: "offline", code: "network" });
     expect(state()).toMatchObject({ status: "error", error: { code: "network", message: "offline" } });
+  });
+
+  it("says when exclusive mode was refused, and carries on", () => {
+    report({ type: "playing" });
+    report({ type: "exclusiverefused" });
+    expect(state().status).toBe("playing");
+    expect(useUi.getState().toasts.at(-1)?.tone).toBe("error");
   });
 
   it("hands the stream and position over when Settings change the engine", async () => {

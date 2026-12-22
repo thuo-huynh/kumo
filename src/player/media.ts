@@ -4,6 +4,7 @@ import { getCurrentWindow, ProgressBarStatus } from "@tauri-apps/api/window";
 import { api } from "../lib/api";
 import { currentTrack } from "../lib/queue";
 import { useSettings } from "../stores/settings";
+import { useRemoteOutput } from "./remote";
 import type { createPlayer } from "./store";
 
 type Player = ReturnType<typeof createPlayer>;
@@ -93,19 +94,21 @@ export function connectTaskbarButtons({ usePlayer }: Player, send = api.playback
 }
 
 /** Controls from the tray, the taskbar, the media keys and the sound output watcher. */
-export function connectTray({ usePlayer }: Player) {
-  if (!isTauri()) return;
-  void listen<string>("player-action", ({ payload }) => {
+export function connectTray({ usePlayer }: Player, subscribe: typeof listen | null = isTauri() ? listen : null) {
+  if (!subscribe) return;
+  void subscribe<string>("player-action", ({ payload }) => {
     if (payload === "toggle") usePlayer.getState().toggle();
     if (payload === "next") usePlayer.getState().next();
     if (payload === "previous") usePlayer.getState().previous();
     const { status } = usePlayer.getState();
     const playing = status === "playing" || status === "loading";
     if (payload === "play" && !playing) usePlayer.getState().toggle();
-    if (payload === "pause" && playing) usePlayer.getState().toggle();
+    // Unplugging this computer's output says nothing about a phone.
+    const unplugged = payload === "unplugged" && useRemoteOutput.getState().name === null;
+    if ((payload === "pause" || unplugged) && playing) usePlayer.getState().toggle();
   });
   // Dragging the position in the media flyout.
-  void listen<number>("player-seek", ({ payload }) => usePlayer.getState().seek(payload));
+  void subscribe<number>("player-seek", ({ payload }) => usePlayer.getState().seek(payload));
 }
 
 /** A notification when a different Track starts, if Settings ask for it. */

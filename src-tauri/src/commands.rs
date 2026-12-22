@@ -271,6 +271,7 @@ fn settings_set(app: tauri::AppHandle, state: State<AppState>, settings: Setting
     if let (Some(relay), Some(upstream)) = (&state.relay, upstream) {
         relay.set(upstream);
     }
+    crate::engine::ipc::apply(&app);
     // Saved either way: a tray or autostart problem must not lose the choice.
     crate::desktop::apply(&app, &settings).map_err(|e| AppError::new(Code::Internal, e))
 }
@@ -542,6 +543,7 @@ pub fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static 
         crate::engine::ipc::engine_pause,
         crate::engine::ipc::engine_seek,
         crate::engine::ipc::engine_volume,
+        crate::engine::ipc::output_devices,
         crate::system_media::media_controls,
         crate::data_commands::history_record,
         crate::data_commands::history_clear,

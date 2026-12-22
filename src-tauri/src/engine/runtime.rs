@@ -9,7 +9,7 @@ use serde::Serialize;
 
 use super::core::{Core, Event};
 use super::media::{Limits, Network};
-use super::sink::Sink;
+use super::sink::{Sink, Want};
 use crate::error::{Code, Result};
 
 #[derive(Debug, Clone, PartialEq)]
@@ -26,6 +26,11 @@ pub enum Command {
         session: u64,
     },
     Volume(f32),
+    /// The device and mode chosen in Settings; also sent when devices come and go.
+    Output {
+        device: Option<String>,
+        exclusive: bool,
+    },
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -51,7 +56,7 @@ const UPDATE: Duration = Duration::from_millis(250);
 /// Paused this long, the device is stopped.
 const IDLE: Duration = Duration::from_millis(500);
 
-type Open = Box<dyn FnMut() -> Result<Box<dyn Sink>>>;
+type Open = Box<dyn FnMut(&Want) -> Result<Box<dyn Sink>>>;
 
 struct Runtime {
     core: Core,
@@ -60,6 +65,9 @@ struct Runtime {
     report: Box<dyn Fn(Report)>,
     session: u64,
     volume: f32,
+    want: Want,
+    /// The refusal of exclusive mode was reported.
+    refused: bool,
     /// The core finished, but the last of it is still queued.
     ending: bool,
     updated: Instant,
@@ -86,24 +94,75 @@ impl Runtime {
         (self.core.position() - queued as f64 / f64::from(self.core.rate())).max(0.0)
     }
 
+    /// Lets go of the output, keeping the place in the stream.
+    fn close(&mut self) {
+        if self.sink.is_some() {
+            let heard = self.position();
+            self.sink = None;
+            (self.ending, self.starving) = (false, false);
+            self.core.seek(heard);
+        }
+    }
+
     /// The output, opened again if the last one was lost.
     fn output(&mut self) -> bool {
         if self.sink.as_ref().is_some_and(|s| s.broken()) {
-            let heard = self.position();
-            self.sink = None;
-            self.core.seek(heard);
+            self.close();
         }
         if self.sink.is_none() {
-            match (self.open)() {
+            match (self.open)(&self.want) {
                 Ok(mut sink) => {
                     sink.set_volume(self.volume);
                     self.core.set_rate(sink.rate());
+                    let refused = self.want.exclusive && !sink.exclusive();
                     self.sink = Some(sink);
+                    if refused && !self.refused {
+                        self.refused = true;
+                        self.send("exclusiverefused", None, None);
+                    }
                 }
                 Err(e) => self.send("error", Some(e.message), Some(e.code)),
             }
         }
         self.sink.is_some()
+    }
+
+    /// Opens what is now asked for and, if something was playing, carries on there.
+    fn reopen(&mut self) {
+        self.close();
+        if self.core.is_playing() && self.output() {
+            if let Some(sink) = &mut self.sink {
+                sink.set_paused(false);
+            }
+        }
+    }
+
+    /// Exclusive mode plays at the Track's own rate. False until that is known.
+    fn match_rate(&mut self) -> bool {
+        if !self.want.exclusive {
+            return true;
+        }
+        // Takes the headers without taking any frames.
+        self.core.render(&mut []);
+        let Some(rate) = self.core.source_rate() else {
+            return false;
+        };
+        if self.want.rate != Some(rate) {
+            self.want.rate = Some(rate);
+            if self.sink.as_ref().is_some_and(|s| s.rate() != rate) {
+                self.reopen();
+            }
+        }
+        true
+    }
+
+    /// Paused long enough: the device is stopped, and given back if it was Kumo's alone.
+    fn idle(&mut self) {
+        if self.sink.as_ref().is_some_and(|s| s.exclusive()) {
+            self.close();
+        } else if let Some(sink) = &mut self.sink {
+            sink.idle();
+        }
     }
 
     fn flush(&mut self) {
@@ -142,6 +201,16 @@ impl Runtime {
                 self.flush();
                 self.core.seek(seconds);
             }
+            Command::Output { device, exclusive } => {
+                let changed = device != self.want.device || exclusive != self.want.exclusive;
+                if changed {
+                    (self.want.device, self.want.exclusive) = (device, exclusive);
+                    self.refused = false;
+                }
+                if changed || self.sink.as_ref().is_some_and(|s| s.could_move()) {
+                    self.reopen();
+                }
+            }
             Command::Volume(volume) => {
                 self.volume = volume;
                 if let Some(sink) = &mut self.sink {
@@ -153,6 +222,12 @@ impl Runtime {
 
     fn pump(&mut self) {
         if self.sink.as_ref().is_some_and(|s| s.broken()) && self.core.is_playing() {
+            // An unplugged device must not hand the music to the speakers.
+            if self.sink.as_ref().is_some_and(|s| s.unplugged()) {
+                self.core.pause();
+                self.close();
+                return;
+            }
             if !self.output() {
                 self.core.pause();
                 return;
@@ -161,11 +236,13 @@ impl Runtime {
                 sink.set_paused(false);
             }
         }
+        let ready = self.match_rate();
         let Some(sink) = &mut self.sink else {
             return;
         };
         loop {
-            let frames = sink.free().min(BLOCK);
+            // None until the output is at the right rate.
+            let frames = if ready { sink.free().min(BLOCK) } else { 0 };
             // Also while full or paused, so headers are read.
             let got = self.core.render(&mut self.block[..frames * 2]);
             if got == 0 {
@@ -218,9 +295,7 @@ impl Runtime {
                 Ok(command) => self.apply(command),
                 Err(RecvTimeoutError::Disconnected) => return,
                 Err(RecvTimeoutError::Timeout) if !self.busy() => {
-                    if let Some(sink) = &mut self.sink {
-                        sink.idle();
-                    }
+                    self.idle();
                     // Nothing to do until the next command.
                     match commands.recv() {
                         Ok(command) => self.apply(command),
@@ -237,7 +312,7 @@ impl Runtime {
 /// Starts the engine thread. It ends when the sender is dropped.
 pub fn spawn(
     network: Arc<dyn Network>,
-    open: impl FnMut() -> Result<Box<dyn Sink>> + Send + 'static,
+    open: impl FnMut(&Want) -> Result<Box<dyn Sink>> + Send + 'static,
     report: impl Fn(Report) + Send + 'static,
 ) -> Sender<Command> {
     let (sender, commands) = channel();
@@ -249,6 +324,8 @@ pub fn spawn(
             report: Box::new(report),
             session: 0,
             volume: 1.0,
+            want: Want::default(),
+            refused: false,
             ending: false,
             updated: Instant::now(),
             starving: false,

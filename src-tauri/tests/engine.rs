@@ -253,7 +253,7 @@ fn the_engine_thread_reports_what_is_heard_and_ends_after_the_last_of_it() {
     let heard = played.clone();
     let commands = runtime::spawn(
         Arc::new(Files::default()),
-        move || {
+        move |_: &kumo_lib::engine::sink::Want| {
             Ok(Box::new(Memory {
                 queued: Default::default(),
                 played: heard.clone(),

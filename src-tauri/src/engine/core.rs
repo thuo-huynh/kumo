@@ -27,6 +27,8 @@ pub trait Processor: Send {
     fn process(&mut self, frames: &mut [f32]);
     /// The next frames do not follow the last ones.
     fn reset(&mut self) {}
+    /// The frames per second of what comes next.
+    fn set_rate(&mut self, _rate: u32) {}
 }
 
 struct Current {
@@ -38,6 +40,7 @@ struct Current {
     /// Times the stream was started over under another URL.
     replaced: u32,
     duration: Option<f64>,
+    source_rate: Option<u32>,
 }
 
 pub struct Core {
@@ -74,7 +77,8 @@ impl Core {
         }
     }
 
-    pub fn add_processor(&mut self, processor: Box<dyn Processor>) {
+    pub fn add_processor(&mut self, mut processor: Box<dyn Processor>) {
+        processor.set_rate(self.rate);
         self.chain.push(processor);
     }
 
@@ -87,6 +91,9 @@ impl Core {
         if rate != self.rate {
             let position = self.position();
             self.rate = rate;
+            for processor in &mut self.chain {
+                processor.set_rate(rate);
+            }
             self.seek(position);
         }
     }
@@ -102,6 +109,7 @@ impl Core {
             ready: false,
             replaced: 0,
             duration: None,
+            source_rate: None,
         });
     }
 
@@ -166,6 +174,11 @@ impl Core {
         self.playing
     }
 
+    /// The sample rate of the loaded stream, once its headers are read.
+    pub fn source_rate(&self) -> Option<u32> {
+        self.current.as_ref().and_then(|c| c.source_rate)
+    }
+
     /// The headers of the loaded stream are not read yet.
     pub fn is_loading(&self) -> bool {
         self.current
@@ -187,7 +200,8 @@ impl Core {
                 return;
             };
             match block {
-                Block::Ready { duration } => {
+                Block::Ready { duration, rate } => {
+                    current.source_rate = Some(rate);
                     // Again after a seek; said only once.
                     if !current.ready {
                         current.ready = true;

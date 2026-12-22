@@ -643,3 +643,23 @@ describe("Jam", () => {
     expect(called("jam_join").at(-1)).toEqual({ code: "kumo://jam/KJ1-abc", name: "" });
   });
 });
+
+describe("Sound output", () => {
+  it("lists the devices for the native engine, remembers the choice and keeps a missing one", async () => {
+    replies.output_devices = [{ id: "usb", name: "USB headset" }];
+    useSettings.setState({ audioEngine: "native", outputDevice: "gone" });
+    open("/settings");
+    const select = await screen.findByRole("combobox", { name: "Output device" });
+    expect(await within(select).findByRole("option", { name: "USB headset" })).toBeInTheDocument();
+    expect(select).toHaveDisplayValue("Chosen device (not connected, using the default)");
+    fireEvent.change(select, { target: { value: "usb" } });
+    expect(useSettings.getState().outputDevice).toBe("usb");
+  });
+
+  it("says the WebView2 engine cannot choose a device", async () => {
+    open("/settings");
+    expect(await screen.findByText(/need the native engine/)).toBeInTheDocument();
+    expect(screen.queryByRole("combobox", { name: "Output device" })).not.toBeInTheDocument();
+    expect(called("output_devices")).toEqual([]);
+  });
+});

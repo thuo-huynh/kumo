@@ -7,8 +7,10 @@ use tauri::{AppHandle, Emitter, Manager, State};
 
 use super::http::{Http, NewUrl};
 use super::runtime::{self, Command};
-use super::sink::{CpalSink, Sink};
+use super::sink::{self, CpalSink, Sink, Want};
 use crate::error::{AppError, Code, Result};
+use crate::output::OutputDevice;
+use crate::settings::{AudioEngine, Settings};
 use crate::AppState;
 
 /// The engine thread, started by the first command.
@@ -33,13 +35,62 @@ fn start(app: AppHandle) -> Result<Sender<Command>> {
         tauri::async_runtime::handle().inner().clone(),
         move |old| new_url(refresher.clone(), old),
     );
-    Ok(runtime::spawn(
-        Arc::new(network),
-        || Ok(Box::new(CpalSink::open()?) as Box<dyn Sink>),
-        move |report| {
-            let _ = app.emit("engine", report);
-        },
-    ))
+    let settings = app.state::<AppState>().settings.get();
+    let sender = runtime::spawn(Arc::new(network), open, move |report| {
+        let _ = app.emit("engine", report);
+    });
+    let _ = sender.send(output_command(&settings));
+    Ok(sender)
+}
+
+/// The device and mode asked for, or the shared default when they cannot be had.
+fn open(want: &Want) -> Result<Box<dyn Sink>> {
+    let device = want.device.as_deref();
+    Ok(Box::new(CpalSink::open(device)?))
+}
+
+fn output_command(settings: &Settings) -> Command {
+    Command::Output {
+        device: Some(settings.output_device.clone()).filter(|d| !d.is_empty()),
+        exclusive: settings.wasapi_exclusive,
+    }
+}
+
+/// Sends to the engine only if it was started.
+fn notify(app: &AppHandle, command: Command) {
+    let handle = app.state::<Handle>();
+    let sender = handle.0.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(sender) = sender.as_ref() {
+        let _ = sender.send(command);
+    }
+}
+
+/// Settings were saved, or devices came or went.
+pub fn apply(app: &AppHandle) {
+    let settings = app.state::<AppState>().settings.get();
+    notify(app, output_command(&settings));
+}
+
+/// The output in use was unplugged. Sent from here, not by way of the WebView, so
+/// nothing is heard on the speakers in the meantime.
+#[cfg_attr(not(windows), allow(dead_code))]
+pub fn pause_now(app: &AppHandle) {
+    notify(app, Command::Pause);
+}
+
+/// The device the native engine was told to use; `None` when that engine is not in use.
+#[cfg_attr(not(windows), allow(dead_code))]
+pub fn chosen_device(app: &AppHandle) -> Option<String> {
+    let settings = app.state::<AppState>().settings.get();
+    Some(settings.output_device)
+        .filter(|d| settings.audio_engine == AudioEngine::Native && !d.is_empty())
+}
+
+#[tauri::command]
+pub async fn output_devices() -> Result<Vec<OutputDevice>> {
+    tauri::async_runtime::spawn_blocking(sink::devices)
+        .await
+        .map_err(|e| AppError::new(Code::Internal, e.to_string()))?
 }
 
 fn send(app: AppHandle, handle: State<Handle>, command: Command) -> Result<()> {
