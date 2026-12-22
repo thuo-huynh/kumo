@@ -1,5 +1,5 @@
 /** The IPC for the user's own listening data; the rest of the door is in `api.ts`. */
-import { call, type Track } from "./api";
+import { call, type Playlist, type Track } from "./api";
 import type { Play } from "../player/listen";
 import type { QueueState } from "./queue";
 
@@ -32,6 +32,13 @@ export interface RulePlaylist {
   rules: Rule[];
 }
 
+export interface Mix {
+  id: string;
+  /** The time of day a daylist is for. */
+  part: string | null;
+  tracks: Track[];
+}
+
 /** Fired after a backup replaced the database, so what is in memory is loaded again. */
 export const RESTORED = "kumo:restored";
 
@@ -39,6 +46,9 @@ export const RESTORED = "kumo:restored";
 export const HISTORY_CHANGED = "kumo:history";
 
 export const dataApi = {
+  mixes: () => call<{ mixes: Mix[]; discovery: boolean }>("mixes_list"),
+  discovery: () => call<Track[]>("mixes_discovery"),
+  saveMix: (name: string, tracks: Track[]) => call<Playlist>("mixes_save", { name, tracks }),
   rulePlaylists: () => call<RulePlaylist[]>("rules_list").then((all) => all ?? []),
   rulePage: (id: string) => call<{ playlist: RulePlaylist; tracks: Track[] }>("rules_get", { id }),
   saveRules: (id: string | null, name: string, rules: Rule[]) => call<string>("rules_save", { id, name, rules }),

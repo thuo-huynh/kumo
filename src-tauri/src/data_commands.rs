@@ -4,6 +4,9 @@ use tauri::State;
 
 use crate::error::Result;
 use crate::history::Play;
+use crate::library::Playlist;
+use crate::mixes::{self, Filter, Mixes};
+use crate::model::Track;
 use crate::queues::SavedQueue;
 use crate::rules::{Rule, RulePage, RulePlaylist};
 use crate::stats::{self, Stats};
@@ -80,4 +83,40 @@ pub fn rules_save(
 #[tauri::command]
 pub fn rules_delete(state: State<AppState>, id: String) -> Result<()> {
     state.library.delete_rule_playlist(&id)
+}
+
+fn filter(state: &AppState) -> Result<Filter> {
+    Ok(Filter {
+        blocks: state.library.blocks()?,
+        skip_explicit: state.settings.get().skip_explicit,
+    })
+}
+
+#[tauri::command]
+pub fn mixes_list(state: State<AppState>) -> Result<Mixes> {
+    mixes::mixes(&state.library, &filter(&state)?, chrono::Local::now())
+}
+
+/// Top songs of the most played Artists that are new to the listener.
+#[tauri::command]
+pub async fn mixes_discovery(state: State<'_, AppState>) -> Result<Vec<Track>> {
+    let filter = filter(&state)?;
+    let discovery = mixes::discovery(&state.library, &filter)?;
+    let mut pages = Vec::new();
+    let mut failure = None;
+    for artist in &discovery.artists {
+        match state.catalog.artist(artist).await {
+            Ok(page) => pages.push(page.top_songs),
+            Err(e) => failure = Some(e),
+        }
+    }
+    match failure {
+        Some(e) if pages.is_empty() => Err(e),
+        _ => Ok(discovery.pick(pages, &filter)),
+    }
+}
+
+#[tauri::command]
+pub fn mixes_save(state: State<AppState>, name: String, tracks: Vec<Track>) -> Result<Playlist> {
+    state.library.save_as_playlist(&name, &tracks)
 }

@@ -2,6 +2,13 @@
 import i18n from "./i18n";
 
 const vi = {
+  mixes: {
+    title: "Dành cho bạn", daylist: "Daylist", morning: "Daylist buổi sáng", afternoon: "Daylist buổi chiều",
+    evening: "Daylist buổi tối", night: "Daylist đêm khuya", dailyMix: "Daily mix", monthFavourites: "Yêu thích tháng này",
+    discovery: "Khám phá", forgotten: "Like bị quên", bestAll: "Hay nhất mọi thời", bestYear: "Hay nhất {{year}}",
+    empty: "Hãy nghe thêm một thời gian để Kumo làm danh sách cho bạn.", gone: "Danh sách này chưa đủ dữ liệu.",
+    nothingNew: "Chưa tìm được bài mới.", save: "Lưu thành Library playlist", saved: "Đã lưu {{name}}", back: "Dành cho bạn",
+  },
   rules: {
     new: "Playlist theo luật mới", edit: "Sửa luật", hint: "Tự cập nhật từ Library và lịch sử nghe.", empty: "Chưa có playlist theo luật.",
     none: "Chưa có Track nào khớp.", save: "Lưu", add: "Thêm điều kiện", remove: "Bỏ điều kiện", invalid: "Hãy đặt tên, và điền tên Artist nếu dùng.",
@@ -37,6 +44,13 @@ const vi = {
 };
 
 const en: typeof vi = {
+  mixes: {
+    title: "Made for you", daylist: "Daylist", morning: "Morning daylist", afternoon: "Afternoon daylist",
+    evening: "Evening daylist", night: "Late night daylist", dailyMix: "Daily mix", monthFavourites: "This month's favourites",
+    discovery: "Discovery", forgotten: "Forgotten likes", bestAll: "Best of all time", bestYear: "Best of {{year}}",
+    empty: "Listen a while and Kumo will make lists for you.", gone: "There is not enough for this list yet.",
+    nothingNew: "Nothing new found yet.", save: "Save as Library playlist", saved: "Saved {{name}}", back: "Made for you",
+  },
   rules: {
     new: "New rule playlist", edit: "Edit rules", hint: "Kept up to date from the Library and the listening history.", empty: "No rule playlists yet.",
     none: "No Track matches yet.", save: "Save", add: "Add condition", remove: "Remove condition", invalid: "Give it a name, and an Artist name where one is asked.",

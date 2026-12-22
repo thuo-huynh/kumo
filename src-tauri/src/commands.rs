@@ -550,5 +550,8 @@ pub fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static 
         crate::data_commands::rules_get,
         crate::data_commands::rules_save,
         crate::data_commands::rules_delete,
+        crate::data_commands::mixes_list,
+        crate::data_commands::mixes_discovery,
+        crate::data_commands::mixes_save,
     ]
 }

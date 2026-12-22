@@ -44,6 +44,14 @@ _Avoid_: Favorites, yêu thích, heart list
 **Like** (Thích):
 Hành động thêm một Track vào Liked Songs; bỏ Like thì xoá Track khỏi đó.
 
+**Smart list** (Dành cho bạn):
+Danh sách Track Kumo tự làm trên máy từ Listening history và Like (daylist, daily mix, favourites tháng, khám phá, forgotten likes, best of); bỏ qua thứ bị chặn hoặc Snooze, và lưu được thành Library playlist.
+_Avoid_: Playlist thông minh, smart playlist, Rule-based playlist
+
+**Snooze**:
+Chặn tạm một Track hay Artist khỏi việc tự phát và Smart list trong 30 ngày.
+_Avoid_: Ẩn, mute
+
 **Rule-based playlist** (Playlist theo luật):
 Danh sách Track khớp mọi điều kiện người dùng đặt (đã Like, số lần nghe, Artist), tự cập nhật; không thêm bớt tay được.
 _Avoid_: Smart playlist, dynamic playlist, Smart list (đó là danh sách Kumo tự làm)

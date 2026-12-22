@@ -10,6 +10,7 @@ pub mod error;
 pub mod history;
 pub mod library;
 pub mod lyrics;
+pub mod mixes;
 pub mod model;
 pub mod output;
 pub mod proxy;
