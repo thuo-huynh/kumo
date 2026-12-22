@@ -51,7 +51,7 @@ export function createPlayer(engine: AudioEngine, resolve: Resolve) {
       const mine = generation;
       engine.play().catch((error) => {
         // A newer load or a pause interrupts play(); that is not a failure.
-        if (mine === generation && wantPlay) fail(new Error(String(error)));
+        if (mine === generation && wantPlay) fail({ code: "stream", message: String(error) });
       });
     };
 

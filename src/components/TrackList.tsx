@@ -15,7 +15,7 @@ import UpIcon from "../assets/icons/chevron-up.svg?react";
 import DownIcon from "../assets/icons/chevron-down.svg?react";
 import CloseIcon from "../assets/icons/close.svg?react";
 import { Cover } from "./Cover";
-import { IconButton, menuContent, menuItem, primaryButton, secondaryButton } from "./ui";
+import { IconButton, menuContent, menuItem, primaryButton, secondaryButton, Tip } from "./ui";
 import { VirtualList } from "./VirtualList";
 
 export function formatTime(seconds: number) {
@@ -31,12 +31,14 @@ export function TrackMenu({ track }: { track: Track }) {
   const { playNext, addToQueue } = usePlayer.getState();
   return (
     <DropdownMenu.Root>
-      <DropdownMenu.Trigger
-        aria-label={t("track.more", { title: track.title })}
-        className="flex size-8 shrink-0 items-center justify-center rounded-control text-fg-secondary hover:bg-overlay-hover"
-      >
-        <MoreIcon className="size-4" />
-      </DropdownMenu.Trigger>
+      <Tip label={t("track.more", { title: track.title })}>
+        <DropdownMenu.Trigger
+          aria-label={t("track.more", { title: track.title })}
+          className="flex size-8 shrink-0 items-center justify-center rounded-control text-fg-secondary hover:bg-overlay-hover"
+        >
+          <MoreIcon className="size-4" />
+        </DropdownMenu.Trigger>
+      </Tip>
       <DropdownMenu.Portal>
         <DropdownMenu.Content align="end" className={menuContent}>
           <DropdownMenu.Item

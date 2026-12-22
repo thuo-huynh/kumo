@@ -16,6 +16,7 @@ import { QueuePanel } from "./components/QueuePanel";
 import { Skeleton } from "./components/PageState";
 import { IconButton } from "./components/ui";
 import { useAccentFromCover } from "./lib/accent";
+import i18n from "./lib/i18n";
 import { usePlayer } from "./player/store";
 import { toast, useUi } from "./stores/ui";
 
@@ -49,8 +50,9 @@ export function Shell() {
   useAccentFromCover();
   const playbackError = usePlayer((s) => (s.status === "error" ? s.error : null));
   useEffect(() => {
-    if (playbackError) toast(t(`error.${playbackError.code}`), "error");
-  }, [playbackError, t]);
+    // Not `t`: it changes with the language, which would repeat the toast.
+    if (playbackError) toast(i18n.t(`error.${playbackError.code}`), "error");
+  }, [playbackError]);
   return (
     <div className="flex h-full flex-col bg-bg-base">
       <div className="flex min-h-0 flex-1">

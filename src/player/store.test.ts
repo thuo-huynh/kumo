@@ -169,6 +169,14 @@ describe("player store", () => {
     expect(t.engine.playing).toBe(false);
   });
 
+  it("reports a rejected play() as a stream error", async () => {
+    t.engine.play = () => Promise.reject(new Error("NotSupportedError"));
+    t.state().next();
+    await flush();
+    await flush();
+    expect(t.state().error?.code).toBe("stream");
+  });
+
   it("play next and add to queue place tracks", () => {
     const extra = (id: string): Track => ({ ...tracks[0], videoId: id });
     t.state().playNext(extra("x"));

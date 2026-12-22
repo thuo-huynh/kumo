@@ -7,7 +7,7 @@ import { useFollowedArtists, useLibraryMutation, usePlaylists, useSavedAlbums } 
 import { Grid } from "../components/Card";
 import { DeleteDialog, NameDialog } from "../components/dialogs";
 import { Empty } from "../components/PageState";
-import { menuContent, menuItem, PageTitle, primaryButton } from "../components/ui";
+import { menuContent, menuItem, PageTitle, primaryButton, Tip } from "../components/ui";
 import MoreIcon from "../assets/icons/more.svg?react";
 import HeartIcon from "../assets/icons/heart-filled.svg?react";
 import PlaylistIcon from "../assets/icons/playlist.svg?react";
@@ -40,12 +40,14 @@ function Playlists() {
             </Link>
             {!p.isLiked && (
               <DropdownMenu.Root>
-                <DropdownMenu.Trigger
-                  aria-label={t("library.actions", { name: p.name })}
-                  className="flex size-8 items-center justify-center rounded-control text-fg-secondary"
-                >
-                  <MoreIcon className="size-4" />
-                </DropdownMenu.Trigger>
+                <Tip label={t("library.actions", { name: p.name })}>
+                  <DropdownMenu.Trigger
+                    aria-label={t("library.actions", { name: p.name })}
+                    className="flex size-8 items-center justify-center rounded-control text-fg-secondary"
+                  >
+                    <MoreIcon className="size-4" />
+                  </DropdownMenu.Trigger>
+                </Tip>
                 <DropdownMenu.Portal>
                   <DropdownMenu.Content align="end" className={menuContent}>
                     <DropdownMenu.Item className={menuItem} onSelect={() => setRenaming(p)}>
