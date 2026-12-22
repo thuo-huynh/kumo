@@ -46,7 +46,7 @@ pub fn restore(
     std::fs::create_dir_all(scratch)?;
     let path = scratch.join("restore.db");
     std::fs::write(&path, bytes)?;
-    let result = read(library, &path);
+    let result = read(library, &settings.get(), &path);
     let _ = std::fs::remove_file(&path);
     let restored = Settings {
         proxy: settings.get().proxy,
@@ -56,11 +56,19 @@ pub fn restore(
     Ok(restored)
 }
 
-fn read(library: &LibraryRepo, path: &Path) -> Result<Settings> {
+/// The backup's Settings. One it does not mention, because an older Kumo made it, keeps
+/// its value in `current`.
+fn read(library: &LibraryRepo, current: &Settings, path: &Path) -> Result<Settings> {
     let json: String = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY)?
         .query_row("SELECT json FROM backup_settings", [], |r| r.get(0))
         .map_err(|_| invalid())?;
-    let settings = serde_json::from_str(&json).map_err(|_| invalid())?;
+    let saved: serde_json::Map<String, serde_json::Value> =
+        serde_json::from_str(&json).map_err(|_| invalid())?;
+    let mut merged = serde_json::to_value(current).map_err(|_| invalid())?;
+    if let Some(fields) = merged.as_object_mut() {
+        fields.extend(saved);
+    }
+    let settings = serde_json::from_value(merged).map_err(|_| invalid())?;
     library.replace_from(path)?;
     Ok(settings)
 }
@@ -84,6 +92,9 @@ pub fn record_crashes(dir: PathBuf) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::library::create_at;
+    use crate::settings::EqPreset;
+    use rusqlite::types::Value;
 
     #[test]
     fn a_backup_restores_and_a_bad_file_changes_nothing() {
@@ -119,5 +130,129 @@ mod tests {
         assert!(restored.compact && settings.get().compact);
         assert!(names().contains(&"Kept".to_string()));
         assert!(!names().contains(&"Later".to_string()));
+    }
+
+    /// Every kind of data of the user's, as one line each, to compare.
+    fn everything(library: &LibraryRepo, settings: &SettingsRepo) -> Vec<String> {
+        let db = library.db();
+        let mut all = Vec::new();
+        for table in [
+            "history_tracks",
+            "plays",
+            "queues",
+            "rule_playlists",
+            "headphone_profiles",
+            "headphone_devices",
+            "taste_reset",
+            "analysis",
+        ] {
+            let mut statement = db
+                .prepare(&format!("SELECT * FROM {table} ORDER BY 1, 2"))
+                .unwrap();
+            let columns = statement.column_count();
+            let rows = statement
+                .query_map([], |r| {
+                    (0..columns)
+                        .map(|i| r.get::<_, Value>(i).map(|v| format!("{v:?}")))
+                        .collect::<rusqlite::Result<Vec<_>>>()
+                })
+                .unwrap();
+            all.extend(rows.map(|r| format!("{table} {}", r.unwrap().join("|"))));
+        }
+        let settings = settings.get();
+        all.push(format!(
+            "eq {} {:?} {:?}",
+            settings.eq_enabled, settings.eq_gains, settings.eq_presets
+        ));
+        all
+    }
+
+    /// One row of each, and an EQ preset; `n` tells one set of data from another.
+    fn use_kumo(library: &LibraryRepo, settings: &SettingsRepo, n: i64) {
+        library
+            .db()
+            .execute_batch(&format!(
+                "INSERT INTO history_tracks VALUES ('v{n}', 't', '[]', NULL, NULL, NULL, 100, NULL, 0);
+                 INSERT INTO plays VALUES ({n}, 'v{n}', 60, 1, 1);
+                 DELETE FROM queues;
+                 INSERT INTO queues VALUES ('q{n}', 0, 1, {n}.5, '{{}}');
+                 INSERT INTO rule_playlists VALUES ('r{n}', 'Rules', '[]', {n});
+                 INSERT INTO headphone_profiles VALUES ({n}, 'HD', 'Preamp: -1 dB', {n});
+                 INSERT INTO headphone_devices VALUES ('usb{n}', {n});
+                 INSERT OR REPLACE INTO taste_reset VALUES (1, {n});
+                 INSERT INTO analysis VALUES ('v{n}', 120, 0, 1, 3, -9, 0.5, 100);"
+            ))
+            .unwrap();
+        settings
+            .set(&Settings {
+                eq_enabled: true,
+                eq_gains: vec![n as i8; 10],
+                eq_presets: vec![EqPreset {
+                    name: format!("preset {n}"),
+                    gains: vec![n as i8; 10],
+                }],
+                ..Settings::default()
+            })
+            .unwrap();
+    }
+
+    fn repos(dir: &Path) -> (LibraryRepo, SettingsRepo) {
+        (
+            LibraryRepo::open(&dir.join("kumo.db")).unwrap(),
+            SettingsRepo::new(dir.join("settings.json")),
+        )
+    }
+
+    #[test]
+    fn history_queues_rules_and_sound_profiles_come_back_on_another_computer() {
+        let [there, here] = [tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap()];
+        let (library, settings) = repos(there.path());
+        use_kumo(&library, &settings, 1);
+        let wanted = everything(&library, &settings);
+        let file = export(&library, &settings, &there.path().join("out")).unwrap();
+
+        let (library, settings) = repos(here.path());
+        use_kumo(&library, &settings, 2);
+        let bytes = std::fs::read(file).unwrap();
+        restore(&library, &settings, &bytes, &here.path().join("tmp")).unwrap();
+
+        let got = everything(&library, &settings);
+        // What was worked out from the audio is only added to.
+        let analysed: Vec<_> = got.iter().filter(|l| l.starts_with("analysis")).collect();
+        assert_eq!(analysed.len(), 2, "{analysed:?}");
+        let data = |all: &[String]| -> Vec<String> {
+            all.iter()
+                .filter(|l| !l.starts_with("analysis"))
+                .cloned()
+                .collect()
+        };
+        assert_eq!(data(&got), data(&wanted));
+    }
+
+    #[test]
+    fn an_m2_backup_restores_and_leaves_what_it_never_held() {
+        let dir = tempfile::tempdir().unwrap();
+        // M2 had the first three steps of the schema and none of the newer Settings.
+        let old = dir.path().join("m2.db");
+        create_at(&old, 3)
+            .execute_batch(
+                r#"INSERT INTO playlists VALUES ('old', 'From M2', 0, 1, 1);
+                   CREATE TABLE backup_settings (json TEXT NOT NULL);
+                   INSERT INTO backup_settings VALUES ('{"compact":true,"language":"en"}');"#,
+            )
+            .unwrap();
+        let (library, settings) = repos(dir.path());
+        library.create_playlist("Later").unwrap();
+        use_kumo(&library, &settings, 1);
+        let kept = everything(&library, &settings);
+
+        let bytes = std::fs::read(&old).unwrap();
+        let restored = restore(&library, &settings, &bytes, &dir.path().join("tmp")).unwrap();
+
+        assert!(restored.compact);
+        let names: Vec<_> = library.playlists().unwrap();
+        assert!(names.iter().any(|p| p.name == "From M2"));
+        assert!(!names.iter().any(|p| p.name == "Later"));
+        assert_eq!(everything(&library, &settings), kept);
     }
 }

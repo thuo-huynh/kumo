@@ -19,6 +19,8 @@ export default defineConfig({
   build: {
     target: "chrome105",
     sourcemap: false,
+    // The desktop window, and the page a paired phone opens.
+    rollupOptions: { input: { main: "index.html", remote: "remote.html" } },
   },
   test: {
     environment: "jsdom",

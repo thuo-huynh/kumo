@@ -1,9 +1,10 @@
-//! Pauses when the output in use is unplugged or disconnected. Lowering the volume
+//! Pauses when the output in use is unplugged or disconnected, and tells the app when
+//! the outputs change. Lowering the volume
 //! during a call is Windows' own "Communications" setting, which covers Kumo too.
 
 use std::sync::Mutex;
 
-use tauri::{AppHandle, Emitter, Runtime};
+use tauri::{AppHandle, Emitter};
 use windows::core::{implement, PCWSTR};
 use windows::Win32::Foundation::PROPERTYKEY;
 use windows::Win32::Media::Audio::{
@@ -20,10 +21,22 @@ use crate::output::Output;
 struct Watcher {
     devices: IMMDeviceEnumerator,
     output: Mutex<Output>,
-    pause: Box<dyn Fn() + Send + Sync>,
+    app: AppHandle,
 }
 
 impl Watcher {
+    /// The output in use went away. The Player is told apart from a media key, so it
+    /// can leave playback on a phone alone.
+    fn unplugged(&self) {
+        crate::engine::ipc::pause_now(&self.app);
+        let _ = self.app.emit("player-action", "unplugged");
+    }
+
+    fn changed(&self) {
+        crate::engine::ipc::apply(&self.app);
+        let _ = self.app.emit("output-devices", ());
+    }
+
     fn is_active(&self, id: &str) -> bool {
         let wide: Vec<u16> = id.encode_utf16().chain([0]).collect();
         unsafe {
@@ -41,10 +54,19 @@ fn text(id: &PCWSTR) -> Option<String> {
 
 impl IMMNotificationClient_Impl for Watcher_Impl {
     fn OnDeviceStateChanged(&self, id: &PCWSTR, state: DEVICE_STATE) -> windows::core::Result<()> {
-        let output = self.output.lock().unwrap_or_else(|e| e.into_inner());
-        if text(id).is_some_and(|id| output.state_changed(&id, state == DEVICE_STATE_ACTIVE)) {
-            (self.pause)();
+        let chosen = crate::engine::ipc::chosen_device(&self.app);
+        let gone = text(id).is_some_and(|id| {
+            self.output
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .state_changed(&id, state == DEVICE_STATE_ACTIVE, chosen.as_deref(), |d| {
+                    self.is_active(d)
+                })
+        });
+        if gone {
+            self.unplugged();
         }
+        self.changed();
         Ok(())
     }
 
@@ -55,19 +77,26 @@ impl IMMNotificationClient_Impl for Watcher_Impl {
         id: &PCWSTR,
     ) -> windows::core::Result<()> {
         if flow == eRender && role == eMultimedia {
-            let mut output = self.output.lock().unwrap_or_else(|e| e.into_inner());
-            if output.default_changed(text(id), |old| self.is_active(old)) {
-                (self.pause)();
+            let chosen = crate::engine::ipc::chosen_device(&self.app);
+            let gone = self
+                .output
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .default_changed(text(id), chosen.as_deref(), |d| self.is_active(d));
+            if gone {
+                self.unplugged();
             }
         }
         Ok(())
     }
 
     fn OnDeviceAdded(&self, _: &PCWSTR) -> windows::core::Result<()> {
+        self.changed();
         Ok(())
     }
 
     fn OnDeviceRemoved(&self, _: &PCWSTR) -> windows::core::Result<()> {
+        self.changed();
         Ok(())
     }
 
@@ -77,7 +106,7 @@ impl IMMNotificationClient_Impl for Watcher_Impl {
 }
 
 unsafe fn register(
-    pause: Box<dyn Fn() + Send + Sync>,
+    app: AppHandle,
 ) -> windows::core::Result<(IMMDeviceEnumerator, IMMNotificationClient)> {
     CoInitializeEx(None, COINIT_MULTITHREADED).ok()?;
     let devices: IMMDeviceEnumerator = CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL)?;
@@ -93,7 +122,7 @@ unsafe fn register(
     let client: IMMNotificationClient = Watcher {
         devices: devices.clone(),
         output: Mutex::new(Output::new(current)),
-        pause,
+        app,
     }
     .into();
     devices.RegisterEndpointNotificationCallback(&client)?;
@@ -101,12 +130,9 @@ unsafe fn register(
 }
 
 /// Watches for as long as the app runs, on a thread of its own.
-pub fn watch<R: Runtime>(app: AppHandle<R>) {
+pub fn watch(app: AppHandle) {
     std::thread::spawn(move || {
-        let pause = Box::new(move || {
-            let _ = app.emit("player-action", "pause");
-        });
-        match unsafe { register(pause) } {
+        match unsafe { register(app) } {
             // Both must stay alive for the callbacks to keep coming.
             Ok(_registration) => loop {
                 std::thread::park();

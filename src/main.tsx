@@ -7,8 +7,12 @@ import "./lib/i18n";
 import "./styles/index.css";
 import { createRouter, Providers } from "./App";
 import { connectMediaSession, connectNotifications, connectTaskbar, connectTaskbarButtons, connectTray } from "./player/media";
+import { connectCast } from "./player/cast";
+import { connectJam } from "./player/jam";
+import { connectRemote } from "./player/remote";
 import { connectSponsorBlock } from "./player/sponsor";
-import { usePlayer, useProgress } from "./player/store";
+import { connectSystemControls } from "./player/systemControls";
+import { output, usePlayer, useProgress } from "./player/store";
 import { TitleBar } from "./components/TitleBar";
 import { loadSettings } from "./stores/settings";
 
@@ -22,6 +26,10 @@ connectTray({ usePlayer, useProgress });
 connectTaskbarButtons({ usePlayer, useProgress });
 connectNotifications({ usePlayer, useProgress });
 connectSponsorBlock({ usePlayer, useProgress });
+connectSystemControls({ usePlayer, useProgress });
+connectRemote({ usePlayer, useProgress }, output);
+connectCast({ usePlayer, useProgress }, output);
+connectJam({ usePlayer, useProgress }, () => output.getPosition());
 
 void loadBlocks();
 

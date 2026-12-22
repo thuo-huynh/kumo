@@ -51,7 +51,7 @@ pub struct LibraryRepo {
     db: Mutex<Connection>,
 }
 
-fn now() -> i64 {
+pub(crate) fn now() -> i64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_millis() as i64)
@@ -66,7 +66,7 @@ fn artists(json: String) -> Vec<String> {
     serde_json::from_str(&json).unwrap_or_default()
 }
 
-fn track_from(row: &Row) -> rusqlite::Result<Track> {
+pub(crate) fn track_from(row: &Row) -> rusqlite::Result<Track> {
     let album_title: Option<String> = row.get("album_title")?;
     let album_id: Option<String> = row.get("album_browse_id")?;
     Ok(Track {
@@ -223,7 +223,26 @@ const MIGRATIONS: &[&str] = &[
      CREATE TABLE blocks (
         kind TEXT NOT NULL, id TEXT NOT NULL, name TEXT NOT NULL, until INTEGER,
         PRIMARY KEY (kind, id));",
+    crate::history::SCHEMA,
+    crate::queues::SCHEMA,
+    crate::rules::SCHEMA,
+    crate::analysis::SCHEMA,
+    crate::headphones::SCHEMA,
+    crate::radio::taste::SCHEMA,
+    crate::radio::taste::UNTAUGHT_SCHEMA,
 ];
+
+/// A database as an older Kumo left it, with only the first `steps` of the schema.
+#[cfg(test)]
+pub(crate) fn create_at(path: &Path, steps: usize) -> Connection {
+    let db = Connection::open(path).unwrap();
+    for step in &MIGRATIONS[..steps] {
+        db.execute_batch(step).unwrap();
+    }
+    db.pragma_update(None, "user_version", steps as u32)
+        .unwrap();
+    db
+}
 
 fn migrate(db: &Connection) -> Result<()> {
     let applied: u32 = db.query_row("PRAGMA user_version", [], |r| r.get(0))?;
@@ -253,7 +272,7 @@ impl LibraryRepo {
         Ok(Self { db: Mutex::new(db) })
     }
 
-    fn db(&self) -> std::sync::MutexGuard<'_, Connection> {
+    pub(crate) fn db(&self) -> std::sync::MutexGuard<'_, Connection> {
         self.db.lock().unwrap_or_else(|e| e.into_inner())
     }
 
@@ -519,15 +538,23 @@ impl LibraryRepo {
     }
 
     /// Replaces the user's data with that of another Kumo database, upgrading it first.
+    /// What that database was made too early to hold stays as it is.
     pub fn replace_from(&self, path: &Path) -> Result<()> {
+        // Asked before the upgrade below adds the missing tables, empty.
+        let held: Vec<String> =
+            Connection::open_with_flags(path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)?
+                .prepare("SELECT name FROM sqlite_master WHERE type = 'table'")?
+                .query_map([], |r| r.get(0))?
+                .collect::<rusqlite::Result<_>>()?;
+        let held = |table: &str| held.iter().any(|t| t == table);
         // Opening migrates an older backup and rejects a file that is not a database.
         drop(LibraryRepo::open(path)?);
         let db = self.db();
         db.execute("ATTACH DATABASE ?1 AS backup", [path.to_string_lossy()])?;
         let copy = || -> Result<()> {
             let tx = db.unchecked_transaction()?;
-            // Children go first and come back last, for the foreign keys.
-            const TABLES: [&str; 8] = [
+            // A table comes after the ones it refers to: emptied in reverse, filled in order.
+            const TABLES: &[&str] = &[
                 "tracks",
                 "playlists",
                 "playlist_tracks",
@@ -536,16 +563,28 @@ impl LibraryRepo {
                 "lyrics",
                 "sources",
                 "blocks",
+                "history_tracks",
+                "plays",
+                "queues",
+                "rule_playlists",
+                "headphone_profiles",
+                "headphone_devices",
+                "taste_reset",
+                "untaught",
             ];
-            for table in ["playlist_tracks", "playlists", "tracks"]
-                .iter()
-                .chain(&TABLES[3..])
-            {
+            for table in TABLES.iter().rev().filter(|t| held(t)) {
                 tx.execute(&format!("DELETE FROM main.{table}"), [])?;
             }
-            for table in TABLES {
+            for table in TABLES.iter().filter(|t| held(t)) {
                 tx.execute(
                     &format!("INSERT INTO main.{table} SELECT * FROM backup.{table}"),
+                    [],
+                )?;
+            }
+            // Worked out from the audio, not made by the user: only added to.
+            if held("analysis") {
+                tx.execute(
+                    "INSERT OR REPLACE INTO main.analysis SELECT * FROM backup.analysis",
                     [],
                 )?;
             }

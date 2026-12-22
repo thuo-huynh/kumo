@@ -2,12 +2,14 @@ import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import CloseIcon from "../assets/icons/close.svg?react";
 import LyricsIcon from "../assets/icons/lyrics.svg?react";
+import VisualizerIcon from "../assets/icons/visualizer.svg?react";
 import { useNowTrack } from "../lib/useNowTrack";
 import { useUi } from "../stores/ui";
 import { Cover } from "./Cover";
 import { LyricsPanel } from "./Lyrics";
 import { Progress, Transport } from "./PlayerBar";
 import { IconButton } from "./ui";
+import { Visualizer } from "./Visualizer";
 
 const close = () => useUi.setState({ nowPlaying: false });
 
@@ -17,6 +19,7 @@ export function NowPlaying() {
   const track = useNowTrack();
   const [showLyrics, setShowLyrics] = useState(true);
   const [karaoke, setKaraoke] = useState(false);
+  const [visualizer, setVisualizer] = useState(false);
   const panel = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -54,6 +57,11 @@ export function NowPlaying() {
             <LyricsIcon className="size-4" />
           </IconButton>
         )}
+        {track && (
+          <IconButton label={t("visualizer.title")} onClick={() => setVisualizer(true)}>
+            <VisualizerIcon className="size-4" />
+          </IconButton>
+        )}
         <IconButton label={t("nowPlaying.close")} onClick={close}>
           <CloseIcon className="size-4" />
         </IconButton>
@@ -78,6 +86,7 @@ export function NowPlaying() {
         <Transport />
         <Progress />
       </div>
+      {visualizer && <Visualizer onClose={() => setVisualizer(false)} />}
     </div>
   );
 }

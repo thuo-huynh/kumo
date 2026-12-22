@@ -98,7 +98,11 @@ async fn stream_resolve(
 ) -> Result<StreamInfo> {
     let id = required(&video_id, "videoId")?;
     let source = state.library.source_of(id)?;
-    let result = state.streams.resolve(&source, fresh.unwrap_or(false)).await;
+    let on = state.settings.get().max_quality;
+    let result = state
+        .max
+        .resolve(&state.streams, on, &source, fresh.unwrap_or(false))
+        .await;
     if let Err(error) = &result {
         tracing::warn!(video_id = id, "playback failed: {error:?}");
     }
@@ -118,10 +122,12 @@ struct Liked {
 
 #[tauri::command]
 fn library_liked_toggle(state: State<AppState>, track: Track) -> Result<Liked> {
+    let liked = state.library.toggle_liked(&track)?;
+    // A Like made during a Private session does not teach the taste.
     state
         .library
-        .toggle_liked(&track)
-        .map(|liked| Liked { liked })
+        .teach_taste("like", &track.video_id, state.history.is_private())?;
+    Ok(Liked { liked })
 }
 
 #[tauri::command]
@@ -226,7 +232,10 @@ fn block_add(
     name: String,
     days: Option<u32>,
 ) -> Result<()> {
-    state.library.block(&kind, &id, &name, days)
+    state.library.block(&kind, &id, &name, days)?;
+    state
+        .library
+        .teach_taste("block", &id, state.history.is_private())
 }
 
 #[tauri::command]
@@ -271,6 +280,7 @@ fn settings_set(app: tauri::AppHandle, state: State<AppState>, settings: Setting
     if let (Some(relay), Some(upstream)) = (&state.relay, upstream) {
         relay.set(upstream);
     }
+    crate::engine::ipc::apply(&app);
     // Saved either way: a tray or autostart problem must not lose the choice.
     crate::desktop::apply(&app, &settings).map_err(|e| AppError::new(Code::Internal, e))
 }
@@ -402,8 +412,7 @@ fn lyrics_set_disabled(state: State<AppState>, video_id: String, disabled: bool)
 }
 
 /// Writes a share card into Pictures\Kumo and returns where it went.
-#[tauri::command]
-fn lyrics_save_card(app: tauri::AppHandle, png: Vec<u8>) -> Result<String> {
+pub(crate) fn save_card(app: &tauri::AppHandle, png: &[u8], name: &str) -> Result<String> {
     if png.len() > 8 * 1024 * 1024 || !png.starts_with(b"\x89PNG\r\n\x1a\n") {
         return Err(AppError::new(Code::InvalidInput, "Not a share card image"));
     }
@@ -414,9 +423,14 @@ fn lyrics_save_card(app: tauri::AppHandle, png: Vec<u8>) -> Result<String> {
         .join("Kumo");
     std::fs::create_dir_all(&dir)?;
     let stamp = chrono::Local::now().format("%Y%m%d-%H%M%S%3f");
-    let path = dir.join(format!("lyrics-{stamp}.png"));
+    let path = dir.join(format!("{name}-{stamp}.png"));
     std::fs::write(&path, png)?;
     Ok(path.to_string_lossy().into_owned())
+}
+
+#[tauri::command]
+fn lyrics_save_card(app: tauri::AppHandle, png: Vec<u8>) -> Result<String> {
+    save_card(&app, &png, "lyrics")
 }
 
 #[tauri::command]
@@ -457,6 +471,9 @@ fn backup_export(app: tauri::AppHandle, state: State<AppState>) -> Result<String
 #[tauri::command]
 fn backup_restore(app: tauri::AppHandle, state: State<AppState>, data: Vec<u8>) -> Result<()> {
     let restored = backup::restore(&state.library, &state.settings, &data, &state.data_dir)?;
+    // The output, crossfeed and the device's headphone profile, as they now are.
+    crate::engine::ipc::apply(&app);
+    crate::engine::ipc::retune(&app);
     if let Err(e) = crate::desktop::apply(&app, &restored) {
         tracing::warn!("restored, but could not apply Windows settings: {e}");
     }
@@ -533,5 +550,65 @@ pub fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static 
         sponsor_segments,
         backup_export,
         backup_restore,
+        crate::engine::ipc::engine_load,
+        crate::engine::ipc::engine_prepare,
+        crate::engine::ipc::engine_play,
+        crate::engine::ipc::engine_pause,
+        crate::engine::ipc::engine_seek,
+        crate::engine::ipc::engine_volume,
+        crate::engine::ipc::engine_sound,
+        crate::engine::ipc::engine_speed,
+        crate::engine::ipc::output_devices,
+        crate::engine::ipc::engine_visualize,
+        crate::headphones::headphones_list,
+        crate::headphones::headphones_import,
+        crate::headphones::headphones_delete,
+        crate::headphones::headphones_assign,
+        crate::system_media::media_controls,
+        crate::data_commands::history_record,
+        crate::data_commands::history_clear,
+        crate::data_commands::history_private_get,
+        crate::data_commands::history_private_set,
+        crate::data_commands::queues_load,
+        crate::data_commands::queues_save,
+        crate::data_commands::queues_position,
+        crate::data_commands::stats_get,
+        crate::data_commands::stats_save_card,
+        crate::data_commands::rules_list,
+        crate::data_commands::rules_get,
+        crate::data_commands::rules_save,
+        crate::data_commands::rules_delete,
+        crate::data_commands::smart_lists_list,
+        crate::data_commands::smart_lists_discovery,
+        crate::data_commands::smart_lists_save,
+        crate::data_commands::analysis_get,
+        crate::data_commands::analysis_run,
+        crate::data_commands::analysis_stop,
+        crate::remote::commands::remote_status,
+        crate::remote::commands::remote_set_enabled,
+        crate::remote::commands::remote_pair,
+        crate::remote::commands::remote_revoke,
+        crate::remote::commands::remote_publish,
+        crate::remote::commands::remote_audio,
+        crate::remote::commands::remote_release,
+        crate::jam::commands::jam_host,
+        crate::jam::commands::jam_join,
+        crate::jam::commands::jam_leave,
+        crate::jam::commands::jam_permission,
+        crate::jam::commands::jam_publish,
+        crate::jam::commands::jam_add,
+        crate::jam::commands::jam_blend,
+        crate::radio::commands::radio_for,
+        crate::radio::commands::radio_build,
+        crate::radio::commands::radio_enhance,
+        crate::radio::commands::radio_categories,
+        crate::radio::commands::taste_reset,
+        crate::cast::commands::cast_discover,
+        crate::cast::commands::cast_connect,
+        crate::cast::commands::cast_disconnect,
+        crate::cast::commands::cast_audio,
+        crate::premium::commands::premium_status,
+        crate::premium::commands::premium_sign_in,
+        crate::premium::commands::premium_sign_out,
     ]
 }

@@ -4,9 +4,15 @@ Kumo tái sử dụng các thành phần thiết kế và fixtures kiểm thử 
 
 - `assets/tokens/*.json`, `assets/themes/*.json`, `assets/icons/**`, `assets/fonts/**`, `assets/placeholders/**` (khi được thêm vào repo)
 - fixtures kiểm thử trong `src-tauri/tests/fixtures/` (chép từ `tests/` của ShadeTube)
+- cách lấy bản 256 kbps bằng phiên đăng nhập (`src-tauri/src/premium/`, viết lại bằng Rust theo `PremiumSession` và mô tả của ShadeTube)
 
 This product includes software developed by shadesofdeath.
 
 Giấy phép đầy đủ: [LICENSES/ShadeTube-BSD-4-Clause.txt](LICENSES/ShadeTube-BSD-4-Clause.txt).
 
 Fonts Bricolage Grotesque và JetBrains Mono: SIL Open Font License 1.1 (xem `assets/fonts/OFL.txt` khi được thêm vào).
+
+Engine audio native (ADR-0006):
+
+- libopus (mã nguồn đóng gói trong crate `opusic-sys`), giấy phép BSD-3-Clause, Copyright Xiph.Org, Skype, Octasic, Jean-Marc Valin, Timothy B. Terriberry, CSIRO, Gregory Maxwell, Mark Borgerding, Erik de Castro Lopo.
+- Symphonia, giấy phép MPL-2.0: https://github.com/pdeljanov/Symphonia

@@ -44,6 +44,18 @@ _Avoid_: Favorites, yêu thích, heart list
 **Like** (Thích):
 Hành động thêm một Track vào Liked Songs; bỏ Like thì xoá Track khỏi đó.
 
+**Smart list** (Dành cho bạn):
+Danh sách Track Kumo tự làm trên máy từ Listening history và Like (daylist, daily mix, favourites tháng, khám phá, forgotten likes, best of); bỏ qua thứ bị chặn hoặc Snooze, và lưu được thành Library playlist.
+_Avoid_: Playlist thông minh, smart playlist, Rule-based playlist
+
+**Snooze**:
+Chặn tạm một Track hay Artist khỏi việc tự phát và Smart list trong 30 ngày.
+_Avoid_: Ẩn, mute
+
+**Rule-based playlist** (Playlist theo luật):
+Danh sách Track khớp mọi điều kiện người dùng đặt (đã Like, số lần nghe, Artist), tự cập nhật; không thêm bớt tay được.
+_Avoid_: Smart playlist, dynamic playlist, Smart list (đó là danh sách Kumo tự làm)
+
 **Saved album**:
 Album của Catalog được người dùng lưu vào Library.
 _Avoid_: Album đã lưu, followed album
@@ -59,8 +71,12 @@ Thành phần sở hữu Queue và trạng thái phát (đang phát, tạm dừn
 _Avoid_: Engine, audio engine (đó là thành phần phát âm thanh)
 
 **Queue** (Hàng đợi):
-Danh sách Track sẽ được phát, luôn có đúng một Track hiện tại trừ khi rỗng; người dùng thay đổi được thứ tự, thêm hoặc bỏ Track.
+Danh sách Track sẽ được phát, luôn có đúng một Track hiện tại trừ khi rỗng; người dùng thay đổi được thứ tự, thêm hoặc bỏ Track. Người dùng giữ được tối đa 10 Queue, mỗi Queue có vị trí, Shuffle và Repeat riêng, còn nguyên sau khi mở lại Kumo.
 _Avoid_: Playlist phát, danh sách phát
+
+**Active queue**:
+Queue duy nhất đang được Player phát và điều khiển; media keys, Mini player và mọi điều khiển đều tác động lên nó.
+_Avoid_: Queue hiện tại (dễ nhầm với Track hiện tại)
 
 **Play next**:
 Chèn Track vào ngay sau Track hiện tại trong Queue.
@@ -78,6 +94,22 @@ _Avoid_: Trộn bài, random
 Chế độ lặp của Queue: off (hết Queue thì dừng), all (lặp lại cả Queue) hoặc one (lặp lại Track hiện tại).
 _Avoid_: Loop, lặp lại
 
+**AutoMix**:
+Cách chuyển bài của engine native khớp beat, bar và phrase của hai Track rồi đổi bassline giữa chừng; khi nhịp của một bên không chắc thì là crossfade thường.
+_Avoid_: Mix (là loại Playlist do YouTube Music tạo), DJ mode
+
+**Smart reorder** (Sắp xếp thông minh):
+Sắp lại các Track theo tempo và key để chuyển bài mượt hơn; xem trước rồi mới áp dụng và hoàn tác được.
+_Avoid_: Shuffle (là thứ tự ngẫu nhiên)
+
+**Listening history** (Lịch sử nghe):
+Các lượt nghe Kumo ghi trên máy: Track nào, lúc nào, nghe bao lâu, nghe hết hay bỏ qua. Một lượt được tính khi nghe quá nửa bài hoặc 4 phút.
+_Avoid_: Recently played, log, analytics
+
+**Private session**:
+Khoảng thời gian người dùng bật để Kumo không ghi gì vào Listening history; hết khi tắt hoặc đóng Kumo.
+_Avoid_: Chế độ ẩn danh, incognito
+
 **Now Playing**:
 Trạng thái và màn hình của Track đang phát: tiêu đề, Artist, ảnh bìa, tiến độ và điều khiển phát.
 _Avoid_: Đang phát, player (khi nói về màn hình hoặc trạng thái)
@@ -89,6 +121,22 @@ _Avoid_: Lời bài hát (khi đặt tên trong code), subtitle
 **Synced lyrics**:
 Lyrics có mốc thời gian theo từng dòng, nên biết được dòng đang hát.
 _Avoid_: Karaoke (đó là cách hiển thị Synced lyrics toàn màn hình)
+
+**Radio**:
+Danh sách Track tương tự một hạt giống (Track, Artist, Album, thể loại hay mood), lấy từ Catalog, bỏ thứ bị chặn và xếp theo gu nghe trên máy.
+_Avoid_: Station, mix
+
+**Autoplay**:
+Thêm Radio của Track cuối vào Queue khi sắp hết, lúc Repeat tắt; tắt được trong Settings.
+_Avoid_: Endless queue, radio tự động
+
+**Smart shuffle** (Enhance):
+Chèn Track gợi ý, có đánh dấu, vào giữa các Track sắp phát; bỏ đi thì còn lại đúng danh sách của người dùng.
+_Avoid_: Shuffle (đó là đảo thứ tự)
+
+**Blend**:
+Playlist chung và điểm hợp gu của hai người trong một Jam, chỉ tạo khi cả hai đồng ý.
+_Avoid_: Mix chung
 
 ### Giao diện
 
@@ -107,3 +155,24 @@ _Avoid_: Quick search, launcher
 **Theme**:
 Bộ màu và phong cách giao diện: dark, light hoặc system (theo Windows).
 _Avoid_: Chế độ tối, skin, palette
+
+### Thiết bị khác
+
+**Phone remote**:
+Trang mở trên điện thoại cùng mạng nội bộ để xem và điều khiển Player, hoặc nghe ngay trên điện thoại.
+_Avoid_: Web remote, companion app
+
+**Paired device** (Thiết bị đã ghép):
+Trình duyệt đã quét mã ghép của Kumo và còn quyền dùng Phone remote cho đến khi bị thu hồi.
+_Avoid_: Client, session
+
+**Cast device**:
+Loa hoặc TV trong cùng mạng nội bộ (Chromecast, Android TV, DLNA, Sonos) mà Kumo đang hoặc có thể phát ra; Queue vẫn do Player của Kumo giữ.
+_Avoid_: Receiver, renderer, output device (đó là thiết bị âm thanh của máy)
+
+**Jam**:
+Phòng nghe chung: host phát và quyết định, khách nghe theo và đề nghị thêm Track.
+_Avoid_: Party, listen along, group session
+
+**Host** / **Guest** (khách):
+Người tạo Jam, sở hữu Queue của phòng / người vào Jam bằng lời mời.

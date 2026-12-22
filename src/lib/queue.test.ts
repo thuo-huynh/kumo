@@ -4,6 +4,8 @@ import {
   advance,
   currentTrack,
   emptyQueue,
+  enhance,
+  removeSuggestions,
   isAtEnd,
   next,
   playNext,
@@ -121,5 +123,23 @@ describe("queue", () => {
     expect(currentTrack(removeAt(playNow(tracks, 2), 3))?.videoId).toBe("c");
     expect(currentTrack(removeAt(playNow(tracks, 3), 3))?.videoId).toBe("c");
     expect(currentTrack(removeAt(playNow([track("a")]), 0))).toBeNull();
+  });
+});
+
+describe("suggestions", () => {
+  it("leave a shuffled Queue in the order it had, and unshuffled in the original one", () => {
+    const shuffled = toggleShuffle(playNow(tracks, 1), seededRng());
+    const enhanced = enhance(shuffled, [track("x"), track("y")]);
+    expect(titles(enhanced)).toHaveLength(6);
+    expect(currentTrack(enhanced)?.videoId).toBe("b");
+    expect(titles(removeSuggestions(enhanced))).toEqual(titles(shuffled));
+    expect(titles(removeSuggestions(toggleShuffle(enhanced)))).toEqual(["a", "b", "c", "d"]);
+  });
+
+  it("keep the one that is playing until it is left", () => {
+    const enhanced = enhance(playNow(tracks, 3), [track("x")]);
+    const playing = next(enhanced);
+    expect(currentTrack(playing)?.videoId).toBe("x");
+    expect(titles(removeSuggestions(playing))).toEqual(["a", "b", "c", "d", "x"]);
   });
 });

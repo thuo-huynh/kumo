@@ -62,3 +62,64 @@ Còn chưa rõ: một lần trước khi sửa, seek tới 70% thì nhạc đứ
 - [x] `cargo test --test live -- --ignored upcoming` (MusicBrainz). Đạt ở lần chạy cuối; trước đó MusicBrainz trả 503 (máy chủ bận) nhiều lần.
 - [ ] Nguồn dự phòng: có `yt-dlp.exe` cạnh `kumo.exe` hoặc trên PATH thì bài vẫn phát khi cách đọc chính lỗi. Chưa thử: máy không có `yt-dlp`.
 - [ ] Menu bài > Thông tin bài hát; Library > Nghệ sĩ > Sắp phát hành. Hộp thông tin bài hát hiện đúng. Màn Sắp phát hành hiện nút và báo lỗi mạng khi MusicBrainz bận; chưa thấy danh sách kết quả.
+
+## Engine native (M3, #61–#64)
+
+**Chưa đổi mặc định: vẫn là WebView2.** Lý do: chưa có số đo nào trên Windows và engine native chưa từng phát ra loa thật (môi trường phát triển là Linux, không có thiết bị âm thanh, `googlevideo.com` bị chặn). Đổi mặc định khi mọi ô dưới đây đã đo / đánh dấu và CPU khi phát không cao hơn WebView2.
+
+Đo như phần đầu file (cả cây process, CPU theo % một nhân trong 30 giây, RAM private working set), cùng một bài, chọn engine trong Settings. Tắt tiếng bằng Volume Mixer của Windows: cờ tắt tiếng của trình duyệt không tác động engine native.
+
+| Chỉ số | WebView2 | Native |
+| --- | --- | --- |
+| CPU đang phát, cửa sổ hiện | | |
+| CPU đang phát, thu nhỏ | | |
+| CPU khi pause (sau 5 giây) | | |
+| RAM private đang phát | | |
+| RAM private đang phát bài dài 1 giờ | | |
+
+Số duy nhất đo được trên Linux (máy cloud): giải mã Opus chạy 469× thời gian thực, tức khoảng 0,2% một nhân cho riêng phần decode. Không phải số của cả engine và không phải số Windows.
+
+### Smoke checklist engine native
+
+- [ ] Phát, pause, seek gần và xa, volume, mute, Next / Previous, Repeat one, hết Queue. Bài Opus và bài AAC. Không có tiếng nổ / lách cách.
+- [ ] Đổi engine khi đang phát: nhạc tiếp đúng chỗ, không phát đôi.
+- [ ] Media keys và flyout media của Windows: tên bài, ảnh bìa, play / pause, next, previous, kéo thanh vị trí. Đổi về WebView2 thì chỉ còn một mục.
+- [ ] Mini player, tray, nút taskbar, thanh tiến độ taskbar, thông báo đổi bài.
+- [ ] SponsorBlock bỏ qua đoạn; lyrics chạy đúng nhịp.
+- [ ] Ẩn xuống tray rồi để tự sang bài.
+- [ ] Rút tai nghe khi đang phát thì pause, không kịp phát ra loa. Đổi loa mặc định bằng tay thì nhạc sang loa mới. Sleep / resume máy.
+- [ ] Thiết bị 44,1 kHz, 48 kHz và thiết bị nhiều kênh.
+- [ ] Ngắt mạng giữa bài: hiện đang tải rồi báo lỗi mạng; có mạng lại thì Retry phát được.
+- [ ] Để pause quá 6 giờ (URL hết hạn) rồi seek xa: phát tiếp đúng chỗ.
+- [ ] Proxy HTTP và SOCKS5: phát được bằng engine native.
+- [ ] Không có file âm thanh nào sinh ra trong thư mục dữ liệu hay `%TEMP%`.
+
+## Thiết bị ra và WASAPI exclusive (#70, #71)
+
+Chưa chạy trên Windows. Chọn engine native.
+
+- [ ] Danh sách thiết bị trong Settings đổi ngay khi cắm / rút USB, jack, Bluetooth.
+- [ ] Chọn một thiết bị khác mặc định: nhạc chuyển sang đó, đúng chỗ. Đổi mặc định của Windows: nhạc không chuyển.
+- [ ] Rút thiết bị đang dùng (chọn tay, và theo mặc định): pause, không lọt tiếng ra loa. Cắm lại thiết bị đã nhớ rồi Play: phát trên nó.
+- [ ] Đang phát trên điện thoại đã ghép, rút tai nghe của máy tính: điện thoại vẫn phát.
+- [ ] Bật exclusive: bài AAC (44,1 kHz) và Opus (48 kHz) làm thiết bị đổi đúng rate (xem DAC). Tiếng của ứng dụng khác im khi đang phát, có lại sau khi pause.
+- [ ] Thiết bị tắt "Allow applications to take exclusive control", hoặc đang bị ứng dụng khác giữ: phát shared mode và có thông báo.
+- [ ] Exclusive với thiết bị 16, 24 và 32 bit: không méo, không lách cách khi seek, pause, chuyển bài.
+
+## Visualizer (#90)
+
+Chưa đo CPU: cần Windows và âm thanh thật. Engine chỉ tính phổ (30 lần một giây, 48 dải) và giao diện chỉ vẽ khi Visualizer đang mở, đang phát, cửa sổ hiện và không bật giảm chuyển động. Đo như phần đầu file, engine native, cả cây process, CPU theo % một nhân trong 30 giây.
+
+| Trạng thái | CPU |
+| --- | --- |
+| Đang phát, không mở Visualizer | |
+| Spectrum | |
+| Ring | |
+| Wave | |
+| Aurora | |
+| Visualizer mở, pause (sau 5 giây) | |
+| Visualizer mở, thu nhỏ | |
+
+- [ ] Bốn kiểu vẽ theo Accent, khớp với tai nghe (không sớm hay trễ thấy rõ).
+- [ ] Mở thì cửa sổ toàn màn hình, đóng (nút hoặc Esc) thì về như cũ.
+- [ ] Bật "giảm chuyển động" của Windows: hình đứng yên.

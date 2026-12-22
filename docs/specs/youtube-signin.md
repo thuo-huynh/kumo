@@ -1,44 +1,46 @@
-# Spec (bản nháp): đăng nhập YouTube Music
+# Spec: đăng nhập YouTube, chỉ để nghe 256 kbps
 
-Trạng thái: **chờ người dùng duyệt** (issue #57). Chưa viết mã.
+Trạng thái: **đã được người dùng duyệt** phạm vi dưới đây (#57, #97). Đã viết mã; **chưa chạy thử với tài khoản Premium thật hay trên Windows**.
 
-## Vấn đề
+## Phạm vi
 
-Kumo đang đọc Catalog không đăng nhập, nên không có lịch sử nghe, lượt thích và playlist của tài khoản YouTube Music.
+- Đăng nhập và đăng xuất, chỉ để lấy luồng âm thanh 256 kbps của YouTube Premium (itag 774 Opus, 141 AAC).
+- Tắt mặc định ("Chất lượng tối đa" trong Cài đặt).
+- Không đọc playlist hay lượt thích, không ghi gì lên tài khoản, không gửi lịch sử nghe.
 
-## Phạm vi đề xuất
+Ngoài phạm vi: đọc và đồng bộ Library, dán cookie thủ công (cách C), OAuth.
 
-1. Đăng nhập và đăng xuất.
-2. Đọc: playlist và lượt thích của tài khoản, hiện tách khỏi Library cục bộ.
-3. Ghi (bật riêng, mặc định tắt): thích / bỏ thích, lịch sử nghe.
+## Đăng nhập
 
-Library cục bộ không bao giờ bị tài khoản ghi đè. Private session không ghi lịch sử.
+Một cửa sổ WebView2 riêng mở trang đăng nhập của Google. Cửa sổ này:
 
-## Cách đăng nhập
+- không có capability nào, nên trang trong đó không gọi được lệnh của Kumo (cũng không đọc được `kumo-cover`);
+- có thư mục dữ liệu riêng và chạy InPrivate, nên WebView2 không ghi cookie ra đĩa (kể cả ở chế độ portable, khi thư mục WebView2 bị ép dùng chung).
 
-| Cách | Ưu | Nhược |
-|---|---|---|
-| **A. Cửa sổ WebView2 riêng mở music.youtube.com, Kumo giữ cookie (đề xuất)** | Người dùng đăng nhập trên trang của Google; không cần đăng ký gì | Cookie có quyền rộng trên tài khoản; Google có thể chặn đăng nhập trong webview nhúng (chưa thử) |
-| B. OAuth device code | Quyền hẹp hơn, thu hồi được | Cần tự tạo client Google; nhiều báo cáo lỗi 400 khi dùng token OAuth với API nội bộ ([ytmusicapi #682](https://github.com/sigma67/ytmusicapi/discussions/682)) |
-| C. Người dùng tự dán header từ trình duyệt | Dễ làm (`ytmusic-rs` đã đọc được) | Khó dùng, dễ lộ cookie |
-
-Bước đầu tiên là spike cách A: đăng nhập được không, `ytmusic-rs` đọc được playlist không, phiên sống bao lâu.
+Khi tới `music.youtube.com` và đã có phiên, Kumo lấy cookie của `youtube.com`, đóng cửa sổ và xoá thư mục.
 
 ## Bảo mật
 
-- Cookie chỉ lưu bằng Windows Credential Manager hoặc DPAPI; không nằm trong `settings.json`, database, bản sao lưu, log hay crash report.
-- Cửa sổ đăng nhập không có IPC của Kumo (không capability nào), dùng thư mục dữ liệu WebView2 riêng.
-- Frontend không bao giờ nhận cookie; mọi request có đăng nhập đi từ Rust.
-- Đăng xuất xoá cookie đã lưu và thư mục dữ liệu của cửa sổ đăng nhập.
-- Cookie chỉ gửi tới `*.youtube.com`.
+- Cookie chỉ nằm trong `youtube-session.bin`, mã hoá bằng DPAPI. Không nằm trong `settings.json`, database, bản sao lưu hay log. Nơi không có DPAPI thì không đăng nhập được.
+- Frontend chỉ biết "đã đăng nhập hay chưa".
+- Cookie chỉ gửi trong request `/player` tới `https://music.youtube.com`, không theo redirect. Không gửi tới googlevideo, điện thoại điều khiển, thiết bị cast hay Jam.
+- Thiết bị cast nhận URL ẩn danh, không nhận URL lấy bằng phiên đăng nhập.
+- Đăng xuất xoá file phiên và thư mục của cửa sổ đăng nhập.
+
+## Phát
+
+Chỉ khi đã đăng nhập **và** bật Chất lượng tối đa: hỏi `/player` (client `WEB_REMIX`) kèm phiên, chọn 774 rồi 141, giải chữ ký và `n` bằng player script (QuickJS của `innertube-rs`), thử URL trước khi dùng. Cách làm theo ShadeTube.
+
+Bất cứ lỗi nào cũng quay về luồng ẩn danh như cũ, và nhãn codec ghi "không Max" kèm lý do (phiên bị từ chối, bài hoặc tài khoản không có bản 256, lỗi khác). Phát lỗi rồi thử lại thì dùng luồng ẩn danh. `yt-dlp` không dùng cho phiên đăng nhập, vì nó đòi cookie ở file không mã hoá.
+
+## Độ chắc chắn
+
+Đã kiểm (tháng 12/2026, không đăng nhập): `/player` `WEB_REMIX` trả URL mã hoá; `innertube-rs` 0.14.1 giải ra chữ ký đúng dạng (DER) với player `e03ac44d`.
+
+Chưa kiểm: `n` giải ra có đúng không (không tới được googlevideo từ máy phát triển); tài khoản Premium có nhận được 774/141 không; Google có cho đăng nhập trong WebView2 không. ShadeTube ghi nhận (tháng 12/2026) chạy được, không cần PO token, nhưng bằng bộ giải khác. [Hướng dẫn PO token của yt-dlp](https://github.com/yt-dlp/yt-dlp/wiki/PO-Token-Guide) nói thuê bao Premium không cần PO token cho luồng.
 
 ## Rủi ro
 
-- Dùng API nội bộ với tài khoản thật có thể vi phạm điều khoản YouTube và làm tài khoản bị hạn chế.
-- Google đổi cách xác thực thì tính năng hỏng mà không báo trước.
-
-## Cần người dùng quyết
-
-1. Chọn cách đăng nhập (đề xuất A, sau spike).
-2. Có ghi ngược lên tài khoản không, hay chỉ đọc (đề xuất: chỉ đọc ở bản đầu).
-3. Chấp nhận rủi ro tài khoản ở trên không.
+- Dùng API không chính thức với tài khoản thật có thể vi phạm điều khoản YouTube và làm tài khoản bị hạn chế.
+- Google đổi player hoặc cách xác thực thì tính năng hỏng; nhạc vẫn phát ở chất lượng thường.
+- Kumo không tự làm mới cookie; phiên hết hạn thì đăng nhập lại.

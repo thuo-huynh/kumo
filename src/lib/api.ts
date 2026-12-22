@@ -12,6 +12,8 @@ export interface Track {
   durationSec: number;
   thumbnailUrl?: string;
   explicit?: boolean;
+  /** Put there by Enhance, so it can be told apart and taken out again. */
+  suggested?: boolean;
 }
 
 export interface AlbumSummary {
@@ -146,6 +148,47 @@ export interface Settings {
   /** Empty follows Windows, "direct" ignores it, else http:// or socks5://. */
   proxy: string;
   skipExplicit: boolean;
+  /** "native" is the Rust engine (ADR-0006). */
+  audioEngine: "webview" | "native";
+  /** The equalizer is only heard through the native engine. */
+  eqEnabled: boolean;
+  /** dB per band, lowest first; empty is flat. */
+  eqGains: number[];
+  eqPresets: EqPreset[];
+  /** Every Track at about the same loudness (native engine). */
+  normalize: boolean;
+  /** Seconds of crossfade between Tracks (native engine); 0 is gapless. */
+  crossfadeSec: number;
+  /** Beat-matched transitions where both tempos are sure (native engine). */
+  autoMix: boolean;
+  /** Percent of normal speed; 0 means 100. */
+  playbackSpeed: number;
+  /** The native engine's output device; empty follows Windows. */
+  outputDevice: string;
+  wasapiExclusive: boolean;
+  crossfeed: boolean;
+  /** Stop at the end of the Queue instead of playing similar Tracks. */
+  autoplayOff: boolean;
+  /** Premium's 256 kbps audio when signed in to YouTube. */
+  maxQuality: boolean;
+}
+
+export interface EqPreset {
+  name: string;
+  gains: number[];
+}
+
+/** How the prepared Track is to follow the one playing. */
+export interface Transition {
+  /** Seconds; 0 is gapless. */
+  crossfade: number;
+  autoMix: boolean;
+}
+
+/** What the native engine is told about the sound. */
+export interface EngineSound {
+  eq: number[];
+  normalize: boolean;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -171,6 +214,19 @@ export const DEFAULT_SETTINGS: Settings = {
   welcomed: false,
   proxy: "",
   skipExplicit: false,
+  audioEngine: "webview",
+  eqEnabled: false,
+  eqGains: [],
+  eqPresets: [],
+  normalize: false,
+  crossfadeSec: 0,
+  autoMix: false,
+  playbackSpeed: 100,
+  outputDevice: "",
+  wasapiExclusive: false,
+  crossfeed: false,
+  autoplayOff: false,
+  maxQuality: false,
 };
 
 export interface Accent {
@@ -210,10 +266,51 @@ export interface LyricsCandidate {
   synced: boolean;
 }
 
+/** What the media flyout shows for the native engine. */
+export interface NowPlayingInfo {
+  title: string;
+  artists: string;
+  album: string;
+  coverUrl?: string;
+  playing: boolean;
+  position: number;
+  duration: number;
+}
+
+export interface RemoteStatus {
+  enabled: boolean;
+  /** Absent while the server is not running. */
+  url?: string | null;
+  devices: { id: string; name: string; lastSeen: number; connected: boolean }[];
+  /** The phone the sound is on. */
+  output?: string | null;
+}
+
+/** What Jam guests may do. */
+export type JamPermission = "listen" | "add" | "playNext";
+
+export interface OutputDevice {
+  id: string;
+  name: string;
+}
+
+export interface Headphones {
+  profiles: { id: number; name: string }[];
+  /** Device id to profile id. */
+  devices: Record<string, number>;
+}
+
 export interface StreamInfo {
   url: string;
   mimeType: string;
   bitrate?: number;
+  /** Set only when 256 kbps was asked for: whether this is it, or why not. */
+  max?: "max" | "refused" | "unavailable" | "failed";
+}
+
+export interface PremiumStatus {
+  supported: boolean;
+  signedIn: boolean;
 }
 
 export type ErrorCode = "network" | "not_found" | "parse" | "db" | "stream" | "invalid_input" | "internal";
@@ -236,7 +333,7 @@ export function toApiError(error: unknown): ApiError {
   return new ApiError("internal", String(error));
 }
 
-async function call<T>(command: string, args?: Record<string, unknown>): Promise<T> {
+export async function call<T>(command: string, args?: Record<string, unknown>): Promise<T> {
   try {
     return await invoke<T>(command, args);
   } catch (error) {
@@ -252,6 +349,9 @@ export const api = {
   album: (browseId: string) => call<AlbumPage>("catalog_album", { browseId }),
   catalogPlaylist: (playlistId: string) => call<CatalogPlaylistPage>("catalog_playlist", { playlistId }),
   resolveStream: (videoId: string, fresh = false) => call<StreamInfo>("stream_resolve", { videoId, fresh }),
+  premiumStatus: () => call<PremiumStatus>("premium_status"),
+  premiumSignIn: () => call<PremiumStatus>("premium_sign_in"),
+  premiumSignOut: () => call<PremiumStatus>("premium_sign_out"),
   /** Only writes a log line, so a failure to do that is ignored. */
   playbackFailed: (videoId: string, message: string) =>
     void call<void>("playback_failed", { videoId, message }).catch(() => {}),
@@ -300,6 +400,34 @@ export const api = {
   sponsorSegments: (videoId: string) => call<Segment[]>("sponsor_segments", { videoId }),
   exportBackup: () => call<string>("backup_export"),
   restoreBackup: (data: Uint8Array) => call<void>("backup_restore", { data: Array.from(data) }),
+  engineLoad: (url: string, session: number) => call<void>("engine_load", { url, session }),
+  enginePrepare: (url: string | null, session: number, transition: Transition) =>
+    call<void>("engine_prepare", { url, session, transition }),
+  enginePlay: () => call<void>("engine_play"),
+  enginePause: () => call<void>("engine_pause"),
+  engineSeek: (seconds: number, session: number) => call<void>("engine_seek", { seconds, session }),
+  engineSpeed: (speed: number) => call<void>("engine_speed", { speed }),
+  engineVolume: (volume: number) => call<void>("engine_volume", { volume }),
+  engineSound: (sound: EngineSound) => call<void>("engine_sound", { sound }),
+  engineVisualize: (on: boolean) => call<void>("engine_visualize", { on }),
+  outputDevices: () => call<OutputDevice[]>("output_devices"),
+  headphones: () => call<Headphones>("headphones_list"),
+  importHeadphones: (name: string, source: string) => call<number>("headphones_import", { name, source }),
+  deleteHeadphones: (id: number) => call<void>("headphones_delete", { id }),
+  assignHeadphones: (deviceId: string, profileId: number | null) =>
+    call<void>("headphones_assign", { deviceId, profileId }),
+  mediaControls: (now: NowPlayingInfo | null) => call<void>("media_controls", { now }),
+  remoteStatus: () => call<RemoteStatus>("remote_status"),
+  setRemoteEnabled: (enabled: boolean) => call<RemoteStatus>("remote_set_enabled", { enabled }),
+  pairRemote: () => call<{ url: string; qr: string }>("remote_pair"),
+  revokeRemote: (id: string) => call<RemoteStatus>("remote_revoke", { id }),
+  releaseRemote: () => call<void>("remote_release"),
+  jamHost: (name: string, permission: JamPermission) =>
+    call<{ code: string; link: string }>("jam_host", { name, permission }),
+  jamJoin: (code: string, name: string) => call<void>("jam_join", { code, name }),
+  jamLeave: () => call<void>("jam_leave"),
+  jamBlend: () => call<void>("jam_blend"),
+  jamPermission: (permission: JamPermission) => call<void>("jam_permission", { permission }),
   accentFromCover: (coverUrl: string, mode: "dark" | "light") =>
     call<Accent>("accent_from_cover", { coverUrl, mode }),
 };

@@ -1,0 +1,191 @@
+//! IPC for the user's own listening data.
+
+use std::sync::Arc;
+
+use tauri::{Emitter, Manager, State};
+
+use crate::analysis::{self, TrackTone};
+use crate::engine::media::Cancel;
+
+use crate::error::Result;
+use crate::history::Play;
+use crate::library::Playlist;
+use crate::model::Track;
+use crate::queues::SavedQueue;
+use crate::rules::{Rule, RulePage, RulePlaylist};
+use crate::smart_lists::{self, Filter, SmartLists};
+use crate::stats::{self, Stats};
+use crate::AppState;
+
+#[tauri::command]
+pub fn history_record(state: State<AppState>, play: Play) -> Result<()> {
+    state.history.record(&state.library, &play)
+}
+
+#[tauri::command]
+pub fn history_clear(state: State<AppState>, from: Option<i64>, to: Option<i64>) -> Result<()> {
+    state.library.clear_history(from, to)
+}
+
+#[tauri::command]
+pub fn history_private_get(state: State<AppState>) -> bool {
+    state.history.is_private()
+}
+
+#[tauri::command]
+pub fn history_private_set(state: State<AppState>, on: bool) {
+    state.history.set_private(on);
+}
+
+#[tauri::command]
+pub fn queues_load(state: State<AppState>) -> Result<Vec<SavedQueue>> {
+    state.library.queues()
+}
+
+#[tauri::command]
+pub fn queues_save(state: State<AppState>, queues: Vec<SavedQueue>) -> Result<()> {
+    state.library.save_queues(&queues)
+}
+
+#[tauri::command]
+pub fn queues_position(state: State<AppState>, id: String, position_sec: f64) -> Result<()> {
+    state.library.save_queue_position(&id, position_sec)
+}
+
+/// The listens in `from..to`, or all of them, by the computer's own clock.
+#[tauri::command]
+pub fn stats_get(state: State<AppState>, from: Option<i64>, to: Option<i64>) -> Result<Stats> {
+    stats::compute(&state.library, from, to, &chrono::Local)
+}
+
+#[tauri::command]
+pub fn stats_save_card(app: tauri::AppHandle, png: Vec<u8>) -> Result<String> {
+    crate::commands::save_card(&app, &png, "year")
+}
+
+#[tauri::command]
+pub fn rules_list(state: State<AppState>) -> Result<Vec<RulePlaylist>> {
+    state.library.rule_playlists()
+}
+
+#[tauri::command]
+pub fn rules_get(state: State<AppState>, id: String) -> Result<RulePage> {
+    state.library.rule_page(&id)
+}
+
+#[tauri::command]
+pub fn rules_save(
+    state: State<AppState>,
+    id: Option<String>,
+    name: String,
+    rules: Vec<Rule>,
+) -> Result<String> {
+    state
+        .library
+        .save_rule_playlist(id.as_deref(), &name, &rules)
+}
+
+#[tauri::command]
+pub fn rules_delete(state: State<AppState>, id: String) -> Result<()> {
+    state.library.delete_rule_playlist(&id)
+}
+
+fn filter(state: &AppState) -> Result<Filter> {
+    Ok(Filter {
+        blocks: state.library.blocks()?,
+        skip_explicit: state.settings.get().skip_explicit,
+    })
+}
+
+#[tauri::command]
+pub fn smart_lists_list(state: State<AppState>) -> Result<SmartLists> {
+    smart_lists::smart_lists(&state.library, &filter(&state)?, chrono::Local::now())
+}
+
+/// Top songs of the most played Artists that are new to the listener.
+#[tauri::command]
+pub async fn smart_lists_discovery(state: State<'_, AppState>) -> Result<Vec<Track>> {
+    let filter = filter(&state)?;
+    let discovery = smart_lists::discovery(&state.library, &filter)?;
+    let mut pages = Vec::new();
+    let mut failure = None;
+    for artist in &discovery.artists {
+        match state.catalog.artist(artist).await {
+            Ok(page) => pages.push(page.top_songs),
+            Err(e) => failure = Some(e),
+        }
+    }
+    match failure {
+        Some(e) if pages.is_empty() => Err(e),
+        _ => Ok(discovery.pick(pages, &filter)),
+    }
+}
+
+#[tauri::command]
+pub fn smart_lists_save(
+    state: State<AppState>,
+    name: String,
+    tracks: Vec<Track>,
+) -> Result<Playlist> {
+    state.library.save_as_playlist(&name, &tracks)
+}
+
+#[tauri::command]
+pub fn analysis_get(state: State<AppState>, video_ids: Vec<String>) -> Result<Vec<TrackTone>> {
+    state.library.tones(&video_ids)
+}
+
+/// The batch analysis under way, to stop it.
+#[derive(Default)]
+pub struct Analysing(std::sync::Mutex<Option<Cancel>>);
+
+impl Analysing {
+    fn replace(&self, next: Option<Cancel>) {
+        let mut current = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(old) = std::mem::replace(&mut *current, next) {
+            old.cancel();
+        }
+    }
+}
+
+#[derive(Clone, serde::Serialize)]
+struct Progress {
+    done: usize,
+    total: usize,
+}
+
+/// Fetches and analyses, in the background, those not analysed yet. Progress comes on
+/// the "analysis" event.
+#[tauri::command]
+pub fn analysis_run(
+    app: tauri::AppHandle,
+    analysing: State<Analysing>,
+    video_ids: Vec<String>,
+) -> Result<()> {
+    let network = Arc::new(crate::engine::ipc::network(&app)?);
+    let cancel = Cancel::default();
+    analysing.replace(Some(cancel.clone()));
+    std::thread::spawn(move || {
+        crate::engine::job::give_way();
+        let state = app.state::<AppState>();
+        let url_of = |video: &str| {
+            tauri::async_runtime::block_on(state.streams.resolve(video, false)).map(|s| s.url)
+        };
+        analysis::run(
+            &state.library,
+            &video_ids,
+            network,
+            url_of,
+            &cancel,
+            |done, total| {
+                let _ = app.emit("analysis", Progress { done, total });
+            },
+        );
+    });
+    Ok(())
+}
+
+#[tauri::command]
+pub fn analysis_stop(analysing: State<Analysing>) {
+    analysing.replace(None);
+}

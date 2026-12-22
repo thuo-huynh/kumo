@@ -4,6 +4,7 @@ import { getCurrentWindow, ProgressBarStatus } from "@tauri-apps/api/window";
 import { api } from "../lib/api";
 import { currentTrack } from "../lib/queue";
 import { useSettings } from "../stores/settings";
+import { elsewhere, speedPlayed } from "./cast";
 import type { createPlayer } from "./store";
 
 type Player = ReturnType<typeof createPlayer>;
@@ -52,7 +53,11 @@ export function connectMediaSession(
   });
   useProgress.subscribe(({ positionSec, durationSec }) => {
     if (durationSec > 0)
-      session.setPositionState?.({ duration: durationSec, position: Math.min(positionSec, durationSec) });
+      session.setPositionState?.({
+        duration: durationSec,
+        position: Math.min(positionSec, durationSec),
+        playbackRate: speedPlayed(),
+      });
   });
 }
 
@@ -92,16 +97,22 @@ export function connectTaskbarButtons({ usePlayer }: Player, send = api.playback
   });
 }
 
-/** Controls from the tray, the taskbar and the sound output watcher. */
-export function connectTray({ usePlayer }: Player) {
-  if (!isTauri()) return;
-  void listen<string>("player-action", ({ payload }) => {
+/** Controls from the tray, the taskbar, the media keys and the sound output watcher. */
+export function connectTray({ usePlayer }: Player, subscribe: typeof listen | null = isTauri() ? listen : null) {
+  if (!subscribe) return;
+  void subscribe<string>("player-action", ({ payload }) => {
     if (payload === "toggle") usePlayer.getState().toggle();
     if (payload === "next") usePlayer.getState().next();
     if (payload === "previous") usePlayer.getState().previous();
     const { status } = usePlayer.getState();
-    if (payload === "pause" && (status === "playing" || status === "loading")) usePlayer.getState().toggle();
+    const playing = status === "playing" || status === "loading";
+    if (payload === "play" && !playing) usePlayer.getState().toggle();
+    // Unplugging this computer's output says nothing about a phone or a cast device.
+    const unplugged = payload === "unplugged" && !elsewhere();
+    if ((payload === "pause" || unplugged) && playing) usePlayer.getState().toggle();
   });
+  // Dragging the position in the media flyout.
+  void subscribe<number>("player-seek", ({ payload }) => usePlayer.getState().seek(payload));
 }
 
 /** A notification when a different Track starts, if Settings ask for it. */

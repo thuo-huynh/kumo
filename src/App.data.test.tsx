@@ -1,0 +1,365 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { createMemoryRouter, RouterProvider } from "react-router";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { Providers, routes } from "./App";
+import { DEFAULT_SETTINGS } from "./lib/api";
+import i18n from "./lib/i18n";
+import { emptyQueue } from "./lib/queue";
+import { singleQueue, usePlayer, useProgress } from "./player/store";
+import { useSettings } from "./stores/settings";
+import { useUi } from "./stores/ui";
+
+const invoke = vi.hoisted(() => vi.fn());
+vi.mock("@tauri-apps/api/core", () => ({ invoke, isTauri: () => false, convertFileSrc: (p: string) => p }));
+
+let replies: Record<string, unknown>;
+
+beforeEach(async () => {
+  replies = {
+    library_liked_list: [],
+    library_playlists_list: [],
+    history_private_get: false,
+  };
+  invoke.mockReset().mockImplementation(async (command: string, args?: Record<string, unknown>) => {
+    const value = replies[command] ?? null;
+    return typeof value === "function" ? value(args) : value;
+  });
+  usePlayer.setState({ ...singleQueue(), queue: emptyQueue(), status: "idle", error: null });
+  useProgress.setState({ positionSec: 0, durationSec: 0 });
+  useUi.setState({ toasts: [], nowPlaying: false, palette: false, mini: null, queueOpen: false });
+  useSettings.setState({ ...DEFAULT_SETTINGS, language: "en", welcomed: true });
+  await i18n.changeLanguage("en");
+});
+
+afterEach(cleanup);
+
+function open(path: string) {
+  const router = createMemoryRouter(routes, { initialEntries: [path] });
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(
+    <QueryClientProvider client={client}>
+      <Providers>
+        <RouterProvider router={router} />
+      </Providers>
+    </QueryClientProvider>,
+  );
+  return router;
+}
+
+const called = (command: string) => invoke.mock.calls.filter(([c]) => c === command).map(([, args]) => args);
+const button = (name: string | RegExp) => screen.findByRole("button", { name });
+
+describe("Listening history", () => {
+  it("shows a Private session wherever the user is, and ends it from there", async () => {
+    let on = false;
+    replies.history_private_get = () => on;
+    replies.history_private_set = (args: { on: boolean }) => void (on = args.on);
+    open("/settings");
+    const toggle = await screen.findByRole("checkbox", { name: "Private session" });
+    expect(screen.queryByRole("button", { name: /Private session is on/ })).toBeNull();
+    fireEvent.click(toggle);
+    fireEvent.click(await button(/Private session is on/));
+    await vi.waitFor(() => expect(screen.queryByRole("button", { name: /Private session is on/ })).toBeNull());
+    expect(called("history_private_set")).toEqual([{ on: true }, { on: false }]);
+  });
+
+  it("deletes all of the history, or a range of days, after asking", async () => {
+    open("/settings");
+    fireEvent.click(await button("Delete all history"));
+    expect(called("history_clear")).toEqual([]);
+    fireEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Delete" }));
+    await vi.waitFor(() => expect(called("history_clear")).toEqual([{ from: null, to: null }]));
+
+    const range = await button("Delete these days");
+    expect(range).toBeDisabled();
+    fireEvent.change(screen.getByLabelText("From"), { target: { value: "2026-03-01" } });
+    fireEvent.change(screen.getByLabelText("To"), { target: { value: "2026-03-02" } });
+    fireEvent.click(range);
+    fireEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Delete" }));
+    // Whole local days, the last one included.
+    await vi.waitFor(() =>
+      expect(called("history_clear").at(-1)).toEqual({
+        from: new Date(2026, 2, 1).getTime(),
+        to: new Date(2026, 2, 3).getTime(),
+      }),
+    );
+  });
+});
+
+const track = (id: string) => ({ videoId: id, title: `Song ${id}`, artists: ["Artist"], durationSec: 185 });
+const queueOf = (...ids: string[]) => ({
+  items: ids.map(track),
+  order: ids.map((_, i) => i),
+  position: 0,
+  shuffle: false,
+  repeat: "off",
+});
+
+describe("Queues", () => {
+  const saved = [
+    { id: "one", active: false, positionSec: 0, state: queueOf("a") },
+    { id: "two", active: true, positionSec: 64, state: queueOf("b", "c") },
+  ];
+  const lastSaved = () => (called("queues_save").at(-1) as { queues: typeof saved } | undefined)?.queues;
+
+  it("come back after a restart, parked where they were", async () => {
+    replies.queues_load = saved;
+    open("/settings");
+    await vi.waitFor(() => expect(usePlayer.getState().queues).toHaveLength(2));
+    expect(usePlayer.getState().status).toBe("paused");
+    expect(useProgress.getState().positionSec).toBe(64);
+    expect(called("stream_resolve")).toEqual([]);
+  });
+
+  it("are made, switched and closed from the Queue panel, and saved", async () => {
+    replies.queues_load = saved;
+    open("/settings");
+    await vi.waitFor(() => expect(usePlayer.getState().queues).toHaveLength(2));
+    fireEvent.click(screen.getByRole("button", { name: "Queue" }));
+    const panel = screen.getByRole("complementary", { name: "Queue" });
+    fireEvent.click(within(panel).getByRole("button", { name: "Queue 1" }));
+    expect(within(panel).getByRole("button", { name: "Jump to Song a" })).toBeInTheDocument();
+    fireEvent.click(within(panel).getByRole("button", { name: "New Queue" }));
+    expect(within(panel).getByText("The Queue is empty.")).toBeInTheDocument();
+    await vi.waitFor(() => expect(lastSaved()).toHaveLength(3), { timeout: 2000 });
+    expect(lastSaved()![1]).toMatchObject({ id: "two", active: false, positionSec: 64 });
+    fireEvent.click(within(panel).getByRole("button", { name: "Close this Queue" }));
+    await vi.waitFor(() => expect(lastSaved()).toHaveLength(2), { timeout: 2000 });
+  });
+
+  it("are not overwritten when they could not be loaded", async () => {
+    replies.queues_load = () => Promise.reject({ code: "db", message: "broken" });
+    open("/settings");
+    await screen.findByRole("heading", { name: "Settings" });
+    fireEvent.click(screen.getByRole("button", { name: "Queue" }));
+    fireEvent.click(screen.getByRole("button", { name: "New Queue" }));
+    await new Promise((done) => setTimeout(done, 700));
+    expect(called("queues_save")).toEqual([]);
+  });
+
+  const chooseBackup = async () =>
+    fireEvent.change(await screen.findByLabelText("Restore"), {
+      target: { files: [new File(["db"], "kumo-backup.db")] },
+    });
+
+  it("are written before a restore and not over what it brings back", async () => {
+    replies.queues_load = saved;
+    replies.settings_get = { ...DEFAULT_SETTINGS, language: "en", welcomed: true };
+    replies.blocks_list = [];
+    let restored = () => {};
+    replies.backup_restore = () => new Promise<void>((done) => (restored = done));
+    open("/settings");
+    await vi.waitFor(() => expect(usePlayer.getState().queues).toHaveLength(2));
+    // A change still waiting to be written.
+    act(() => usePlayer.getState().newQueue());
+    await chooseBackup();
+    await vi.waitFor(() => expect(called("backup_restore")).toHaveLength(1));
+    const commands = invoke.mock.calls.map(([command]) => command as string);
+    expect(commands.indexOf("queues_save")).toBeLessThan(commands.indexOf("backup_restore"));
+    expect(commands).toContain("queues_save");
+    invoke.mockClear();
+    act(() => usePlayer.getState().newQueue());
+    await new Promise((done) => setTimeout(done, 700));
+    expect(called("queues_save")).toEqual([]);
+    replies.queues_load = [{ id: "old", active: true, positionSec: 5, state: queueOf("z") }];
+    await act(async () => restored());
+    await vi.waitFor(() => expect(usePlayer.getState().activeQueue).toBe("old"));
+    expect(usePlayer.getState().queues).toHaveLength(1);
+  });
+
+  it("are written again after a restore that failed", async () => {
+    replies.queues_load = saved;
+    replies.backup_restore = () => Promise.reject({ code: "invalid_input", message: "Not a Kumo backup" });
+    open("/settings");
+    await vi.waitFor(() => expect(usePlayer.getState().queues).toHaveLength(2));
+    await chooseBackup();
+    await vi.waitFor(() => expect(useUi.getState().toasts).toHaveLength(1));
+    act(() => usePlayer.getState().newQueue());
+    await vi.waitFor(() => expect(lastSaved()).toHaveLength(3), { timeout: 2000 });
+  });
+});
+
+const heatmap = () => Array.from({ length: 7 }, () => Array<number>(24).fill(0));
+const stats = (more: object = {}) => {
+  const map = heatmap();
+  map[0][8] = 3;
+  return {
+    plays: 3,
+    listenedSec: 5400,
+    tracks: [{ track: track("top"), plays: 2 }],
+    artists: [{ name: "Artist", id: "UC1", plays: 3 }],
+    albums: [{ title: "Record", browseId: "MPRE1", plays: 3 }],
+    heatmap: map,
+    years: [2025, 2026],
+    ...more,
+  };
+};
+
+describe("Statistics", () => {
+  it("shows totals, tops and listening hours for the chosen range", async () => {
+    replies.stats_get = stats();
+    open("/stats");
+    expect(await screen.findByRole("link", { name: /Record/ })).toHaveAttribute("href", "/album/MPRE1");
+    expect(screen.getByText("1 h 30 min")).toBeInTheDocument();
+    expect(screen.getByTitle("Mon 08:00 · 3 plays")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Song top/ })).toHaveTextContent("2 plays");
+    const from = (call: unknown) => (call as { from: number | null }).from;
+    const days = (n: number) => {
+      const now = new Date();
+      return new Date(now.getFullYear(), now.getMonth(), now.getDate() - (n - 1)).getTime();
+    };
+    expect(from(called("stats_get").at(-1))).toBe(days(7));
+    fireEvent.click(screen.getByRole("button", { name: "30 days" }));
+    await vi.waitFor(() => expect(from(called("stats_get").at(-1))).toBe(days(30)));
+    fireEvent.click(screen.getByRole("button", { name: "All time" }));
+    await vi.waitFor(() => expect(from(called("stats_get").at(-1))).toBeNull());
+  });
+
+  it("says so when there is nothing yet, and is in the sidebar", async () => {
+    replies.stats_get = stats({ plays: 0, tracks: [], artists: [], albums: [], years: [] });
+    open("/stats");
+    expect(await screen.findByText(/Nothing to count yet/)).toBeInTheDocument();
+    expect(screen.queryByRole("table")).toBeNull();
+    expect(screen.getByRole("link", { name: "Statistics" })).toHaveAttribute("href", "/stats");
+  });
+});
+
+describe("Year in review", () => {
+  it("shows the chosen year with the statistics numbers and saves it as an image", async () => {
+    const drawn: string[] = [];
+    const context = new Proxy(
+      { fillText: (text: string) => drawn.push(text), measureText: () => ({ width: 0 }) } as Record<string, unknown>,
+      { get: (target, name: string) => target[name] ?? (() => {}), set: () => true },
+    );
+    const getContext = vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(context as never);
+    const png = new Uint8Array([137, 80]);
+    HTMLCanvasElement.prototype.toBlob = (done) => done({ arrayBuffer: async () => png.buffer } as Blob);
+    replies.stats_get = stats();
+    replies.stats_save_card = "C:/Pictures/Kumo/year.png";
+
+    open("/stats");
+    fireEvent.click(await screen.findByRole("link", { name: "Year in review" }));
+    const year = await screen.findByRole("combobox", { name: "Year" });
+    expect(year).toHaveValue("2026");
+    expect(await screen.findByText("1 h 30 min")).toBeInTheDocument();
+    fireEvent.change(year, { target: { value: "2025" } });
+    await vi.waitFor(() =>
+      expect(called("stats_get").at(-1)).toEqual({
+        from: new Date(2025, 0, 1).getTime(),
+        to: new Date(2026, 0, 1).getTime(),
+      }),
+    );
+    fireEvent.click(await button("Save image"));
+    await vi.waitFor(() => expect(called("stats_save_card")).toEqual([{ png: [137, 80] }]));
+    expect(drawn).toEqual(expect.arrayContaining(["Kumo 2025", "3", "1 h 30 min", "1. Song top", "1. Artist"]));
+    await vi.waitFor(() => expect(useUi.getState().toasts.at(-1)?.text).toContain("year.png"));
+    getContext.mockRestore();
+  });
+});
+
+describe("Rule-based playlists", () => {
+  const rules = [{ kind: "liked", value: true }];
+  const saved = { id: "r1", name: "Fresh", rules };
+
+  it("makes one from conditions", async () => {
+    replies.rules_list = [];
+    replies.rules_save = "r1";
+    open("/library?tab=rules");
+    fireEvent.click(await button("New rule playlist"));
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
+    expect(within(dialog).getByRole("alert")).toHaveTextContent("Give it a name");
+    fireEvent.change(within(dialog).getByRole("textbox", { name: "Playlist name" }), { target: { value: "Rare" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Add condition" }));
+    const second = within(dialog).getAllByRole("combobox", { name: "Condition" })[1];
+    fireEvent.change(second, { target: { value: "plays" } });
+    fireEvent.change(within(dialog).getAllByRole("combobox", { name: "Comparison" })[1], { target: { value: "atMost" } });
+    fireEvent.change(within(dialog).getByRole("spinbutton", { name: "Plays" }), { target: { value: "9" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
+    await vi.waitFor(() =>
+      expect(called("rules_save")).toEqual([
+        {
+          id: null,
+          name: "Rare",
+          rules: [...rules, { kind: "plays", op: "atMost", count: 9, days: null }],
+        },
+      ]),
+    );
+  });
+
+  it("takes a tempo range", async () => {
+    replies.rules_list = [];
+    replies.rules_save = "r1";
+    open("/library?tab=rules");
+    fireEvent.click(await button("New rule playlist"));
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.change(within(dialog).getByRole("textbox", { name: "Playlist name" }), { target: { value: "Run" } });
+    fireEvent.change(within(dialog).getByRole("combobox", { name: "Condition" }), { target: { value: "bpm" } });
+    fireEvent.change(within(dialog).getByRole("spinbutton", { name: "BPM from" }), { target: { value: "160" } });
+    fireEvent.change(within(dialog).getByRole("spinbutton", { name: "BPM to" }), { target: { value: "180" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
+    await vi.waitFor(() =>
+      expect(called("rules_save")).toEqual([{ id: null, name: "Run", rules: [{ kind: "bpm", min: 160, max: 180 }] }]),
+    );
+  });
+
+  it("lists what matches now, and loads again after a listen", async () => {
+    let tracks = [track("a")];
+    replies.rules_list = [saved];
+    replies.rules_get = () => ({ playlist: saved, tracks });
+    replies.rules_delete = null;
+    open("/library?tab=rules");
+    fireEvent.click(await screen.findByRole("link", { name: "Fresh" }));
+    expect(await screen.findByText("Song a")).toBeInTheDocument();
+    tracks = [track("b")];
+    act(() => void window.dispatchEvent(new Event("kumo:history")));
+    expect(await screen.findByText("Song b")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+    fireEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Delete" }));
+    await vi.waitFor(() => expect(called("rules_delete")).toEqual([{ id: "r1" }]));
+  });
+});
+
+describe("Made for you", () => {
+  const made = {
+    lists: [
+      { id: "daylist", part: "morning", tracks: [track("a")] },
+      { id: "best-2025", part: null, tracks: [track("b")] },
+    ],
+    discovery: false,
+  };
+
+  it("lists what there is enough for, and saves one as a Library playlist", async () => {
+    replies.smart_lists_list = made;
+    replies.smart_lists_save = { id: "p9", name: "x", isLiked: false, trackCount: 1 };
+    open("/smart-lists");
+    expect(await screen.findByRole("link", { name: /Best of 2025/ })).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /Discovery/ })).toBeNull();
+    fireEvent.click(screen.getByRole("link", { name: /Morning daylist/ }));
+    expect(await screen.findByText("Song a")).toBeInTheDocument();
+    fireEvent.click(await button("Save as Library playlist"));
+    await vi.waitFor(() =>
+      expect(called("smart_lists_save")).toEqual([
+        { name: `Morning daylist · ${new Date().toLocaleDateString("en")}`, tracks: [track("a")] },
+      ]),
+    );
+    await vi.waitFor(() => expect(useUi.getState().toasts.at(-1)?.text).toContain("Saved"));
+  });
+
+  it("explains itself when there is not enough history", async () => {
+    replies.smart_lists_list = { lists: [], discovery: false };
+    open("/smart-lists");
+    expect(await screen.findByText(/Listen a while/)).toBeInTheDocument();
+    expect(called("smart_lists_discovery")).toEqual([]);
+  });
+
+  it("looks Discovery up only when it is opened", async () => {
+    replies.smart_lists_list = { lists: [], discovery: true };
+    replies.smart_lists_discovery = [track("n")];
+    open("/smart-lists");
+    fireEvent.click(await screen.findByRole("link", { name: /Discovery/ }));
+    expect(await screen.findByText("Song n")).toBeInTheDocument();
+    expect(called("smart_lists_discovery")).toHaveLength(1);
+  });
+});

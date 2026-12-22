@@ -38,6 +38,27 @@ dirs = "7.0.0"
 base64 = "0.23.1"
 percent-encoding = "2.3.2"
 tauri-plugin-updater = "2"
+symphonia = { version = "0.6.1", default-features = false, features = ["mkv", "isomp4", "aac"] }
+symphonia-adapter-libopus = "0.3.0"
+cpal = "0.18.2"
+rubato = "5.1.1"
+audioadapter-buffers = "5.2.0"
+rtrb = "0.4.1"
+rustfft = "6"
+realfft = "3.5.0"
+axum = { version = "0.8", default-features = false, features = ["ws", "http1", "tokio"] }
+qrcode = { version = "0.14", default-features = false, features = ["svg"] }
+rumqttc = { version = "0.25", features = ["proxy"] }
+ring = "0.17"
+futures-util = "0.3"
+rustls-native-certs = "0.8"
+tokio-rustls = "0.26"
+mdns-sd = "0.23.1"
+roxmltree = "0.21.3"
+
+# The native engine's DSP runs on a real-time thread; unoptimised it can barely keep up.
+[profile.dev.package.kumo]
+opt-level = 2
 
 [profile.release]
 lto = "thin"
@@ -47,9 +68,11 @@ panic = "abort"
 
 [dev-dependencies]
 tempfile = "3"
+tokio-tungstenite = "0.29"
 
 [target."cfg(windows)".dependencies]
 tauri-winrt-notification = "0.7.3"
-windows = { version = "0.62", features = ["Win32_Foundation", "Win32_Media_Audio", "Win32_System_Com", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
+windows = { version = "0.62", features = ["Foundation", "Media", "Storage_Streams", "Win32_System_WinRT", "Win32_Foundation", "Win32_Media_Audio", "Win32_Security_Cryptography", "Win32_System_Com", "Win32_System_Threading", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
 windows-core = "0.62"
 windows-registry = "0.5.3"
+wasapi = "0.28.0"

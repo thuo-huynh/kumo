@@ -30,6 +30,22 @@ pub enum AccentMode {
     Album,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum AudioEngine {
+    #[default]
+    Webview,
+    /// The Rust engine (ADR-0006).
+    Native,
+}
+
+/// Equalizer gains the user saved under a name.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct EqPreset {
+    pub name: String,
+    pub gains: Vec<i8>,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Settings {
@@ -66,6 +82,30 @@ pub struct Settings {
     pub skip_explicit: bool,
     /// The first-run screen has been seen.
     pub welcomed: bool,
+    pub audio_engine: AudioEngine,
+    /// The equalizer, only heard through the native engine.
+    pub eq_enabled: bool,
+    /// dB per band, lowest first; empty is flat.
+    pub eq_gains: Vec<i8>,
+    pub eq_presets: Vec<EqPreset>,
+    /// Every Track at about the same loudness (native engine).
+    pub normalize: bool,
+    /// Seconds of crossfade between Tracks (native engine); 0 is gapless.
+    pub crossfade_sec: u8,
+    /// Beat-matched transitions where both tempos are sure (native engine).
+    pub auto_mix: bool,
+    /// Percent of normal speed; 0 means 100.
+    pub playback_speed: u16,
+    /// The native engine's output device; empty follows Windows.
+    pub output_device: String,
+    /// WASAPI exclusive mode, native engine only.
+    pub wasapi_exclusive: bool,
+    /// Headphone crossfeed, native engine only.
+    pub crossfeed: bool,
+    /// Stop at the end of the Queue instead of playing similar Tracks.
+    pub autoplay_off: bool,
+    /// Premium's 256 kbps audio when signed in to YouTube.
+    pub max_quality: bool,
 }
 
 /// Applies the stored fields one at a time, so a bad one cannot reset the others.

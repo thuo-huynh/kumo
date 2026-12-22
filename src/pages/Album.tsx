@@ -6,6 +6,7 @@ import { PinButton } from "../components/PinButton";
 import { CollectionHeader } from "../components/CollectionHeader";
 import { ErrorState, Skeleton, StaleNotice } from "../components/PageState";
 import { PlayButtons, TrackList } from "../components/TrackList";
+import { RadioButton } from "../components/RadioButton";
 import { secondaryButton } from "../components/ui";
 
 export default function Album() {
@@ -30,6 +31,7 @@ export default function Album() {
             .join(" · ")}
         >
           <PlayButtons tracks={tracks} />
+          <RadioButton seed={{ kind: "album", browseId: id }} />
           <PinButton item={{ type: "album", ...album }} />
           <button type="button" className={secondaryButton} aria-pressed={!!saved} onClick={() => toggle.mutate(album)}>
             {t(saved ? "library.unsave" : "library.save")}

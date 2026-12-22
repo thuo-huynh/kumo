@@ -50,14 +50,50 @@ export function playNow(
   return modes.shuffle ? toggleShuffle(state, rng) : state;
 }
 
-/** Inserted right after the current Track in both the play order and the original order. */
-export function playNext(state: QueueState, track: Track): QueueState {
-  const current = state.order[state.position];
-  const at = current === undefined ? state.items.length : current + 1;
+/** Inserted right after `position` in both the play order and the original order. */
+function insertAfter(state: QueueState, position: number, track: Track): QueueState {
+  const anchor = state.order[position];
+  const at = anchor === undefined ? state.items.length : anchor + 1;
   const items = [...state.items.slice(0, at), track, ...state.items.slice(at)];
   const order = state.order.map((i) => (i >= at ? i + 1 : i));
-  order.splice(state.position + 1, 0, at);
+  order.splice(position + 1, 0, at);
   return { ...state, items, order };
+}
+
+/** Inserted right after the current Track. */
+export function playNext(state: QueueState, track: Track): QueueState {
+  return insertAfter(state, state.position, track);
+}
+
+/** How many of the user's Tracks come between two suggestions. */
+const EVERY = 3;
+
+/** How many suggestions suit what is left to play. */
+export function suggestionsWanted(state: QueueState): number {
+  return Math.min(20, Math.ceil((state.order.length - 1 - state.position) / EVERY) || EVERY);
+}
+
+/** Puts marked suggestions among the upcoming Tracks; those left over go at the end. */
+export function enhance(state: QueueState, suggestions: Track[]): QueueState {
+  let result = state;
+  let position = state.position;
+  for (const track of suggestions) {
+    position = Math.min(position + EVERY, result.order.length - 1);
+    result = insertAfter(result, position, { ...track, suggested: true });
+    position += 1;
+  }
+  return result;
+}
+
+export const isEnhanced = (state: QueueState) => state.items.some((t) => t.suggested);
+
+/** Back to the user's own Tracks; a suggestion that is playing stays until it is left. */
+export function removeSuggestions(state: QueueState): QueueState {
+  let result = state;
+  for (let i = state.order.length - 1; i >= 0; i--) {
+    if (i !== result.position && result.items[result.order[i]].suggested) result = removeAt(result, i);
+  }
+  return result;
 }
 
 export function addToQueue(state: QueueState, track: Track): QueueState {
@@ -111,6 +147,34 @@ export function advance(state: QueueState): QueueState {
 
 export function isAtEnd(state: QueueState): boolean {
   return state.order.length === 0 || (state.position >= state.order.length - 1 && state.repeat !== "all");
+}
+
+/** Whether `next` is the Track after this one on the same Album, in the Album's order. */
+export function runsOn(state: QueueState, next: QueueState): boolean {
+  const here = state.order[state.position];
+  const there = next.order[next.position];
+  const album = (track?: Track) => track?.album && (track.album.browseId ?? track.album.title);
+  const same = album(state.items[here]);
+  return there === here + 1 && !!same && same === album(next.items[there]);
+}
+
+/** The Tracks after the current one, in play order. */
+export function upcoming(state: QueueState): Track[] {
+  return state.order.slice(state.position + 1).map((i) => state.items[i]);
+}
+
+/** Puts the Tracks after the current one in the order of `tracks`; the current stays. */
+export function reorderUpcoming(state: QueueState, tracks: Track[]): QueueState {
+  const later = state.order.slice(state.position + 1);
+  const taken = new Set<number>();
+  const found = tracks.flatMap((track) => {
+    const index = later.find((i) => !taken.has(i) && state.items[i].videoId === track.videoId);
+    if (index === undefined) return [];
+    taken.add(index);
+    return [index];
+  });
+  const rest = later.filter((i) => !taken.has(i));
+  return { ...state, order: [...state.order.slice(0, state.position + 1), ...found, ...rest] };
 }
 
 export function previous(state: QueueState): QueueState {
