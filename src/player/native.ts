@@ -77,7 +77,7 @@ export class NativeAudioEngine implements AudioEngine {
     this.send(command).catch((error) => this.failed(error));
   }
 
-  prepare(url: string | null, transition: Transition = { crossfade: 0 }) {
+  prepare(url: string | null, transition: Transition = { crossfade: 0, autoMix: false }) {
     const session = ++this.sessions;
     if (url !== null) this.prepared.set(session, url);
     this.run(() => api.enginePrepare(url, session, transition));

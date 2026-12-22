@@ -60,7 +60,7 @@ function Toggle({
   label,
   disabled,
 }: {
-  name: "closeToTray" | "autostart" | "startHidden" | "notifyTrackChange" | "globalHotkeys" | "compact" | "sponsorBlock" | "skipExplicit" | "normalize";
+  name: "closeToTray" | "autostart" | "startHidden" | "notifyTrackChange" | "globalHotkeys" | "compact" | "sponsorBlock" | "skipExplicit" | "normalize" | "autoMix";
   label: string;
   disabled?: boolean;
 }) {
@@ -208,6 +208,7 @@ export default function Settings() {
         />
         {crossfade ? t("settings.seconds", { count: crossfade }) : t("settings.off")}
       </label>
+      <Toggle name="autoMix" label={t("settings.autoMix")} disabled={engine !== "native"} />
       <label className="mt-4 flex items-center gap-2">
         {t("settings.speed")}
         <select

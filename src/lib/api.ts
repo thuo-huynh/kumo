@@ -157,6 +157,8 @@ export interface Settings {
   normalize: boolean;
   /** Seconds of crossfade between Tracks (native engine); 0 is gapless. */
   crossfadeSec: number;
+  /** Beat-matched transitions where both tempos are sure (native engine). */
+  autoMix: boolean;
   /** Percent of normal speed; 0 means 100. */
   playbackSpeed: number;
 }
@@ -170,6 +172,7 @@ export interface EqPreset {
 export interface Transition {
   /** Seconds; 0 is gapless. */
   crossfade: number;
+  autoMix: boolean;
 }
 
 /** What the native engine is told about the sound. */
@@ -207,6 +210,7 @@ export const DEFAULT_SETTINGS: Settings = {
   eqPresets: [],
   normalize: false,
   crossfadeSec: 0,
+  autoMix: false,
   playbackSpeed: 100,
 };
 

@@ -94,6 +94,14 @@ _Avoid_: Trộn bài, random
 Chế độ lặp của Queue: off (hết Queue thì dừng), all (lặp lại cả Queue) hoặc one (lặp lại Track hiện tại).
 _Avoid_: Loop, lặp lại
 
+**AutoMix**:
+Cách chuyển bài của engine native khớp beat, bar và phrase của hai Track rồi đổi bassline giữa chừng; khi nhịp của một bên không chắc thì là crossfade thường.
+_Avoid_: Mix (là loại Playlist do YouTube Music tạo), DJ mode
+
+**Smart reorder** (Sắp xếp thông minh):
+Sắp lại các Track theo tempo và key để chuyển bài mượt hơn; xem trước rồi mới áp dụng và hoàn tác được.
+_Avoid_: Shuffle (là thứ tự ngẫu nhiên)
+
 **Listening history** (Lịch sử nghe):
 Các lượt nghe Kumo ghi trên máy: Track nào, lúc nào, nghe bao lâu, nghe hết hay bỏ qua. Một lượt được tính khi nghe quá nửa bài hoặc 4 phút.
 _Avoid_: Recently played, log, analytics

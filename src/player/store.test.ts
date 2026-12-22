@@ -510,7 +510,7 @@ describe("crossfade", () => {
       undefined,
       undefined,
       undefined,
-      () => seconds,
+      () => ({ crossfade: seconds, autoMix: true }),
     ).usePlayer;
     const prepared = async (queue: Track[], at = 0) => {
       player.getState().playQueue(queue, at);
@@ -518,11 +518,12 @@ describe("crossfade", () => {
       engine.position = 60;
       engine.emit("timeupdate");
       await flush();
-      return prepare.mock.calls.at(-1)![1].crossfade;
+      return prepare.mock.calls.at(-1)![1];
     };
-    expect(await prepared([onAlbum("a", "X"), onAlbum("b", "X")])).toBe(0);
-    expect(await prepared([onAlbum("a", "X"), onAlbum("b", "Y")])).toBe(6);
-    expect(await prepared([onAlbum("a"), onAlbum("b")])).toBe(6);
+    const straight = { crossfade: 0, autoMix: false };
+    expect(await prepared([onAlbum("a", "X"), onAlbum("b", "X")])).toEqual(straight);
+    expect(await prepared([onAlbum("a", "X"), onAlbum("b", "Y")])).toEqual({ crossfade: 6, autoMix: true });
+    expect(await prepared([onAlbum("a"), onAlbum("b")])).toEqual({ crossfade: 6, autoMix: true });
     // A change of the setting is heard at the next Track change.
     seconds = 3;
     engine.emit("timeupdate");

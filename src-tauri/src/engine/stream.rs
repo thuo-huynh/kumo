@@ -8,6 +8,7 @@ use super::analysis::Analysis;
 use super::deck::{Block, Deck};
 use super::job::Job;
 use super::media::{Limits, Media, Network};
+use super::stretch::Stretch;
 use crate::error::AppError;
 
 /// Quieter than this at the end of a Track is silence to leave out (-60 dB).
@@ -22,6 +23,8 @@ pub struct Level {
     /// From what was decoded ahead, until the whole Track is measured.
     pub guess: Option<f32>,
     pub gain: f32,
+    /// Nothing of it was heard yet.
+    pub fresh: bool,
 }
 
 impl Default for Level {
@@ -32,6 +35,7 @@ impl Default for Level {
             asked: false,
             guess: None,
             gain: 1.0,
+            fresh: true,
         }
     }
 }
@@ -62,6 +66,18 @@ pub struct Stream {
     /// Why no more is coming; told once what did come has played.
     pub failure: Option<AppError>,
     pub level: Level,
+    /// Plays at another tempo than its own, after a beat-matched mix.
+    tempo: Option<Tempo>,
+}
+
+/// Frames taken at a time to be stretched.
+const FEED: usize = 1024;
+
+struct Tempo {
+    stretch: Stretch,
+    speed: f64,
+    /// Where `speed` started, which sets the pace of the way back to 1.
+    first: f64,
 }
 
 impl Stream {
@@ -84,6 +100,7 @@ impl Stream {
             taken: 0,
             failure: None,
             level: Level::default(),
+            tempo: None,
         }
     }
 
@@ -95,11 +112,92 @@ impl Stream {
         self.pending.clear();
         self.decoded_all = false;
         self.failure = None;
+        self.tempo = None;
         (self.start, self.taken) = (seconds, 0);
     }
 
     pub fn position(&self, rate: u32) -> f64 {
-        self.start + self.taken as f64 / f64::from(rate)
+        let held = self
+            .tempo
+            .as_ref()
+            .map_or(0.0, |t| t.stretch.buffered(t.speed));
+        self.start + (self.taken as f64 - held) / f64::from(rate)
+    }
+
+    /// Frames from the start of the Track to the next one to be taken.
+    pub fn frames_in(&self, rate: u32) -> u64 {
+        (self.start * f64::from(rate)).round() as u64 + self.taken
+    }
+
+    /// Leaves out the next `frames`, which must be waiting.
+    pub fn skip(&mut self, frames: usize) {
+        let samples = (frames * 2).min(self.pending.len());
+        self.pending.drain(..samples);
+        self.taken += samples as u64 / 2;
+    }
+
+    /// From here on play at `speed` times its tempo.
+    pub fn set_tempo(&mut self, speed: f64) {
+        if speed != 1.0 {
+            self.tempo = Some(Tempo {
+                stretch: Stretch::default(),
+                speed,
+                first: speed,
+            });
+        }
+    }
+
+    /// Moves `frames` output frames of the way back to its own tempo, over `seconds`.
+    pub fn ease_tempo(&mut self, frames: usize, seconds: f64, rate: u32) {
+        let Some(tempo) = &mut self.tempo else {
+            return;
+        };
+        let step = (tempo.first - 1.0).abs() * frames as f64 / (seconds * f64::from(rate));
+        tempo.speed -= step.copysign(tempo.speed - 1.0);
+        if (tempo.speed - 1.0) * (tempo.first - 1.0) > 1e-6 {
+            return;
+        }
+        // There: what the stretcher holds goes back in front, to be taken as it is.
+        let Some(tempo) = self.tempo.take() else {
+            return;
+        };
+        let held = tempo.stretch.drain();
+        self.taken = self.taken.saturating_sub(held.len() as u64 / 2);
+        for &sample in held.iter().rev() {
+            self.pending.push_front(sample);
+        }
+    }
+
+    /// Moves the next samples into `out`, stretched if need be, and says how many.
+    pub fn read(&mut self, out: &mut [f32], hold: usize) -> usize {
+        let room = out.len() & !1;
+        let mut filled = 0;
+        loop {
+            let available = self.available(hold);
+            let Some(tempo) = &mut self.tempo else {
+                let samples = available.min(room - filled) & !1;
+                for (slot, sample) in out[filled..].iter_mut().zip(self.pending.drain(..samples)) {
+                    *slot = sample;
+                }
+                self.taken += samples as u64 / 2;
+                return filled + samples;
+            };
+            filled += tempo.stretch.pull(&mut out[filled..room], tempo.speed);
+            if filled >= room {
+                return filled;
+            }
+            let feed = available.min(FEED * 2) & !1;
+            if feed > 0 {
+                let block: Vec<f32> = self.pending.drain(..feed).collect();
+                tempo.stretch.push(&block);
+                self.taken += feed as u64 / 2;
+            } else if self.decoded_all && self.pending.is_empty() {
+                tempo.stretch.finish();
+                return filled + tempo.stretch.pull(&mut out[filled..room], tempo.speed);
+            } else {
+                return filled;
+            }
+        }
     }
 
     /// Frames waiting.
@@ -109,7 +207,11 @@ impl Stream {
 
     /// Nothing is left of it.
     pub fn finished(&self) -> bool {
-        self.decoded_all && self.pending.is_empty()
+        let held = self
+            .tempo
+            .as_ref()
+            .map_or(0.0, |t| t.stretch.buffered(t.speed));
+        self.decoded_all && self.pending.is_empty() && held < 1.0
     }
 
     pub fn is_opening(&self) -> bool {

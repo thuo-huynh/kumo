@@ -6,7 +6,8 @@ use std::collections::VecDeque;
 use std::sync::Arc;
 
 use super::analysis::Analysis;
-use super::eq::Equalizer;
+use super::automix::{self, Plan};
+use super::eq::{Biquad, Equalizer};
 use super::job::Job;
 use super::limiter::Limiter;
 use super::loudness::Meter;
@@ -25,6 +26,10 @@ const GLIDE: f32 = 3.0;
 const MAX_FADE: f64 = 12.0;
 /// The slowest and fastest playback.
 const SPEEDS: std::ops::RangeInclusive<f64> = 0.25..=3.0;
+/// Below this is bass, which only one Track of a beat-matched mix may have.
+const BASS_HZ: f64 = 200.0;
+/// Seconds to come back to its own tempo after a beat-matched mix.
+const EASE: f64 = 8.0;
 /// Frames taken at a time to be stretched.
 const FEED: usize = 1024;
 
@@ -54,6 +59,45 @@ struct Fade {
     /// Frames in all, and mixed so far.
     length: usize,
     done: usize,
+    /// Both at full level on the beat, the bass changing hands halfway; else an
+    /// equal-power crossfade.
+    mixed: Option<BassSwap>,
+}
+
+/// The bass taken out of the Track that does not have it.
+struct BassSwap {
+    coming: Biquad,
+    leaving: Biquad,
+    /// Frames of one change over.
+    swap: f32,
+}
+
+impl BassSwap {
+    fn new(rate: u32) -> Self {
+        let mut filter = Biquad::default();
+        filter.highpass(rate, BASS_HZ, std::f64::consts::FRAC_1_SQRT_2);
+        Self {
+            coming: filter,
+            leaving: filter,
+            swap: rate as f32 / 2.0,
+        }
+    }
+
+    /// Frame `at` of `length`: the two levels, and the bass handed over in the middle.
+    fn apply(&mut self, frame: &mut [f32], old: &mut [f32], at: usize, length: usize) {
+        use std::f32::consts::FRAC_PI_2;
+        let t = at as f32 / length as f32;
+        let incoming = (t.min(0.25) * 4.0 * FRAC_PI_2).sin();
+        let outgoing = ((t - 0.75).max(0.0) * 4.0 * FRAC_PI_2).cos();
+        let handed = ((at as f32 - length as f32 / 2.0) / self.swap + 0.5).clamp(0.0, 1.0);
+        for channel in 0..2 {
+            let thin = self.coming.run(channel, frame[channel]);
+            let coming = frame[channel] * handed + thin * (1.0 - handed);
+            let thin = self.leaving.run(channel, old[channel]);
+            let leaving = old[channel] * (1.0 - handed) + thin * handed;
+            frame[channel] = coming * incoming + leaving * outgoing;
+        }
+    }
 }
 
 /// Where what is learnt about a Track is kept, by the URL it was heard from.
@@ -117,16 +161,13 @@ fn measure(stream: &mut Stream, needed: bool, archive: Option<&dyn Archive>) {
 
 /// Moves frames from a stream into `out`, turned up or down as its loudness asks.
 fn take(stream: &mut Stream, out: &mut [f32], hold: usize, normalize: bool, rate: u32) -> usize {
-    let samples = stream.available(hold).min(out.len()) & !1;
-    for (slot, sample) in out.iter_mut().zip(stream.pending.drain(..samples)) {
-        *slot = sample;
-    }
+    // Nothing of it was heard yet, so the gain can start where it belongs.
+    let fresh = stream.level.fresh;
+    let samples = stream.read(out, hold);
     if samples == 0 {
         return 0;
     }
-    // Nothing of it was heard yet, so the gain can start where it belongs.
-    let fresh = stream.taken == 0;
-    stream.taken += samples as u64 / 2;
+    stream.level.fresh = false;
     let frames = &mut out[..samples];
     let level = &mut stream.level;
     let target = if !normalize {
@@ -224,9 +265,12 @@ impl Core {
         self.hold = seconds;
     }
 
-    /// The loaded Track is still being measured.
+    /// The loaded Track, or the prepared one, is still being analysed.
     pub fn is_measuring(&self) -> bool {
-        self.current.as_ref().is_some_and(|c| c.level.job.is_some())
+        [&self.current, &self.next]
+            .into_iter()
+            .flatten()
+            .any(|s| s.level.job.is_some())
     }
 
     pub fn rate(&self) -> u32 {
@@ -350,24 +394,67 @@ impl Core {
         };
         // Never more than half of the one coming in.
         let half = next.duration.map_or(MAX_FADE, |d| d / 2.0);
-        let seconds = self.transition.crossfade.min(half).clamp(0.0, MAX_FADE);
+        let asked = match self.transition.crossfade {
+            none if none <= 0.0 && self.transition.auto_mix => automix::FALLBACK,
+            asked => asked,
+        };
+        let seconds = asked.min(half).clamp(0.0, MAX_FADE);
         (seconds * rate) as usize
+    }
+
+    /// The beat-matched mix still ahead, with the frame of the current Track it starts
+    /// at.
+    fn mix_plan(&self) -> Option<(Plan, u64)> {
+        if !self.transition.auto_mix {
+            return None;
+        }
+        let current = self.current.as_ref()?;
+        let next = self.next.as_ref()?;
+        let plan = automix::plan(
+            current.level.analysis.as_ref()?,
+            next.level.analysis.as_ref()?,
+        )?;
+        let start = (plan.start * f64::from(self.source.rate)).round() as u64;
+        (current.frames_in(self.source.rate) <= start).then_some((plan, start))
+    }
+
+    /// Starts the mix, when the one coming in has enough decoded to begin on its bar.
+    fn start_mix(&mut self, at: usize, plan: Plan) -> bool {
+        let rate = f64::from(self.source.rate);
+        let skip = (plan.skip * rate).round() as usize;
+        let Some(next) = &mut self.next else {
+            return false;
+        };
+        if next.frames() <= skip {
+            return false;
+        }
+        next.skip(skip);
+        next.set_tempo(plan.tempo);
+        self.advance(at, (plan.length * rate) as usize);
+        if let Some(fade) = &mut self.fade {
+            fade.mixed = Some(BassSwap::new(self.source.rate));
+        }
+        true
     }
 
     /// Decodes ahead and measures.
     fn feed(&mut self, wanted: usize) {
         let fading = self.fade_frames() * 2;
         let wanted = wanted.max(self.hold_samples().max(fading) + self.source.rate as usize * 2);
+        let needed = self.normalize || self.transition.auto_mix;
+        if let Some(fade) = &mut self.fade {
+            fade.old.pull(&self.source, wanted);
+        }
         if let Some(current) = &mut self.current {
             if current.pull(&self.source, wanted) {
                 self.events
                     .extend([Event::LoadedMetadata, Event::DurationChange]);
             }
-            measure(current, self.normalize, self.archive.as_deref());
+            measure(current, needed, self.archive.as_deref());
         }
         if let Some(next) = &mut self.next {
             next.pull(&self.source, wanted);
-            measure(next, self.normalize, self.archive.as_deref());
+            measure(next, needed, self.archive.as_deref());
             // It is loaded the usual way instead, which asks for a new URL.
             if next.failure.is_some() {
                 self.next = None;
@@ -388,6 +475,7 @@ impl Core {
             old,
             length: overlap,
             done: 0,
+            mixed: None,
         });
         self.events.push(Event::Advanced { at, from, duration });
         if ready {
@@ -397,13 +485,18 @@ impl Core {
         true
     }
 
-    /// Frames of both Tracks of a crossfade, along an equal-power curve.
+    /// Frames of both Tracks of a crossfade or a mix.
     fn cross(&mut self, out: &mut [f32]) -> usize {
         let hold = self.hold_samples();
         let (Some(fade), Some(current)) = (&mut self.fade, &mut self.current) else {
             return 0;
         };
-        let room = out.len().min((fade.length - fade.done) * 2);
+        // As far as the one going out has been decoded, so the two stay together.
+        let mut room = out.len().min((fade.length - fade.done) * 2) & !1;
+        let over = fade.old.decoded_all || fade.old.failure.is_some();
+        if !over {
+            room = room.min(fade.old.pending.len() & !1);
+        }
         let coming = take(
             current,
             &mut out[..room],
@@ -415,32 +508,35 @@ impl Core {
         let samples = if coming == 0 && current.finished() {
             room.min(fade.old.pending.len())
         } else {
-            out[coming..room].fill(0.0);
             coming
         };
         let mut leaving = vec![0.0; samples];
+        // All of it may be heard: none of it is held back.
         take(
             &mut fade.old,
             &mut leaving,
-            hold,
+            0,
             self.normalize,
             self.source.rate,
         );
+        out[coming..samples].fill(0.0);
         for (i, (frame, old)) in out[..samples]
             .chunks_exact_mut(2)
-            .zip(leaving.chunks_exact(2))
+            .zip(leaving.chunks_exact_mut(2))
             .enumerate()
         {
-            if coming == 0 {
-                frame.fill(0.0);
+            let at = fade.done + i;
+            if let Some(bass) = &mut fade.mixed {
+                bass.apply(frame, old, at, fade.length);
+            } else {
+                let angle = at as f32 / fade.length as f32 * std::f32::consts::FRAC_PI_2;
+                let (incoming, outgoing) = angle.sin_cos();
+                frame[0] = frame[0] * incoming + old[0] * outgoing;
+                frame[1] = frame[1] * incoming + old[1] * outgoing;
             }
-            let angle = (fade.done + i) as f32 / fade.length as f32 * std::f32::consts::FRAC_PI_2;
-            let (incoming, outgoing) = angle.sin_cos();
-            frame[0] = frame[0] * incoming + old[0] * outgoing;
-            frame[1] = frame[1] * incoming + old[1] * outgoing;
         }
         fade.done += samples / 2;
-        if fade.done >= fade.length || fade.old.pending.is_empty() {
+        if fade.done >= fade.length || (over && fade.old.pending.is_empty()) {
             self.fade = None;
         }
         samples
@@ -460,7 +556,13 @@ impl Core {
                 }
                 continue;
             }
-            let overlap = self.fade_frames() * 2;
+            let plan = self.mix_plan();
+            // A planned mix keeps nothing back for a crossfade.
+            let overlap = if plan.is_some() {
+                0
+            } else {
+                self.fade_frames() * 2
+            };
             let next_ready = self.next.as_ref().is_some_and(|n| !n.pending.is_empty());
             let Some(current) = &mut self.current else {
                 break;
@@ -478,6 +580,19 @@ impl Core {
                     room = room.min(before);
                 }
             }
+            if let Some((plan, start)) = plan {
+                let before = (start - current.frames_in(self.source.rate)) as usize * 2;
+                if before == 0 && next_ready && self.start_mix(filled / 2, plan) {
+                    continue;
+                }
+                // Up to the bar the mix starts on; past it there is only a crossfade.
+                if before > 0 {
+                    room = room.min(before);
+                }
+            }
+            let Some(current) = &mut self.current else {
+                break;
+            };
             let taken = take(
                 current,
                 &mut out[filled..filled + room],
@@ -486,6 +601,7 @@ impl Core {
                 self.source.rate,
             );
             filled += taken;
+            current.ease_tempo(taken / 2, EASE, self.source.rate);
             // Straight on into the next one, with not a sample between.
             if current.finished() && self.advance(filled / 2, 0) {
                 continue;

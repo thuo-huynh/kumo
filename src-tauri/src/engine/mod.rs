@@ -2,6 +2,7 @@
 //! `AudioEngine`. The Player stays the only owner of the Queue.
 
 pub mod analysis;
+mod automix;
 pub mod core;
 mod deck;
 mod decode;

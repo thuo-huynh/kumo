@@ -17,4 +17,6 @@ pub struct Sound {
 pub struct Transition {
     /// Seconds both are heard, one fading out as the other fades in; 0 is gapless.
     pub crossfade: f64,
+    /// Match beats and swap the bass where both tempos are sure.
+    pub auto_mix: bool,
 }

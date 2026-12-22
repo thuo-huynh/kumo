@@ -676,7 +676,6 @@ fn the_engine_thread_says_when_the_next_track_is_the_one_heard() {
     assert!((all.last().unwrap().position - 8.0).abs() < 0.1);
 }
 
-#[allow(clippy::needless_update)]
 fn crossfade(seconds: f64) -> Transition {
     Transition {
         crossfade: seconds,
@@ -815,4 +814,103 @@ fn what_is_heard_is_analysed_once_and_kept() {
     core.set_archive(Box::new(kept));
     core.render(&mut block);
     assert!(!core.is_measuring());
+}
+
+const AUTO_MIX: Transition = Transition {
+    crossfade: 0.0,
+    auto_mix: true,
+};
+
+/// Plays `first` into `second`, both analysed before the start.
+fn transition(first: &str, second: &str, transition: Transition) -> (Vec<f32>, Vec<Event>) {
+    let limits = Limits {
+        keep: 256,
+        ..LIMITS
+    };
+    let mut core = Core::new(Arc::new(Files::default()), limits, RATE);
+    core.set_archive(Box::new(Kept::default()));
+    core.load(first.into());
+    core.prepare(Some(second.into()), transition);
+    let deadline = Instant::now() + Duration::from_secs(30);
+    let mut block = [0.0f32; 960];
+    loop {
+        core.render(&mut block);
+        std::thread::sleep(Duration::from_millis(1));
+        assert!(Instant::now() < deadline);
+        if !core.is_measuring() && !core.is_loading() {
+            break;
+        }
+    }
+    core.play();
+    render(&mut core, 80.0)
+}
+
+/// Seconds at which a burst at `hz` starts.
+fn clicks(frames: &[f32], hz: f64) -> Vec<f64> {
+    const SIZE: usize = 480;
+    const HOP: usize = 48;
+    let left: Vec<f32> = frames.iter().step_by(2).copied().collect();
+    let turn = std::f64::consts::TAU * hz / f64::from(RATE);
+    let mut found = Vec::new();
+    let mut quiet = 100;
+    for start in (0..left.len().saturating_sub(SIZE)).step_by(HOP) {
+        let (mut re, mut im) = (0.0, 0.0);
+        for (i, &s) in left[start..start + SIZE].iter().enumerate() {
+            re += f64::from(s) * (turn * i as f64).cos();
+            im += f64::from(s) * (turn * i as f64).sin();
+        }
+        if 2.0 * re.hypot(im) / SIZE as f64 > 0.08 {
+            if quiet > 50 {
+                found.push((start + SIZE / 2) as f64 / f64::from(RATE));
+            }
+            quiet = 0;
+        } else {
+            quiet += 1;
+        }
+    }
+    found
+}
+
+#[test]
+fn automix_lines_the_beats_of_both_tracks_up_on_a_bar() {
+    let (out, events) = transition("beat128", "beat122", AUTO_MIX);
+    assert!(has(&events, |e| matches!(e, Event::Advanced { .. })));
+    assert!(matches!(events.last(), Some(Event::Ended)));
+    let (leaving, coming) = (clicks(&out, 1000.0), clicks(&out, 3000.0));
+    // The overlap: from the first click of the new one to the last of the old.
+    let (from, to) = (coming[0], *leaving.last().unwrap());
+    assert!(to - from > 5.0, "{from} to {to}");
+    let shared: Vec<f64> = coming.iter().copied().filter(|&t| t <= to).collect();
+    assert!(shared.len() > 10, "{shared:?}");
+    for beat in &shared {
+        let nearest = leaving
+            .iter()
+            .map(|t| (t - beat).abs())
+            .fold(f64::MAX, f64::min);
+        assert!(nearest < 0.03, "{beat}: {nearest}");
+    }
+    // The bass (a thump on each downbeat) stays on the bars of the one going out, also
+    // once it is the new one's: they share their bars, not only their beats.
+    let bar = 240.0 / 128.0;
+    let thumps: Vec<f64> = clicks(&out, 70.0)
+        .into_iter()
+        .filter(|&t| t > from && t < from + 8.0 * bar)
+        .collect();
+    assert!(thumps.len() >= 6, "{thumps:?}");
+    for thump in thumps {
+        let off = (thump - 0.2).rem_euclid(bar);
+        assert!(off.min(bar - off) < 0.06, "{thump}: {off}");
+    }
+    // Afterwards the new one is back at its own tempo.
+    let beats = &coming[coming.len() - 8..];
+    let spacing = (beats[7] - beats[0]) / 7.0;
+    assert!((spacing - 60.0 / 122.0).abs() < 0.003, "{spacing}");
+}
+
+#[test]
+fn automix_without_a_sure_beat_is_a_plain_crossfade() {
+    let (mixed, _) = transition("beat128", "quiet", AUTO_MIX);
+    let (faded, _) = transition("beat128", "quiet", crossfade(6.0));
+    assert!(mixed == faded);
+    assert!(mixed.len() < (34 + 8) * RATE as usize * 2);
 }

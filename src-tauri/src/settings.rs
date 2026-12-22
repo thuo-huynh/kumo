@@ -92,6 +92,8 @@ pub struct Settings {
     pub normalize: bool,
     /// Seconds of crossfade between Tracks (native engine); 0 is gapless.
     pub crossfade_sec: u8,
+    /// Beat-matched transitions where both tempos are sure (native engine).
+    pub auto_mix: bool,
     /// Percent of normal speed; 0 means 100.
     pub playback_speed: u16,
 }

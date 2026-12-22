@@ -692,6 +692,20 @@ describe("Playback speed", () => {
   });
 });
 
+describe("AutoMix", () => {
+  it("is turned on in Settings, for the native engine only", async () => {
+    useSettings.setState({ ...DEFAULT_SETTINGS, welcomed: true, language: "en" });
+    open("/settings");
+    const toggle = () => screen.getByRole("checkbox", { name: "AutoMix (Native engine)" });
+    await screen.findByRole("checkbox", { name: "AutoMix (Native engine)" });
+    expect(toggle()).toBeDisabled();
+    await act(() => updateSettings({ audioEngine: "native" }));
+    fireEvent.click(toggle());
+    expect(called("settings_set").at(-1)).toMatchObject({ settings: { autoMix: true } });
+    await act(() => updateSettings({ audioEngine: "webview", autoMix: false }));
+  });
+});
+
 describe("Smart reorder", () => {
   const songs = [track("a"), track("b"), track("c"), track("d")];
   const tone = (videoId: string, bpm: number) => ({ videoId, bpm, key: 0 });
