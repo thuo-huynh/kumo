@@ -61,7 +61,7 @@ impl Filter {
     }
 }
 
-fn part_of_day(hour: u32) -> &'static str {
+pub(crate) fn part_of_day(hour: u32) -> &'static str {
     match hour {
         5..=11 => "morning",
         12..=16 => "afternoon",

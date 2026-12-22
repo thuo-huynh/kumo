@@ -196,3 +196,36 @@ async fn upcoming_releases_answer() {
         .expect("musicbrainz");
     println!("{found:?}");
 }
+
+#[tokio::test]
+#[ignore = "needs network access to YouTube"]
+async fn radios_of_every_kind_and_the_categories() {
+    use kumo_lib::radio::source::{Seed, Suggestions};
+    let source = YtMusicSource::new().unwrap();
+    let categories = source.categories().await.expect("categories");
+    assert!(categories.len() > 20, "{}", categories.len());
+    let genre = categories.last().unwrap();
+    let artist = "UCwZEU0wAwIyZb4x5G_KJp2w";
+    for seed in [
+        Seed::Track {
+            video_id: "dQw4w9WgXcQ".into(),
+        },
+        Seed::Artist {
+            channel_id: artist.into(),
+        },
+        Seed::Album {
+            browse_id: "MPREb_vkyinRoIcje".into(),
+        },
+        Seed::Category {
+            params: genre.params.clone(),
+        },
+    ] {
+        let tracks = source.similar(&seed).await.expect("radio");
+        println!(
+            "{seed:?}: {} tracks, first {:?}",
+            tracks.len(),
+            tracks.first().map(|t| &t.title)
+        );
+        assert!(tracks.len() > 10, "{seed:?}");
+    }
+}

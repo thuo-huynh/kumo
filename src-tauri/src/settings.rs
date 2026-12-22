@@ -76,6 +76,8 @@ pub struct Settings {
     /// The first-run screen has been seen.
     pub welcomed: bool,
     pub audio_engine: AudioEngine,
+    /// Stop at the end of the Queue instead of playing similar Tracks.
+    pub autoplay_off: bool,
 }
 
 /// Applies the stored fields one at a time, so a bad one cannot reset the others.
