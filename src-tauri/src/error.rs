@@ -9,6 +9,8 @@ pub enum Code {
     Db,
     Stream,
     InvalidInput,
+    /// The message lists the global hotkeys that could not be registered.
+    HotkeyTaken,
     Internal,
 }
 

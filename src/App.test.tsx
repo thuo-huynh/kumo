@@ -325,6 +325,15 @@ describe("Settings", () => {
     expect(called("settings_set").at(-1)).toMatchObject({ settings: { autostart: true } });
   });
 
+  it("turns global hotkeys back off and names the key another program holds", async () => {
+    replies.settings_set = { code: "hotkey_taken", message: "Ctrl+Alt+Space" };
+    open("/settings");
+    const toggle = await screen.findByRole("checkbox", { name: /Global hotkeys/ });
+    fireEvent.click(toggle);
+    await vi.waitFor(() => expect(useUi.getState().toasts.at(-1)?.text).toContain("Ctrl+Alt+Space"));
+    expect(toggle).not.toBeChecked();
+  });
+
   it("derives the Accent from the cover and returns to Sky when fixed", async () => {
     replies.accent_from_cover = { base: "#ff0000" };
     open("/settings");
