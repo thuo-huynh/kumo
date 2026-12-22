@@ -1,0 +1,194 @@
+import { DropdownMenu } from "radix-ui";
+import { useTranslation } from "react-i18next";
+import { Link, useNavigate } from "react-router";
+import type { Track } from "../lib/api";
+import { useLiked, useToggleLiked } from "../lib/queries";
+import { currentTrack } from "../lib/queue";
+import { usePlayer } from "../player/store";
+import { useUi } from "../stores/ui";
+import HeartIcon from "../assets/icons/heart.svg?react";
+import HeartFilledIcon from "../assets/icons/heart-filled.svg?react";
+import MoreIcon from "../assets/icons/more.svg?react";
+import PlayIcon from "../assets/icons/play.svg?react";
+import ShuffleIcon from "../assets/icons/shuffle.svg?react";
+import UpIcon from "../assets/icons/chevron-up.svg?react";
+import DownIcon from "../assets/icons/chevron-down.svg?react";
+import CloseIcon from "../assets/icons/close.svg?react";
+import { Cover } from "./Cover";
+import { IconButton, menuContent, menuItem, primaryButton, secondaryButton } from "./ui";
+import { VirtualList } from "./VirtualList";
+
+export function formatTime(seconds: number) {
+  const s = Math.floor(seconds);
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+}
+
+export function TrackMenu({ track }: { track: Track }) {
+  const { t } = useTranslation();
+  const navigate = useNavigate();
+  const liked = useLiked().data?.some((x) => x.videoId === track.videoId);
+  const toggle = useToggleLiked();
+  const { playNext, addToQueue } = usePlayer.getState();
+  return (
+    <DropdownMenu.Root>
+      <DropdownMenu.Trigger
+        aria-label={t("track.more", { title: track.title })}
+        className="flex size-8 shrink-0 items-center justify-center rounded-control text-fg-secondary hover:bg-overlay-hover"
+      >
+        <MoreIcon className="size-4" />
+      </DropdownMenu.Trigger>
+      <DropdownMenu.Portal>
+        <DropdownMenu.Content align="end" className={menuContent}>
+          <DropdownMenu.Item className={menuItem} onSelect={() => playNext(track)}>
+            {t("track.playNext")}
+          </DropdownMenu.Item>
+          <DropdownMenu.Item className={menuItem} onSelect={() => addToQueue(track)}>
+            {t("track.addToQueue")}
+          </DropdownMenu.Item>
+          <DropdownMenu.Item className={menuItem} onSelect={() => useUi.setState({ addingTrack: track })}>
+            {t("track.addToPlaylist")}
+          </DropdownMenu.Item>
+          <DropdownMenu.Item className={menuItem} onSelect={() => toggle.mutate(track)}>
+            {t(liked ? "track.unlike" : "track.like")}
+          </DropdownMenu.Item>
+          {track.artistId && (
+            <DropdownMenu.Item className={menuItem} onSelect={() => navigate(`/artist/${track.artistId}`)}>
+              {t("track.goArtist")}
+            </DropdownMenu.Item>
+          )}
+          {track.album?.browseId && (
+            <DropdownMenu.Item className={menuItem} onSelect={() => navigate(`/album/${track.album?.browseId}`)}>
+              {t("track.goAlbum")}
+            </DropdownMenu.Item>
+          )}
+        </DropdownMenu.Content>
+      </DropdownMenu.Portal>
+    </DropdownMenu.Root>
+  );
+}
+
+export function LikeButton({ track, liked }: { track: Track; liked: boolean }) {
+  const { t } = useTranslation();
+  const toggle = useToggleLiked();
+  return (
+    <IconButton label={t(liked ? "track.unlike" : "track.like")} active={liked} onClick={() => toggle.mutate(track)}>
+      {liked ? <HeartFilledIcon className="size-4" /> : <HeartIcon className="size-4" />}
+    </IconButton>
+  );
+}
+
+export function PlayButtons({ tracks }: { tracks: Track[] }) {
+  const { t } = useTranslation();
+  const { playQueue } = usePlayer.getState();
+  return (
+    <div className="flex gap-2">
+      <button
+        type="button"
+        className={primaryButton}
+        disabled={!tracks.length}
+        onClick={() => playQueue(tracks, 0, { shuffle: false })}
+      >
+        <PlayIcon className="size-3.5" />
+        {t("track.playAll")}
+      </button>
+      <button
+        type="button"
+        className={secondaryButton}
+        disabled={!tracks.length}
+        onClick={() => playQueue(tracks, 0, { shuffle: true })}
+      >
+        <ShuffleIcon className="size-3.5" />
+        {t("track.shuffle")}
+      </button>
+    </div>
+  );
+}
+
+export function TrackList({
+  tracks,
+  onMove,
+  onRemove,
+}: {
+  tracks: Track[];
+  onMove?: (from: number, to: number) => void;
+  onRemove?: (track: Track) => void;
+}) {
+  const { t } = useTranslation();
+  const playingId = usePlayer((s) => currentTrack(s.queue)?.videoId);
+  const liked = new Set(useLiked().data?.map((x) => x.videoId));
+  return (
+    <VirtualList
+      count={tracks.length}
+      rowHeight={56}
+      row={(index) => {
+        const track = tracks[index];
+        const playing = track.videoId === playingId;
+        const play = () => usePlayer.getState().playQueue(tracks, index);
+        return (
+          <div
+            data-testid="track-row"
+            aria-current={playing ? "true" : undefined}
+            onClick={play}
+            className={`group flex h-14 items-center gap-3 rounded-control px-2 hover:bg-overlay-hover ${
+              playing ? "bg-overlay-selected" : ""
+            }`}
+          >
+            <button
+              type="button"
+              aria-label={t("track.play", { title: track.title })}
+              className={`w-8 shrink-0 text-center font-mono text-[12px] ${playing ? "text-accent" : "text-fg-tertiary"}`}
+              onClick={(e) => {
+                e.stopPropagation();
+                play();
+              }}
+            >
+              <span className="group-hover:hidden">{playing ? "♪" : index + 1}</span>
+              <PlayIcon className="mx-auto hidden size-3.5 group-hover:block" />
+            </button>
+            <Cover url={track.thumbnailUrl} size={40} alt={track.album?.title ?? track.title} />
+            <div className="min-w-0 flex-[2]">
+              <div className={`truncate font-semibold ${playing ? "text-accent" : ""}`}>{track.title}</div>
+              <div className="truncate text-[13px] text-fg-tertiary">{track.artists.join(", ")}</div>
+            </div>
+            {/* Clicks on row controls must not also start playback. */}
+            <div className="flex min-w-0 flex-1 items-center justify-end gap-1" onClick={(e) => e.stopPropagation()}>
+              <div className="min-w-0 flex-1 truncate text-[13px] text-fg-tertiary">
+                {track.album?.browseId ? (
+                  <Link to={`/album/${track.album.browseId}`} className="hover:underline">
+                    {track.album.title}
+                  </Link>
+                ) : (
+                  track.album?.title
+                )}
+              </div>
+              {onMove && (
+                <>
+                  <IconButton label={t("track.moveUp")} disabled={index === 0} onClick={() => onMove(index, index - 1)}>
+                    <UpIcon className="size-4" />
+                  </IconButton>
+                  <IconButton
+                    label={t("track.moveDown")}
+                    disabled={index === tracks.length - 1}
+                    onClick={() => onMove(index, index + 1)}
+                  >
+                    <DownIcon className="size-4" />
+                  </IconButton>
+                </>
+              )}
+              {onRemove && (
+                <IconButton label={t("track.remove")} onClick={() => onRemove(track)}>
+                  <CloseIcon className="size-4" />
+                </IconButton>
+              )}
+              <LikeButton track={track} liked={liked.has(track.videoId)} />
+              <span className="w-12 text-right font-mono text-[12px] text-fg-tertiary">
+                {track.durationSec ? formatTime(track.durationSec) : ""}
+              </span>
+              <TrackMenu track={track} />
+            </div>
+          </div>
+        );
+      }}
+    />
+  );
+}

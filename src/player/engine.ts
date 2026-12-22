@@ -1,0 +1,66 @@
+export type EngineEvent =
+  | "ended"
+  | "timeupdate"
+  | "loadedmetadata"
+  | "durationchange"
+  | "playing"
+  | "waiting"
+  | "error";
+
+export interface AudioEngine {
+  load(url: string): void;
+  play(): Promise<void>;
+  pause(): void;
+  seek(sec: number): void;
+  setVolume(volume: number): void;
+  setMuted(muted: boolean): void;
+  getPosition(): number;
+  getDuration(): number;
+  on(event: EngineEvent, handler: () => void): void;
+}
+
+/** HTML5 audio. The WebView streams with HTTP Range requests; nothing is written to disk. */
+export class HtmlAudioEngine implements AudioEngine {
+  private audio = new Audio();
+
+  constructor() {
+    this.audio.preload = "none";
+  }
+
+  load(url: string) {
+    this.audio.src = url;
+    this.audio.load();
+  }
+
+  play() {
+    return this.audio.play();
+  }
+
+  pause() {
+    this.audio.pause();
+  }
+
+  seek(sec: number) {
+    this.audio.currentTime = sec;
+  }
+
+  setVolume(volume: number) {
+    this.audio.volume = volume;
+  }
+
+  setMuted(muted: boolean) {
+    this.audio.muted = muted;
+  }
+
+  getPosition() {
+    return this.audio.currentTime || 0;
+  }
+
+  getDuration() {
+    return Number.isFinite(this.audio.duration) ? this.audio.duration : 0;
+  }
+
+  on(event: EngineEvent, handler: () => void) {
+    this.audio.addEventListener(event, handler);
+  }
+}

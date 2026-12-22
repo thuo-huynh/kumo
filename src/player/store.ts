@@ -1,0 +1,249 @@
+import { create } from "zustand";
+import { api, toApiError, type ApiError, type StreamInfo, type Track } from "../lib/api";
+import * as q from "../lib/queue";
+import { HtmlAudioEngine, type AudioEngine } from "./engine";
+
+export type PlayerStatus = "idle" | "loading" | "playing" | "paused" | "error";
+
+export interface PlayerState {
+  queue: q.QueueState;
+  status: PlayerStatus;
+  volume: number;
+  muted: boolean;
+  error: ApiError | null;
+  playQueue(tracks: Track[], startIndex?: number, options?: { shuffle?: boolean }): void;
+  toggle(): void;
+  seek(sec: number): void;
+  setVolume(volume: number): void;
+  toggleMute(): void;
+  next(): void;
+  previous(): void;
+  toggleShuffle(): void;
+  cycleRepeat(): void;
+  playNext(track: Track): void;
+  addToQueue(track: Track): void;
+  removeAt(position: number): void;
+  jumpTo(position: number): void;
+  retry(): void;
+}
+
+type Resolve = (videoId: string, fresh?: boolean) => Promise<StreamInfo>;
+
+const REPEAT: q.RepeatMode[] = ["off", "all", "one"];
+
+export function createPlayer(engine: AudioEngine, resolve: Resolve) {
+  /** Kept apart so a new second does not re-render the Queue or Library (ADR-0004). */
+  const useProgress = create(() => ({ positionSec: 0, durationSec: 0 }));
+
+  const usePlayer = create<PlayerState>()((set, get) => {
+    let generation = 0;
+    let wantPlay = false;
+    /** The stream for the current Track is in the engine. */
+    let loaded = false;
+    let prefetched = false;
+
+    const fail = (error: unknown) => {
+      wantPlay = false;
+      set({ status: "error", error: toApiError(error) });
+    };
+
+    const start = () => {
+      const mine = generation;
+      engine.play().catch((error) => {
+        // A newer load or a pause interrupts play(); that is not a failure.
+        if (mine === generation && wantPlay) fail(new Error(String(error)));
+      });
+    };
+
+    const load = async (fresh = false) => {
+      const track = q.currentTrack(get().queue);
+      const mine = ++generation;
+      loaded = false;
+      prefetched = false;
+      engine.pause();
+      useProgress.setState({ positionSec: 0, durationSec: track?.durationSec ?? 0 });
+      if (!track) {
+        wantPlay = false;
+        set({ status: "idle", error: null });
+        return;
+      }
+      wantPlay = true;
+      set({ status: "loading", error: null });
+      try {
+        const stream = await resolve(track.videoId, fresh);
+        if (mine !== generation) return;
+        engine.load(stream.url);
+        loaded = true;
+        if (wantPlay) start();
+        else set({ status: "paused" });
+      } catch (error) {
+        if (mine === generation) fail(error);
+      }
+    };
+
+    const move = (queue: q.QueueState) => {
+      if (queue === get().queue) return false;
+      const before = get().queue.position;
+      set({ queue });
+      if (queue.position === before) return false;
+      void load();
+      return true;
+    };
+
+    const nextTrack = () => {
+      const { queue } = get();
+      const index = queue.order[queue.position + 1] ?? (queue.repeat === "all" ? queue.order[0] : undefined);
+      return index === undefined ? undefined : queue.items[index];
+    };
+
+    const syncProgress = () => {
+      useProgress.setState({
+        positionSec: engine.getPosition(),
+        durationSec: engine.getDuration() || (q.currentTrack(get().queue)?.durationSec ?? 0),
+      });
+    };
+
+    engine.on("timeupdate", () => {
+      if (!loaded) return;
+      if (!document.hidden) syncProgress();
+      const duration = engine.getDuration();
+      if (!prefetched && duration > 0 && engine.getPosition() / duration >= 0.5) {
+        prefetched = true;
+        const upcoming = nextTrack();
+        // Warms the resolver's cache only; no audio bytes are fetched.
+        if (upcoming) resolve(upcoming.videoId).catch(() => {});
+      }
+    });
+    engine.on("durationchange", () => loaded && syncProgress());
+    engine.on("loadedmetadata", () => loaded && syncProgress());
+    engine.on("playing", () => loaded && set({ status: "playing", error: null }));
+    engine.on("waiting", () => loaded && wantPlay && set({ status: "loading" }));
+    engine.on("error", () => loaded && fail({ code: "stream", message: "Audio playback failed" }));
+    engine.on("ended", () => {
+      if (!loaded) return;
+      const { queue } = get();
+      if (queue.repeat === "one") {
+        engine.seek(0);
+        start();
+      } else if (q.isAtEnd(queue)) {
+        wantPlay = false;
+        set({ status: "paused" });
+      } else {
+        set({ queue: q.advance(queue) });
+        void load();
+      }
+    });
+    document.addEventListener("visibilitychange", () => {
+      if (!document.hidden && loaded) syncProgress();
+    });
+
+    return {
+      queue: q.emptyQueue(),
+      status: "idle",
+      volume: 1,
+      muted: false,
+      error: null,
+
+      playQueue(tracks, startIndex = 0, options) {
+        const { shuffle, repeat } = get().queue;
+        const wanted = options?.shuffle ?? shuffle;
+        let queue = q.playNow(tracks, startIndex, { shuffle: wanted, repeat });
+        // The Shuffle button starts anywhere, not always at the first Track.
+        if (options?.shuffle && tracks.length > 0) {
+          const random = Math.floor(Math.random() * tracks.length);
+          queue = q.playNow(tracks, random, { shuffle: true, repeat });
+        }
+        set({ queue });
+        void load();
+      },
+      toggle() {
+        const { status } = get();
+        if (status === "playing" || (status === "loading" && wantPlay)) {
+          wantPlay = false;
+          engine.pause();
+          set({ status: "paused" });
+        } else if (status === "paused") {
+          wantPlay = true;
+          if (!loaded) {
+            set({ status: "loading" });
+            return;
+          }
+          set({ status: "playing" });
+          start();
+        } else if (status === "error") {
+          get().retry();
+        }
+      },
+      seek(sec) {
+        if (!loaded) return;
+        engine.seek(sec);
+        useProgress.setState({ positionSec: sec });
+      },
+      setVolume(volume) {
+        const value = Math.min(Math.max(volume, 0), 1);
+        engine.setVolume(value);
+        engine.setMuted(false);
+        set({ volume: value, muted: false });
+      },
+      toggleMute() {
+        engine.setMuted(!get().muted);
+        set({ muted: !get().muted });
+      },
+      next() {
+        const { queue } = get();
+        const moved = q.next(queue);
+        // Repeat all with a single Track wraps onto itself: start it again.
+        if (moved !== queue && moved.position === queue.position) void load();
+        else move(moved);
+      },
+      previous() {
+        if (!move(q.previous(get().queue))) get().seek(0);
+      },
+      toggleShuffle() {
+        set({ queue: q.toggleShuffle(get().queue) });
+        prefetched = false;
+      },
+      cycleRepeat() {
+        const { queue } = get();
+        set({ queue: q.setRepeat(queue, REPEAT[(REPEAT.indexOf(queue.repeat) + 1) % REPEAT.length]) });
+        prefetched = false;
+      },
+      playNext(track) {
+        const { queue } = get();
+        if (queue.order.length === 0) return get().playQueue([track]);
+        set({ queue: q.playNext(queue, track) });
+        prefetched = false;
+      },
+      addToQueue(track) {
+        const { queue } = get();
+        if (queue.order.length === 0) return get().playQueue([track]);
+        set({ queue: q.addToQueue(queue, track) });
+      },
+      removeAt(position) {
+        const { queue } = get();
+        const current = position === queue.position;
+        const wasLast = position === queue.order.length - 1;
+        const playing = wantPlay;
+        set({ queue: q.removeAt(queue, position) });
+        prefetched = false;
+        if (!current) return;
+        // Removing the current Track moves on; past the end it stays stopped.
+        void load();
+        if (!playing || wasLast) wantPlay = false;
+      },
+      jumpTo(position) {
+        const { queue } = get();
+        if (position < 0 || position >= queue.order.length) return;
+        set({ queue: { ...queue, position } });
+        void load();
+      },
+      retry() {
+        void load(true);
+      },
+    };
+  });
+
+  return { usePlayer, useProgress };
+}
+
+export const { usePlayer, useProgress } = createPlayer(new HtmlAudioEngine(), api.resolveStream);

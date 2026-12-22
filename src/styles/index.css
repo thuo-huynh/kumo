@@ -96,3 +96,24 @@
     scrollbar-color: var(--k-hairline-strong) transparent;
   }
 }
+
+/* Registered so an Accent change crossfades. */
+@property --k-accent-base {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #7cd4ff;
+}
+
+:root {
+  transition: --k-accent-base 600ms;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after,
+  :root {
+    transition: none !important;
+    animation: none !important;
+  }
+}

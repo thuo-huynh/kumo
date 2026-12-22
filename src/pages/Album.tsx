@@ -1,0 +1,42 @@
+import { useTranslation } from "react-i18next";
+import { useParams } from "react-router";
+import { api } from "../lib/api";
+import { catalogKeys, useCatalog, useSavedAlbums, useToggleSavedAlbum } from "../lib/queries";
+import { CollectionHeader } from "../components/CollectionHeader";
+import { ErrorState, Skeleton, StaleNotice } from "../components/PageState";
+import { PlayButtons, TrackList } from "../components/TrackList";
+import { secondaryButton } from "../components/ui";
+
+export default function Album() {
+  const { t } = useTranslation();
+  const id = useParams().browseId!;
+  const { data, loading, error, stale, retry } = useCatalog(catalogKeys.album(id), () => api.album(id));
+  const saved = useSavedAlbums().data?.find((a) => a.browseId === id);
+  const toggle = useToggleSavedAlbum();
+  // Offline, a Saved album still has its header.
+  const album = data?.album ?? saved;
+  const tracks = data?.tracks ?? [];
+  return (
+    <>
+      {stale && <StaleNotice />}
+      {album && (
+        <CollectionHeader
+          kind="album"
+          title={album.title}
+          cover={album.thumbnailUrl}
+          meta={[t(`kind.${album.kind}`), album.artists.join(", "), album.year, data && t("track.count", { count: tracks.length })]
+            .filter(Boolean)
+            .join(" · ")}
+        >
+          <PlayButtons tracks={tracks} />
+          <button type="button" className={secondaryButton} aria-pressed={!!saved} onClick={() => toggle.mutate(album)}>
+            {t(saved ? "library.unsave" : "library.save")}
+          </button>
+        </CollectionHeader>
+      )}
+      {loading && <Skeleton />}
+      {error && <ErrorState error={error} retry={retry} />}
+      <TrackList tracks={tracks} />
+    </>
+  );
+}

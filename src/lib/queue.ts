@@ -1,13 +1,6 @@
-export interface Track {
-  id: string;
-  videoId: string;
-  title: string;
-  artist: string;
-  album?: string;
-  durationSec: number;
-  thumbnail?: string;
-}
+import type { Track } from "./api";
 
+export type { Track };
 export type RepeatMode = "off" | "all" | "one";
 
 export interface QueueState {
@@ -39,23 +32,31 @@ function shuffleArray<T>(values: T[], rng: () => number): T[] {
   return out;
 }
 
-export function playNow(tracks: Track[], startIndex = 0): QueueState {
+/** Replaces the Queue. Shuffle and Repeat are Player modes, so they carry over. */
+export function playNow(
+  tracks: Track[],
+  startIndex = 0,
+  modes: { shuffle?: boolean; repeat?: RepeatMode } = {},
+  rng: () => number = Math.random,
+): QueueState {
   const items = [...tracks];
-  const order = items.map((_, i) => i);
-  return {
+  const state: QueueState = {
     items,
-    order,
+    order: items.map((_, i) => i),
     position: items.length === 0 ? 0 : Math.min(Math.max(startIndex, 0), items.length - 1),
     shuffle: false,
-    repeat: "off",
+    repeat: modes.repeat ?? "off",
   };
+  return modes.shuffle ? toggleShuffle(state, rng) : state;
 }
 
+/** Inserted right after the current Track in both the play order and the original order. */
 export function playNext(state: QueueState, track: Track): QueueState {
-  const items = [...state.items, track];
-  const newIndex = items.length - 1;
-  const order = [...state.order];
-  order.splice(state.position + 1, 0, newIndex);
+  const current = state.order[state.position];
+  const at = current === undefined ? state.items.length : current + 1;
+  const items = [...state.items.slice(0, at), track, ...state.items.slice(at)];
+  const order = state.order.map((i) => (i >= at ? i + 1 : i));
+  order.splice(state.position + 1, 0, at);
   return { ...state, items, order };
 }
 
@@ -119,9 +120,11 @@ export function previous(state: QueueState): QueueState {
 }
 
 export function removeAt(state: QueueState, orderPosition: number): QueueState {
-  if (orderPosition < 0 || orderPosition >= state.order.length) return state;
-  const order = state.order.filter((_, i) => i !== orderPosition);
+  const removed = state.order[orderPosition];
+  if (removed === undefined) return state;
+  const items = state.items.filter((_, i) => i !== removed);
+  const order = state.order.filter((_, i) => i !== orderPosition).map((i) => (i > removed ? i - 1 : i));
   const position =
     orderPosition < state.position ? state.position - 1 : Math.min(state.position, Math.max(order.length - 1, 0));
-  return { ...state, order, position: order.length === 0 ? 0 : position };
+  return { ...state, items, order, position };
 }
