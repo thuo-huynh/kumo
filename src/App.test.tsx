@@ -1,0 +1,303 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { createMemoryRouter, RouterProvider } from "react-router";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { Providers, routes } from "./App";
+import { api, ApiError, DEFAULT_SETTINGS, toApiError, type Track } from "./lib/api";
+import i18n from "./lib/i18n";
+import { usePlayer } from "./player/store";
+import { useSettings } from "./stores/settings";
+import { useUi } from "./stores/ui";
+import { emptyQueue } from "./lib/queue";
+
+const invoke = vi.hoisted(() => vi.fn());
+vi.mock("@tauri-apps/api/core", () => ({ invoke, isTauri: () => false, convertFileSrc: (p: string) => p }));
+
+const track = (id: string): Track => ({
+  videoId: id,
+  title: `Song ${id}`,
+  artists: ["Artist"],
+  artistId: "UC1",
+  album: { browseId: "MPRE1", title: "Record" },
+  durationSec: 185,
+});
+const album = { browseId: "MPRE1", title: "Record", artists: ["Artist"], kind: "album" as const };
+const playlist = { id: "p1", name: "Mix", isLiked: false, trackCount: 2 };
+const liked = { id: "liked", name: "Liked Songs", isLiked: true, trackCount: 0 };
+
+let replies: Record<string, unknown>;
+
+function reply() {
+  return async (command: string, args?: Record<string, unknown>) => {
+    const value = replies[command];
+    if (value instanceof Error || (value as { code?: string })?.code) throw value;
+    return typeof value === "function" ? value(args) : value;
+  };
+}
+
+beforeEach(async () => {
+  replies = {
+    catalog_cached: null,
+    catalog_home: [
+      {
+        title: "Picks",
+        items: [
+          { type: "track", ...track("a") },
+          { type: "album", ...album },
+          { type: "artist", channelId: "UC1", name: "Artist" },
+          { type: "playlist", playlistId: "PL1", title: "Public list" },
+        ],
+      },
+    ],
+    catalog_album: { album, tracks: [track("a"), track("b")] },
+    catalog_artist: {
+      artist: { channelId: "UC1", name: "Artist" },
+      topSongs: [track("a")],
+      albums: [album],
+      singles: [],
+    },
+    catalog_playlist: { playlist: { playlistId: "PL1", title: "Public list" }, tracks: [track("c")] },
+    catalog_search: { songs: [track("s")], albums: [album], artists: [], playlists: [] },
+    stream_resolve: { url: "u", mimeType: "audio/webm" },
+    library_liked_list: [],
+    library_liked_toggle: { liked: true },
+    library_playlists_list: [liked, playlist],
+    library_playlist_get: { playlist, tracks: [track("a"), track("b")] },
+    library_saved_albums_list: [],
+    library_followed_artists_list: [],
+    library_playlist_create: playlist,
+    library_playlist_add_track: true,
+    settings_set: null,
+  };
+  invoke.mockReset().mockImplementation(reply());
+  usePlayer.setState({ queue: emptyQueue(), status: "idle", error: null });
+  useUi.setState({ toasts: [], queueOpen: false, addingTrack: null });
+  useSettings.setState({ ...DEFAULT_SETTINGS, language: "en" });
+  await i18n.changeLanguage("en");
+});
+
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+});
+
+function open(path: string) {
+  const router = createMemoryRouter(routes, { initialEntries: [path] });
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(
+    <QueryClientProvider client={client}>
+      <Providers>
+        <RouterProvider router={router} />
+      </Providers>
+    </QueryClientProvider>,
+  );
+  return router;
+}
+
+const called = (command: string) => invoke.mock.calls.filter(([c]) => c === command).map(([, args]) => args);
+const button = (name: string | RegExp) => screen.findByRole("button", { name });
+const openMenu = async (name: string) => {
+  fireEvent.keyDown(await button(name), { key: "Enter" });
+};
+
+describe("api facade", () => {
+  it("turns IPC failures into typed errors", async () => {
+    replies.catalog_home = { code: "network", message: "offline" };
+    await expect(api.home()).rejects.toMatchObject({ code: "network", message: "offline" });
+    expect(toApiError("boom")).toBeInstanceOf(ApiError);
+    expect(toApiError("boom").code).toBe("internal");
+  });
+});
+
+describe("Home", () => {
+  it("renders shelves with every card type and plays a Track", async () => {
+    open("/");
+    expect(await screen.findByRole("heading", { name: "Picks" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Record/ })).toHaveAttribute("href", "/album/MPRE1");
+    expect(screen.getByRole("link", { name: /Public list/ })).toHaveAttribute("href", "/playlist/PL1");
+    fireEvent.click(screen.getByRole("button", { name: /Song a.*Artist/ }));
+    await vi.waitFor(() => expect(called("stream_resolve")).toEqual([{ videoId: "a", fresh: false }]));
+  });
+
+  it("shows an error with retry", async () => {
+    const ok = replies.catalog_home;
+    replies.catalog_home = { code: "network", message: "offline" };
+    open("/");
+    expect(await screen.findByRole("alert", {}, { timeout: 4000 })).toHaveTextContent("Network error");
+    replies.catalog_home = ok;
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    expect(await screen.findByRole("heading", { name: "Picks" })).toBeInTheDocument();
+  });
+
+  it("shows the saved copy when the network fails", async () => {
+    replies.catalog_cached = replies.catalog_home;
+    replies.catalog_home = { code: "network", message: "offline" };
+    open("/");
+    expect(await screen.findByText(/saved copy/, {}, { timeout: 4000 })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Picks" })).toBeInTheDocument();
+  });
+
+  it("prefetches a card only after hovering long enough", async () => {
+    open("/");
+    const card = await screen.findByRole("link", { name: /Record/ });
+    vi.useFakeTimers();
+    fireEvent.mouseEnter(card);
+    act(() => vi.advanceTimersByTime(100));
+    fireEvent.mouseLeave(card);
+    act(() => vi.advanceTimersByTime(500));
+    expect(called("catalog_album")).toEqual([]);
+    fireEvent.mouseEnter(card);
+    act(() => vi.advanceTimersByTime(200));
+    expect(called("catalog_album")).toEqual([{ browseId: "MPRE1" }]);
+  });
+});
+
+describe("Catalog pages", () => {
+  it("Album: plays from a row, plays all, and saves", async () => {
+    open("/album/MPRE1");
+    fireEvent.click(await button("Play Song b"));
+    expect(usePlayer.getState().queue.items).toHaveLength(2);
+    expect(usePlayer.getState().queue.position).toBe(1);
+    fireEvent.click(screen.getByRole("button", { name: "Play all" }));
+    expect(usePlayer.getState().queue.position).toBe(0);
+    fireEvent.click(screen.getByRole("button", { name: "Save album" }));
+    await vi.waitFor(() => expect(called("library_saved_album_toggle")).toEqual([{ album }]));
+  });
+
+  it("Album: a Saved album keeps its header offline", async () => {
+    replies.catalog_album = { code: "network", message: "offline" };
+    replies.library_saved_albums_list = [album];
+    open("/album/MPRE1");
+    expect(await screen.findByRole("heading", { name: "Record" })).toBeInTheDocument();
+    expect(await screen.findByRole("alert", {}, { timeout: 4000 })).toHaveTextContent("Network error");
+  });
+
+  it("Artist: shows top songs and albums, and follows", async () => {
+    open("/artist/UC1");
+    expect(await screen.findByRole("heading", { name: "Top songs" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Albums" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Follow" }));
+    await vi.waitFor(() => expect(called("library_followed_artist_toggle")).toHaveLength(1));
+  });
+
+  it("Catalog playlist: shows its Tracks and not_found", async () => {
+    open("/playlist/PL1");
+    expect(await screen.findByText("Song c")).toBeInTheDocument();
+    cleanup();
+    replies.catalog_playlist = { code: "not_found", message: "gone" };
+    open("/playlist/PL2");
+    expect(await screen.findByRole("alert", {}, { timeout: 4000 })).toHaveTextContent("Not found");
+  });
+
+  it("Search: debounces into the URL and switches filters", async () => {
+    const router = open("/search");
+    const box = await screen.findByRole("searchbox");
+    fireEvent.change(box, { target: { value: "oa" } });
+    fireEvent.change(box, { target: { value: "oasis" } });
+    expect(called("catalog_search")).toEqual([]);
+    expect(await screen.findByText("Song s")).toBeInTheDocument();
+    expect(router.state.location.search).toBe("?q=oasis");
+    expect(called("catalog_search")).toEqual([{ query: "oasis", filter: undefined }]);
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "Albums" }), { button: 0 });
+    await vi.waitFor(() => expect(called("catalog_search")).toContainEqual({ query: "oasis", filter: "albums" }));
+  });
+});
+
+describe("Track menu and Queue", () => {
+  it("adds from the menu and manages the Queue panel", async () => {
+    open("/album/MPRE1");
+    fireEvent.click(await button("Play Song a"));
+    await openMenu("Options for Song b");
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Play next" }));
+    expect(usePlayer.getState().queue.order).toHaveLength(3);
+    fireEvent.click(screen.getByRole("button", { name: "Queue" }));
+    const panel = screen.getByRole("complementary", { name: "Queue" });
+    expect(within(panel).getAllByRole("button", { name: /Jump to/ })).toHaveLength(3);
+    fireEvent.click(within(panel).getAllByRole("button", { name: "Remove Song b from the Queue" })[0]);
+    expect(within(panel).getAllByRole("button", { name: /Jump to/ })).toHaveLength(2);
+    fireEvent.click(within(panel).getByRole("button", { name: "Jump to Song b" }));
+    expect(usePlayer.getState().queue.position).toBe(1);
+  });
+
+  it("adds a Track to a Library playlist", async () => {
+    open("/album/MPRE1");
+    await openMenu("Options for Song a");
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Add to Library playlist" }));
+    fireEvent.click(await within(await screen.findByRole("dialog")).findByRole("button", { name: "Mix" }));
+    expect(await screen.findByText("Added to Mix")).toBeInTheDocument();
+    expect(called("library_playlist_add_track")).toEqual([{ id: "p1", track: track("a") }]);
+  });
+
+  it("likes a Track from its row", async () => {
+    open("/album/MPRE1");
+    const likes = await screen.findAllByRole("button", { name: "Like" });
+    replies.library_liked_list = [track("a")];
+    fireEvent.click(likes[0]);
+    expect(await screen.findByRole("button", { name: "Unlike" })).toBeInTheDocument();
+  });
+});
+
+describe("Library", () => {
+  it("creates, renames and deletes a Library playlist", async () => {
+    open("/library");
+    expect(await screen.findByRole("link", { name: /Liked Songs/ })).toHaveAttribute("href", "/liked");
+    expect(screen.queryByRole("button", { name: "Options for playlist Liked Songs" })).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "New playlist" }));
+    const create = await screen.findByRole("dialog");
+    fireEvent.click(within(create).getByRole("button", { name: "Create" }));
+    expect(within(create).getByRole("alert")).toHaveTextContent("Enter a playlist name");
+    fireEvent.change(within(create).getByRole("textbox"), { target: { value: "Road" } });
+    fireEvent.click(within(create).getByRole("button", { name: "Create" }));
+    await vi.waitFor(() => expect(called("library_playlist_create")).toEqual([{ name: "Road" }]));
+
+    await openMenu("Options for playlist Mix");
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Rename" }));
+    const rename = await screen.findByRole("dialog");
+    fireEvent.change(within(rename).getByRole("textbox"), { target: { value: "Calm" } });
+    fireEvent.click(within(rename).getByRole("button", { name: "Rename" }));
+    await vi.waitFor(() => expect(called("library_playlist_rename")).toEqual([{ id: "p1", name: "Calm" }]));
+
+    await openMenu("Options for playlist Mix");
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Delete" }));
+    expect(called("library_playlist_delete")).toEqual([]);
+    fireEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Delete" }));
+    await vi.waitFor(() => expect(called("library_playlist_delete")).toEqual([{ id: "p1" }]));
+  });
+
+  it("reorders and removes Tracks in a Library playlist", async () => {
+    open("/library/playlist/p1");
+    fireEvent.click((await screen.findAllByRole("button", { name: "Move down" }))[0]);
+    await vi.waitFor(() => expect(called("library_playlist_reorder")).toEqual([{ id: "p1", videoIds: ["b", "a"] }]));
+    fireEvent.click(screen.getAllByRole("button", { name: "Remove from playlist" })[1]);
+    await vi.waitFor(() =>
+      expect(called("library_playlist_remove_track")).toEqual([{ id: "p1", videoId: "b" }]),
+    );
+  });
+});
+
+describe("Settings", () => {
+  it("applies language and Theme at once and saves them", async () => {
+    open("/settings");
+    fireEvent.click(await screen.findByRole("radio", { name: "Light" }));
+    expect(document.documentElement.dataset.theme).toBe("light");
+    fireEvent.click(screen.getByRole("radio", { name: "Follow Windows" }));
+    expect(document.documentElement.dataset.theme).toBe("dark");
+    fireEvent.click(screen.getByRole("radio", { name: "Tiếng Việt" }));
+    expect(await screen.findByRole("heading", { name: "Cài đặt" })).toBeInTheDocument();
+    expect(called("settings_set").at(-1)).toEqual({
+      settings: { language: "vi", theme: "system", accentMode: "fixed" },
+    });
+  });
+
+  it("derives the Accent from the cover and returns to Sky when fixed", async () => {
+    replies.accent_from_cover = { base: "#ff0000" };
+    open("/settings");
+    act(() => usePlayer.setState({ queue: { ...emptyQueue(), items: [{ ...track("a"), thumbnailUrl: "c" }], order: [0] } }));
+    fireEvent.click(await screen.findByRole("radio", { name: "From cover art" }));
+    const accent = () => document.documentElement.style.getPropertyValue("--k-accent-base");
+    await vi.waitFor(() => expect(accent()).toBe("#ff0000"));
+    fireEvent.click(screen.getByRole("radio", { name: "Fixed (Sky)" }));
+    expect(accent()).toBe("");
+  });
+});

@@ -1,0 +1,265 @@
+//! Thin IPC wrappers: validate, call a service, return `{ code, message }` errors.
+
+use serde::{de::DeserializeOwned, Serialize};
+use tauri::State;
+
+use crate::accent::{self, Accent, Mode};
+use crate::catalog::Filter;
+use crate::error::{AppError, Code, Result};
+use crate::library::{Playlist, PlaylistPage};
+use crate::model::*;
+use crate::settings::Settings;
+use crate::stream::StreamInfo;
+use crate::AppState;
+
+/// A cached page older than this is not shown, even while offline.
+const CACHE_MAX_AGE_MS: i64 = 30 * 24 * 60 * 60 * 1000;
+
+fn required<'a>(value: &'a str, name: &str) -> Result<&'a str> {
+    let value = value.trim();
+    if value.is_empty() || value.len() > 512 {
+        return Err(AppError::new(Code::InvalidInput, format!("Invalid {name}")));
+    }
+    Ok(value)
+}
+
+/// Stores a freshly loaded Catalog page for the next launch. A cache problem is
+/// never a reason to fail the request.
+fn remember<T: Serialize>(state: &AppState, key: &str, page: Result<T>) -> Result<T> {
+    let page = page?;
+    if let Ok(json) = serde_json::to_string(&page) {
+        if let Err(e) = state.library.cache_put(key, &json) {
+            tracing::warn!("catalog cache write failed: {e}");
+        }
+    }
+    Ok(page)
+}
+
+fn recall<T: DeserializeOwned>(state: &AppState, key: &str) -> Option<T> {
+    let json = state.library.cache_get(key, CACHE_MAX_AGE_MS).ok()??;
+    serde_json::from_str(&json).ok()
+}
+
+/// The last saved copy of a Catalog page, so it can show before the network answers.
+#[tauri::command]
+fn catalog_cached(state: State<AppState>, key: String) -> Option<serde_json::Value> {
+    recall(&state, &key)
+}
+
+#[tauri::command]
+async fn catalog_home(state: State<'_, AppState>) -> Result<Vec<HomeShelf>> {
+    let page = state.catalog.home().await;
+    remember(&state, "home", page)
+}
+
+#[tauri::command]
+async fn catalog_search(
+    state: State<'_, AppState>,
+    query: String,
+    filter: Option<Filter>,
+) -> Result<SearchResults> {
+    state.catalog.search(&query, filter).await
+}
+
+#[tauri::command]
+async fn catalog_artist(state: State<'_, AppState>, channel_id: String) -> Result<ArtistPage> {
+    let id = required(&channel_id, "channelId")?;
+    let page = state.catalog.artist(id).await;
+    remember(&state, &format!("artist:{id}"), page)
+}
+
+#[tauri::command]
+async fn catalog_album(state: State<'_, AppState>, browse_id: String) -> Result<AlbumPage> {
+    let id = required(&browse_id, "browseId")?;
+    let page = state.catalog.album(id).await;
+    remember(&state, &format!("album:{id}"), page)
+}
+
+#[tauri::command]
+async fn catalog_playlist(
+    state: State<'_, AppState>,
+    playlist_id: String,
+) -> Result<CatalogPlaylistPage> {
+    let id = required(&playlist_id, "playlistId")?;
+    let page = state.catalog.playlist(id).await;
+    remember(&state, &format!("playlist:{id}"), page)
+}
+
+#[tauri::command]
+async fn stream_resolve(
+    state: State<'_, AppState>,
+    video_id: String,
+    fresh: Option<bool>,
+) -> Result<StreamInfo> {
+    let id = required(&video_id, "videoId")?;
+    state.streams.resolve(id, fresh.unwrap_or(false)).await
+}
+
+#[derive(Serialize)]
+struct Liked {
+    liked: bool,
+}
+
+#[tauri::command]
+fn library_liked_toggle(state: State<AppState>, track: Track) -> Result<Liked> {
+    state
+        .library
+        .toggle_liked(&track)
+        .map(|liked| Liked { liked })
+}
+
+#[tauri::command]
+fn library_liked_list(state: State<AppState>) -> Result<Vec<Track>> {
+    state.library.liked()
+}
+
+#[tauri::command]
+fn library_playlists_list(state: State<AppState>) -> Result<Vec<Playlist>> {
+    state.library.playlists()
+}
+
+#[tauri::command]
+fn library_playlist_get(state: State<AppState>, id: String) -> Result<PlaylistPage> {
+    state.library.playlist(&id)
+}
+
+#[tauri::command]
+fn library_playlist_create(state: State<AppState>, name: String) -> Result<Playlist> {
+    state.library.create_playlist(&name)
+}
+
+#[tauri::command]
+fn library_playlist_rename(state: State<AppState>, id: String, name: String) -> Result<()> {
+    state.library.rename_playlist(&id, &name)
+}
+
+#[tauri::command]
+fn library_playlist_delete(state: State<AppState>, id: String) -> Result<()> {
+    state.library.delete_playlist(&id)
+}
+
+#[tauri::command]
+fn library_playlist_add_track(state: State<AppState>, id: String, track: Track) -> Result<bool> {
+    state.library.add_track(&id, &track)
+}
+
+#[tauri::command]
+fn library_playlist_remove_track(
+    state: State<AppState>,
+    id: String,
+    video_id: String,
+) -> Result<()> {
+    state.library.remove_track(&id, &video_id)
+}
+
+#[tauri::command]
+fn library_playlist_reorder(
+    state: State<AppState>,
+    id: String,
+    video_ids: Vec<String>,
+) -> Result<()> {
+    state.library.reorder(&id, &video_ids)
+}
+
+#[tauri::command]
+fn library_saved_album_toggle(state: State<AppState>, album: AlbumSummary) -> Result<bool> {
+    state.library.toggle_saved_album(&album)
+}
+
+#[tauri::command]
+fn library_saved_albums_list(state: State<AppState>) -> Result<Vec<AlbumSummary>> {
+    state.library.saved_albums()
+}
+
+#[tauri::command]
+fn library_followed_artist_toggle(state: State<AppState>, artist: ArtistSummary) -> Result<bool> {
+    state.library.toggle_followed_artist(&artist)
+}
+
+#[tauri::command]
+fn library_followed_artists_list(state: State<AppState>) -> Result<Vec<ArtistSummary>> {
+    state.library.followed_artists()
+}
+
+#[tauri::command]
+fn settings_get(state: State<AppState>) -> Settings {
+    state.settings.get()
+}
+
+#[tauri::command]
+fn settings_set(state: State<AppState>, settings: Settings) -> Result<()> {
+    state.settings.set(settings)
+}
+
+#[tauri::command]
+async fn accent_from_cover(
+    state: State<'_, AppState>,
+    cover_url: String,
+    mode: Mode,
+) -> Result<Accent> {
+    let key = (cover_url, mode == Mode::Light);
+    let cached = state
+        .accents
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .get(&key)
+        .cloned();
+    if let Some(accent) = cached {
+        return Ok(accent);
+    }
+    let bytes = state.covers.get(&key.0, 120).await?;
+    let accent = accent::extract(&bytes, mode)?;
+    state
+        .accents
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .insert(key, accent.clone());
+    Ok(accent)
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct AppInfo {
+    name: &'static str,
+    version: &'static str,
+    data_dir: String,
+}
+
+#[tauri::command]
+fn app_info(state: State<AppState>) -> AppInfo {
+    AppInfo {
+        name: "Kumo",
+        version: env!("CARGO_PKG_VERSION"),
+        data_dir: state.data_dir.to_string_lossy().into_owned(),
+    }
+}
+
+pub fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static {
+    tauri::generate_handler![
+        app_info,
+        catalog_cached,
+        catalog_home,
+        catalog_search,
+        catalog_artist,
+        catalog_album,
+        catalog_playlist,
+        stream_resolve,
+        library_liked_toggle,
+        library_liked_list,
+        library_playlists_list,
+        library_playlist_get,
+        library_playlist_create,
+        library_playlist_rename,
+        library_playlist_delete,
+        library_playlist_add_track,
+        library_playlist_remove_track,
+        library_playlist_reorder,
+        library_saved_album_toggle,
+        library_saved_albums_list,
+        library_followed_artist_toggle,
+        library_followed_artists_list,
+        settings_get,
+        settings_set,
+        accent_from_cover,
+    ]
+}

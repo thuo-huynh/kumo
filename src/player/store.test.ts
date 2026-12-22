@@ -1,0 +1,179 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { ApiError, type Track } from "../lib/api";
+import { currentTrack } from "../lib/queue";
+import type { AudioEngine, EngineEvent } from "./engine";
+import { createPlayer } from "./store";
+
+class FakeAudioEngine implements AudioEngine {
+  url = "";
+  playing = false;
+  position = 0;
+  duration = 100;
+  volume = 1;
+  muted = false;
+  private handlers = new Map<EngineEvent, () => void>();
+  load(url: string) {
+    this.url = url;
+    this.position = 0;
+  }
+  async play() {
+    this.playing = true;
+    this.emit("playing");
+  }
+  pause() {
+    this.playing = false;
+  }
+  seek(sec: number) {
+    this.position = sec;
+  }
+  setVolume(v: number) {
+    this.volume = v;
+  }
+  setMuted(m: boolean) {
+    this.muted = m;
+  }
+  getPosition() {
+    return this.position;
+  }
+  getDuration() {
+    return this.duration;
+  }
+  on(event: EngineEvent, handler: () => void) {
+    this.handlers.set(event, handler);
+  }
+  emit(event: EngineEvent) {
+    this.handlers.get(event)?.();
+  }
+}
+
+const tracks: Track[] = ["a", "b", "c"].map((id) => ({ videoId: id, title: id, artists: [], durationSec: 100 }));
+const flush = () => new Promise((r) => setTimeout(r, 0));
+
+function setup() {
+  const engine = new FakeAudioEngine();
+  const resolve = vi.fn(async (id: string, _fresh?: boolean) => ({ url: `u:${id}`, mimeType: "audio/webm" }));
+  const player = createPlayer(engine, resolve);
+  const state = () => player.usePlayer.getState();
+  const current = () => currentTrack(state().queue)?.videoId;
+  return { engine, resolve, state, current, progress: player.useProgress };
+}
+
+describe("player store", () => {
+  let t: ReturnType<typeof setup>;
+  beforeEach(async () => {
+    t = setup();
+    t.state().playQueue(tracks, 0);
+    await flush();
+  });
+
+  it("plays the chosen track, then pauses, seeks and changes volume", () => {
+    expect(t.engine.url).toBe("u:a");
+    expect(t.state().status).toBe("playing");
+    t.state().toggle();
+    expect(t.state().status).toBe("paused");
+    expect(t.engine.playing).toBe(false);
+    t.state().toggle();
+    expect(t.state().status).toBe("playing");
+    t.state().seek(42);
+    expect(t.engine.position).toBe(42);
+    expect(t.progress.getState().positionSec).toBe(42);
+    t.state().setVolume(0.3);
+    t.state().toggleMute();
+    expect([t.engine.volume, t.engine.muted]).toEqual([0.3, true]);
+  });
+
+  it("advances on ended and stops at the end with repeat off", async () => {
+    t.engine.emit("ended");
+    await flush();
+    expect(t.current()).toBe("b");
+    t.state().jumpTo(2);
+    await flush();
+    t.engine.emit("ended");
+    expect(t.current()).toBe("c");
+    expect(t.state().status).toBe("paused");
+  });
+
+  it("repeat all wraps and repeat one restarts", async () => {
+    t.state().cycleRepeat();
+    t.state().jumpTo(2);
+    await flush();
+    t.engine.emit("ended");
+    await flush();
+    expect(t.current()).toBe("a");
+    t.state().cycleRepeat();
+    t.engine.position = 99;
+    t.engine.emit("ended");
+    expect(t.current()).toBe("a");
+    expect(t.engine.position).toBe(0);
+  });
+
+  it("shuffle keeps the original order to return to", () => {
+    t.state().toggleShuffle();
+    expect(t.current()).toBe("a");
+    t.state().toggleShuffle();
+    expect(t.state().queue.order).toEqual([0, 1, 2]);
+  });
+
+  it("prefetches the next URL exactly once past halfway", () => {
+    t.engine.position = 49;
+    t.engine.emit("timeupdate");
+    expect(t.resolve).toHaveBeenCalledTimes(1);
+    t.engine.position = 50;
+    t.engine.emit("timeupdate");
+    t.engine.position = 60;
+    t.engine.emit("timeupdate");
+    expect(t.resolve).toHaveBeenCalledTimes(2);
+    expect(t.resolve).toHaveBeenLastCalledWith("b");
+  });
+
+  it("turns resolve and audio failures into an error that retry clears", async () => {
+    t.resolve.mockRejectedValueOnce(new ApiError("stream", "nope"));
+    t.state().next();
+    await flush();
+    expect(t.state().status).toBe("error");
+    expect(t.state().error?.code).toBe("stream");
+    t.state().retry();
+    await flush();
+    expect(t.resolve).toHaveBeenLastCalledWith("b", true);
+    expect(t.state().status).toBe("playing");
+    t.engine.emit("error");
+    expect(t.state().status).toBe("error");
+  });
+
+  it("removing the current track plays the following one", async () => {
+    t.state().removeAt(0);
+    await flush();
+    expect(t.current()).toBe("b");
+    expect(t.state().status).toBe("playing");
+    t.state().removeAt(1);
+    t.state().removeAt(0);
+    await flush();
+    expect(t.state().status).toBe("idle");
+  });
+
+  it("removing the current last track does not start playing", async () => {
+    t.state().jumpTo(2);
+    await flush();
+    t.state().removeAt(2);
+    await flush();
+    expect(t.current()).toBe("b");
+    expect(t.engine.playing).toBe(false);
+    expect(t.state().status).toBe("paused");
+  });
+
+  it("pausing while loading does not start playback when the URL arrives", async () => {
+    t.state().next();
+    t.state().toggle();
+    await flush();
+    expect(t.state().status).toBe("paused");
+    expect(t.engine.playing).toBe(false);
+  });
+
+  it("play next and add to queue place tracks", () => {
+    const extra = (id: string): Track => ({ ...tracks[0], videoId: id });
+    t.state().playNext(extra("x"));
+    t.state().addToQueue(extra("y"));
+    const { order, items } = t.state().queue;
+    expect(order.map((i) => items[i].videoId)).toEqual(["a", "x", "b", "c", "y"]);
+  });
+});

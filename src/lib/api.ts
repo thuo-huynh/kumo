@@ -1,0 +1,182 @@
+/** The only door to the Rust side. Components never call `invoke` themselves. */
+import { convertFileSrc, invoke, isTauri } from "@tauri-apps/api/core";
+
+export interface Track {
+  videoId: string;
+  title: string;
+  artists: string[];
+  artistId?: string;
+  album?: { browseId?: string; title: string };
+  durationSec: number;
+  thumbnailUrl?: string;
+  explicit?: boolean;
+}
+
+export interface AlbumSummary {
+  browseId: string;
+  title: string;
+  artists: string[];
+  year?: string;
+  thumbnailUrl?: string;
+  kind: "album" | "single" | "ep";
+}
+
+export interface ArtistSummary {
+  channelId: string;
+  name: string;
+  thumbnailUrl?: string;
+}
+
+export interface CatalogPlaylistSummary {
+  playlistId: string;
+  title: string;
+  author?: string;
+  thumbnailUrl?: string;
+  trackCount?: number;
+}
+
+export type CatalogItem =
+  | ({ type: "track" } & Track)
+  | ({ type: "album" } & AlbumSummary)
+  | ({ type: "artist" } & ArtistSummary)
+  | ({ type: "playlist" } & CatalogPlaylistSummary);
+
+export interface HomeShelf {
+  title: string;
+  items: CatalogItem[];
+}
+
+export interface SearchResults {
+  top?: CatalogItem;
+  songs: Track[];
+  albums: AlbumSummary[];
+  artists: ArtistSummary[];
+  playlists: CatalogPlaylistSummary[];
+}
+
+export interface ArtistPage {
+  artist: ArtistSummary;
+  topSongs: Track[];
+  albums: AlbumSummary[];
+  singles: AlbumSummary[];
+}
+
+export interface AlbumPage {
+  album: AlbumSummary;
+  tracks: Track[];
+}
+
+export interface CatalogPlaylistPage {
+  playlist: CatalogPlaylistSummary;
+  tracks: Track[];
+}
+
+export type SearchFilter = "songs" | "albums" | "artists" | "playlists";
+
+export interface Playlist {
+  id: string;
+  name: string;
+  isLiked: boolean;
+  trackCount: number;
+}
+
+export interface PlaylistPage {
+  playlist: Playlist;
+  tracks: Track[];
+}
+
+export interface Settings {
+  language: "vi" | "en";
+  theme: "dark" | "light" | "system";
+  accentMode: "fixed" | "album";
+}
+
+export const DEFAULT_SETTINGS: Settings = { language: "vi", theme: "dark", accentMode: "fixed" };
+
+export interface Accent {
+  base: string;
+  onAccent: string;
+  hover: string;
+  pressed: string;
+  muted: string;
+  subtle: string;
+  glow: string;
+  tint06: string;
+  tint12: string;
+  tint25: string;
+  buffered: string;
+  headerWash: string;
+}
+
+export interface StreamInfo {
+  url: string;
+  mimeType: string;
+  bitrate?: number;
+}
+
+export type ErrorCode = "network" | "not_found" | "parse" | "db" | "stream" | "invalid_input" | "internal";
+
+export class ApiError extends Error {
+  code: ErrorCode;
+  constructor(code: ErrorCode, message: string) {
+    super(message);
+    this.name = "ApiError";
+    this.code = code;
+  }
+}
+
+export function toApiError(error: unknown): ApiError {
+  if (error instanceof ApiError) return error;
+  if (typeof error === "object" && error !== null && "code" in error && "message" in error) {
+    const { code, message } = error as { code: ErrorCode; message: string };
+    return new ApiError(code, message);
+  }
+  return new ApiError("internal", String(error));
+}
+
+async function call<T>(command: string, args?: Record<string, unknown>): Promise<T> {
+  try {
+    return await invoke<T>(command, args);
+  } catch (error) {
+    throw toApiError(error);
+  }
+}
+
+export const api = {
+  catalogCached: <T>(key: string) => call<T | null>("catalog_cached", { key }),
+  home: () => call<HomeShelf[]>("catalog_home"),
+  search: (query: string, filter?: SearchFilter) => call<SearchResults>("catalog_search", { query, filter }),
+  artist: (channelId: string) => call<ArtistPage>("catalog_artist", { channelId }),
+  album: (browseId: string) => call<AlbumPage>("catalog_album", { browseId }),
+  catalogPlaylist: (playlistId: string) => call<CatalogPlaylistPage>("catalog_playlist", { playlistId }),
+  resolveStream: (videoId: string, fresh = false) => call<StreamInfo>("stream_resolve", { videoId, fresh }),
+  likedList: () => call<Track[]>("library_liked_list"),
+  toggleLiked: (track: Track) => call<{ liked: boolean }>("library_liked_toggle", { track }),
+  playlists: () => call<Playlist[]>("library_playlists_list"),
+  playlist: (id: string) => call<PlaylistPage>("library_playlist_get", { id }),
+  createPlaylist: (name: string) => call<Playlist>("library_playlist_create", { name }),
+  renamePlaylist: (id: string, name: string) => call<void>("library_playlist_rename", { id, name }),
+  deletePlaylist: (id: string) => call<void>("library_playlist_delete", { id }),
+  addToPlaylist: (id: string, track: Track) => call<boolean>("library_playlist_add_track", { id, track }),
+  removeFromPlaylist: (id: string, videoId: string) =>
+    call<void>("library_playlist_remove_track", { id, videoId }),
+  reorderPlaylist: (id: string, videoIds: string[]) => call<void>("library_playlist_reorder", { id, videoIds }),
+  savedAlbums: () => call<AlbumSummary[]>("library_saved_albums_list"),
+  toggleSavedAlbum: (album: AlbumSummary) => call<boolean>("library_saved_album_toggle", { album }),
+  followedArtists: () => call<ArtistSummary[]>("library_followed_artists_list"),
+  toggleFollowedArtist: (artist: ArtistSummary) => call<boolean>("library_followed_artist_toggle", { artist }),
+  settings: () => call<Settings>("settings_get"),
+  saveSettings: (settings: Settings) => call<void>("settings_set", { settings }),
+  accentFromCover: (coverUrl: string, mode: "dark" | "light") =>
+    call<Accent>("accent_from_cover", { coverUrl, mode }),
+};
+
+const SIZES = [60, 120, 226, 544];
+
+/** A cover URL served by the disk cache, at the size this placement needs. */
+export function coverUrl(url: string, displayPx: number): string {
+  const wanted = displayPx * (window.devicePixelRatio || 1);
+  const size = SIZES.find((s) => s >= wanted) ?? SIZES[SIZES.length - 1];
+  const base = isTauri() ? convertFileSrc("", "kumo-cover") : "kumo-cover://localhost/";
+  return `${base}?url=${encodeURIComponent(url)}&size=${size}`;
+}
