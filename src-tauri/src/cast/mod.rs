@@ -7,6 +7,7 @@ pub mod commands;
 pub mod discovery;
 pub mod proxy;
 pub mod session;
+pub mod upnp;
 
 use async_trait::async_trait;
 use serde::{Deserialize, Serialize};

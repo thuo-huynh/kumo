@@ -25,8 +25,8 @@ const HEARTBEAT: &str = "urn:x-cast:com.google.cast.tp.heartbeat";
 const RECEIVER_NS: &str = "urn:x-cast:com.google.cast.receiver";
 const MEDIA_NS: &str = "urn:x-cast:com.google.cast.media";
 const REPLY: Duration = Duration::from_secs(5);
-/// Starting the receiver app on a sleeping TV takes a while.
-const LAUNCH: Duration = Duration::from_secs(20);
+/// Starting the receiver app on a sleeping TV, or a load over a slow line, takes a while.
+const SLOW: Duration = Duration::from_secs(20);
 const MAX_FRAME: usize = 64 * 1024;
 
 #[derive(Debug, Clone, PartialEq)]
@@ -160,7 +160,7 @@ impl<S: AsyncRead + AsyncWrite + Unpin + Send> Chromecast<S> {
             json!({"type": "LAUNCH", "appId": APP, "requestId": id}),
         )
         .await?;
-        let until = Instant::now() + LAUNCH;
+        let until = Instant::now() + SLOW;
         while cast.transport.is_empty() {
             let (_, payload) = cast.receive(until).await?;
             if payload["type"] == "LAUNCH_ERROR" {
@@ -249,12 +249,23 @@ impl<S: AsyncRead + AsyncWrite + Unpin + Send> Chromecast<S> {
         &mut self,
         destination: &str,
         namespace: &str,
+        payload: Value,
+    ) -> Result<Value> {
+        self.request_within(REPLY, destination, namespace, payload)
+            .await
+    }
+
+    async fn request_within(
+        &mut self,
+        time: Duration,
+        destination: &str,
+        namespace: &str,
         mut payload: Value,
     ) -> Result<Value> {
         let id = self.next_request();
         payload["requestId"] = json!(id);
         self.send(destination, namespace, payload).await?;
-        self.reply(id, Instant::now() + REPLY).await
+        self.reply(id, Instant::now() + time).await
     }
 
     async fn reply(&mut self, id: u64, until: Instant) -> Result<Value> {
@@ -375,7 +386,9 @@ impl<S: AsyncRead + AsyncWrite + Unpin + Send> Renderer for Chromecast<S> {
             },
         });
         let transport = self.transport.clone();
-        let reply = self.request(&transport, MEDIA_NS, load).await?;
+        let reply = self
+            .request_within(SLOW, &transport, MEDIA_NS, load)
+            .await?;
         if reply["type"] != "MEDIA_STATUS" {
             return Err(refused("The device could not load the audio"));
         }

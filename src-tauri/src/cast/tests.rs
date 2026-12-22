@@ -57,14 +57,18 @@ pub(super) struct FakeSource;
 
 #[async_trait]
 impl Source for FakeSource {
-    async fn stream(&self, url: &str, _aac: bool, fresh: bool) -> Result<StreamInfo> {
+    async fn stream(&self, url: &str, aac: bool, fresh: bool) -> Result<StreamInfo> {
         Ok(StreamInfo {
             url: if fresh {
                 url.replace("expired", "renewed")
             } else {
                 url.into()
             },
-            mime_type: "audio/webm; codecs=\"opus\"".into(),
+            mime_type: if aac {
+                "audio/mp4; codecs=\"mp4a.40.2\"".into()
+            } else {
+                "audio/webm; codecs=\"opus\"".into()
+            },
             bitrate: None,
         })
     }
