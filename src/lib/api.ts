@@ -99,6 +99,14 @@ export interface PlaylistPage {
   tracks: Track[];
 }
 
+export interface Block {
+  kind: "track" | "artist";
+  id: string;
+  name: string;
+  /** When a Snooze ends, in milliseconds. */
+  until: number | null;
+}
+
 export interface Settings {
   language: "vi" | "en";
   theme: "dark" | "light" | "system";
@@ -122,6 +130,9 @@ export interface Settings {
   librarySort: string;
   sponsorBlock: boolean;
   welcomed: boolean;
+  /** Empty follows Windows, "direct" ignores it, else http:// or socks5://. */
+  proxy: string;
+  skipExplicit: boolean;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -145,6 +156,8 @@ export const DEFAULT_SETTINGS: Settings = {
   librarySort: "added",
   sponsorBlock: false,
   welcomed: false,
+  proxy: "",
+  skipExplicit: false,
 };
 
 export interface Accent {
@@ -253,7 +266,17 @@ export const api = {
   setLyricsOffset: (videoId: string, offsetMs: number) => call<void>("lyrics_set_offset", { videoId, offsetMs }),
   setLyricsDisabled: (videoId: string, disabled: boolean) => call<void>("lyrics_set_disabled", { videoId, disabled }),
   saveShareCard: (png: Uint8Array) => call<string>("lyrics_save_card", { png: Array.from(png) }),
-  notifyTrack: (title: string, artists: string) => call<void>("notify_track", { title, artists }),
+  notifyTrack: (title: string, artists: string, coverUrl?: string) =>
+    call<void>("notify_track", { title, artists, coverUrl }),
+  playbackState: (playing: boolean, hasTrack: boolean) => call<void>("playback_state", { playing, hasTrack }),
+  iconAccent: (color: string) => call<void>("icon_accent", { color }),
+  testProxy: (proxy: string) => call<void>("proxy_test", { proxy }),
+  source: (videoId: string) => call<string>("source_get", { videoId }),
+  setSource: (videoId: string, sourceId: string | null) => call<void>("source_set", { videoId, sourceId }),
+  blocks: () => call<Block[]>("blocks_list"),
+  block: (kind: Block["kind"], id: string, name: string, days?: number) =>
+    call<void>("block_add", { kind, id, name, days }),
+  unblock: (kind: Block["kind"], id: string) => call<void>("block_remove", { kind, id }),
   appInfo: () => call<{ name: string; version: string }>("app_info"),
   releases: (more: More) => call<AlbumSummary[]>("catalog_releases", { ...more }),
   track: (videoId: string) => call<Track>("catalog_track", { videoId }),

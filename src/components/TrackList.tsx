@@ -1,7 +1,8 @@
 import { DropdownMenu } from "radix-ui";
 import { useTranslation } from "react-i18next";
 import { Link, useNavigate } from "react-router";
-import type { Track } from "../lib/api";
+import { toApiError, type Track } from "../lib/api";
+import { addBlock, artistKey } from "../lib/blocks";
 import { useLiked, useToggleLiked } from "../lib/queries";
 import { dragTrack } from "../lib/dnd";
 import { currentTrack } from "../lib/queue";
@@ -32,6 +33,11 @@ export function TrackMenu({ track }: { track: Track }) {
   const liked = useLiked().data?.some((x) => x.videoId === track.videoId);
   const toggle = useToggleLiked();
   const { playNext, addToQueue } = usePlayer.getState();
+  const block = (kind: "track" | "artist", id: string, name: string, days?: number) =>
+    addBlock(kind, id, name, days).then(
+      () => toast(t(days ? "track.snoozed" : "track.blocked", { name })),
+      (error) => toast(t(`error.${toApiError(error).code}`), "error"),
+    );
   return (
     <DropdownMenu.Root>
       <Tip label={t("track.more", { title: track.title })}>
@@ -68,6 +74,23 @@ export function TrackMenu({ track }: { track: Track }) {
           <DropdownMenu.Item className={menuItem} onSelect={() => toggle.mutate(track)}>
             {t(liked ? "track.unlike" : "track.like")}
           </DropdownMenu.Item>
+          <DropdownMenu.Item className={menuItem} onSelect={() => useUi.setState({ sourceTrack: track })}>
+            {t("track.wrongAudio")}
+          </DropdownMenu.Item>
+          <DropdownMenu.Item className={menuItem} onSelect={() => block("track", track.videoId, track.title, 30)}>
+            {t("track.snooze")}
+          </DropdownMenu.Item>
+          <DropdownMenu.Item className={menuItem} onSelect={() => block("track", track.videoId, track.title)}>
+            {t("track.block")}
+          </DropdownMenu.Item>
+          {artistKey(track) && (
+            <DropdownMenu.Item
+              className={menuItem}
+              onSelect={() => block("artist", artistKey(track)!, track.artists[0] ?? track.title)}
+            >
+              {t("track.blockArtist")}
+            </DropdownMenu.Item>
+          )}
           {track.artistId && (
             <DropdownMenu.Item className={menuItem} onSelect={() => navigate(`/artist/${track.artistId}`)}>
               {t("track.goArtist")}

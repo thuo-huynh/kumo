@@ -46,6 +46,8 @@ const vi = {
     asList: "Dạng danh sách", asGrid: "Dạng lưới",
   },
   track: {
+    wrongAudio: "Phát sai bài?", snooze: "Ẩn 30 ngày", block: "Chặn bài này", blockArtist: "Chặn nghệ sĩ",
+    snoozed: "Đã ẩn {{name}} trong 30 ngày", blocked: "Đã chặn {{name}}",
     count_one: "{{count}} bài",
     count_other: "{{count}} bài",
     playAll: "Phát tất cả",
@@ -144,7 +146,14 @@ const vi = {
     accent: "Accent", radius: "Bo góc", font: "Font", export: "Xuất theme", import: "Nhập theme",
     badFile: "File theme không hợp lệ.",
   },
+  source: { title: "Chọn audio khác cho “{{title}}”", reset: "Dùng audio gốc", changed: "Đã đổi audio." },
+  blocks: { title: "Đã chặn", empty: "Chưa chặn gì.", track: "bài hát", artist: "nghệ sĩ", until: "ẩn tới {{date}}", allow: "Bỏ chặn", remove: "Bỏ chặn {{name}}" },
+  proxy: {
+    title: "Proxy", system: "Dùng proxy của Windows", direct: "Không dùng proxy", custom: "Proxy riêng", address: "Địa chỉ proxy",
+    save: "Lưu", test: "Kiểm tra kết nối", works: "Kết nối được.", saved: "Đã lưu.", restart: "Đã lưu. Mở lại Kumo để áp dụng.",
+  },
   settings: {
+    skipExplicit: "Tự phát thì bỏ qua bài có nội dung explicit",
     title: "Cài đặt",
     appearance: "Giao diện", playback: "Phát nhạc", keyboard: "Bàn phím", about: "Giới thiệu",
     data: "Dữ liệu", sponsorBlock: "Bỏ qua intro / quảng cáo (gửi ID video tới SponsorBlock)",
@@ -222,6 +231,8 @@ const en: typeof vi = {
     asList: "Show as list", asGrid: "Show as grid",
   },
   track: {
+    wrongAudio: "Wrong audio?", snooze: "Snooze for 30 days", block: "Block this track", blockArtist: "Block artist",
+    snoozed: "Snoozed {{name}} for 30 days", blocked: "Blocked {{name}}",
     count_one: "{{count}} track",
     count_other: "{{count}} tracks",
     playAll: "Play all",
@@ -320,7 +331,14 @@ const en: typeof vi = {
     accent: "Accent", radius: "Corners", font: "Font", export: "Export theme", import: "Import theme",
     badFile: "That theme file is not valid.",
   },
+  source: { title: "Pick other audio for “{{title}}”", reset: "Use the original audio", changed: "Audio changed." },
+  blocks: { title: "Blocked", empty: "Nothing is blocked.", track: "track", artist: "artist", until: "snoozed until {{date}}", allow: "Allow", remove: "Allow {{name}}" },
+  proxy: {
+    title: "Proxy", system: "Use the Windows proxy", direct: "No proxy", custom: "Custom proxy", address: "Proxy address",
+    save: "Save", test: "Test connection", works: "Connection works.", saved: "Saved.", restart: "Saved. Restart Kumo to apply.",
+  },
   settings: {
+    skipExplicit: "Skip explicit tracks in automatic playback",
     title: "Settings",
     appearance: "Appearance", playback: "Playback", keyboard: "Keyboard", about: "About",
     data: "Data", sponsorBlock: "Skip intros and sponsors (sends the video id to SponsorBlock)",

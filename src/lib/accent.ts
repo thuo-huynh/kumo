@@ -1,3 +1,4 @@
+import { isTauri } from "@tauri-apps/api/core";
 import { useEffect, useState } from "react";
 import { api, type Accent } from "./api";
 import { currentTrack } from "./queue";
@@ -26,6 +27,11 @@ export function applyAccent(accent: Accent | null) {
   for (const [key, variable] of Object.entries(VARIABLES)) {
     if (accent) style.setProperty(variable, accent[key as keyof Accent]);
     else style.removeProperty(variable);
+  }
+  // The window and tray icons follow; outside the app there are none.
+  if (isTauri()) {
+    const color = accent?.base ?? activeTheme()?.keys.accent ?? "#7cd4ff";
+    api.iconAccent(color).catch(() => {});
   }
   // Without a cover Accent, a Theme's own comes back.
   if (!accent) applyTheme(activeTheme());

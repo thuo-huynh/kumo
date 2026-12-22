@@ -2,10 +2,11 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { RouterProvider } from "react-router";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { loadBlocks } from "./lib/blocks";
 import "./lib/i18n";
 import "./styles/index.css";
 import { createRouter, Providers } from "./App";
-import { connectMediaSession, connectNotifications, connectTaskbar, connectTray } from "./player/media";
+import { connectMediaSession, connectNotifications, connectTaskbar, connectTaskbarButtons, connectTray } from "./player/media";
 import { connectSponsorBlock } from "./player/sponsor";
 import { usePlayer, useProgress } from "./player/store";
 import { TitleBar } from "./components/TitleBar";
@@ -18,8 +19,11 @@ const queryClient = new QueryClient({
 connectMediaSession({ usePlayer, useProgress });
 connectTaskbar({ usePlayer, useProgress });
 connectTray({ usePlayer, useProgress });
+connectTaskbarButtons({ usePlayer, useProgress });
 connectNotifications({ usePlayer, useProgress });
 connectSponsorBlock({ usePlayer, useProgress });
+
+void loadBlocks();
 
 // Settings come first so the first render has the right Theme and language.
 void loadSettings().then(() => {

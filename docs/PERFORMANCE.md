@@ -33,3 +33,14 @@ Cách đo: cộng `kumo.exe` và mọi tiến trình WebView2 con. CPU tính the
 2. **Thu nhỏ cửa sổ không dừng cập nhật.** WebView2 vẫn coi trang là `visible`. Nay app ẩn webview khi cửa sổ thu nhỏ, nên `document.hidden` là `true`.
 
 Còn chưa rõ: một lần trước khi sửa, seek tới 70% thì nhạc đứng; sau khi sửa không gặp lại.
+
+## Cần kiểm trên Windows (M2, phần còn lại)
+
+- [ ] Nút previous / play-pause / next trên ảnh thu nhỏ ở taskbar; icon đổi theo trạng thái; còn nguyên sau khi ẩn xuống tray rồi mở lại.
+- [ ] Thông báo đổi bài có bìa (bản cài và bản portable).
+- [ ] Icon cửa sổ và tray đổi theo Accent.
+- [ ] Rút tai nghe / tắt Bluetooth khi đang phát thì pause. Chọn loa khác bằng tay thì không pause. Máy dùng chung một endpoint cho loa và jack thì Windows không báo được.
+- [ ] Có cuộc gọi: Windows tự giảm âm Kumo (Sound > Communications, mặc định giảm 80%).
+- [ ] Proxy HTTP và SOCKS5, có và không password: Home, ảnh bìa, phát nhạc, lyrics.
+- [ ] `tools\portable.ps1`; bản portable ghi vào `.\data`.
+- [ ] Gỡ bản cài không xoá `kumo.db` (thư mục cài per-user trùng `%LOCALAPPDATA%\Kumo`).

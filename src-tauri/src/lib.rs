@@ -8,13 +8,17 @@ pub mod error;
 pub mod library;
 pub mod lyrics;
 pub mod model;
+pub mod output;
+pub mod proxy;
 pub mod settings;
 pub mod sponsor;
 pub mod stream;
+#[cfg(windows)]
+mod win;
 
 use std::time::Duration;
 
-use tauri::Manager;
+use tauri::{Manager, WebviewWindowBuilder};
 
 use catalog::{CatalogService, YtMusicSource};
 use covers::{CoverCache, Http, CACHE_LIMIT};
@@ -32,6 +36,57 @@ pub struct AppState {
     web: reqwest::Client,
     accents: std::sync::Mutex<std::collections::HashMap<(String, bool), accent::Accent>>,
     data_dir: std::path::PathBuf,
+    /// Running only when a proxy was set at launch.
+    relay: Option<proxy::Relay>,
+}
+
+/// Kumo's folder: `%LOCALAPPDATA%\Kumo`, independent of the bundle identifier. A file
+/// named `portable` beside the program keeps everything beside it instead.
+fn data_dir() -> std::path::PathBuf {
+    let exe_dir = std::env::current_exe()
+        .ok()
+        .and_then(|exe| exe.parent().map(std::path::Path::to_path_buf));
+    match exe_dir {
+        Some(dir) if dir.join("portable").is_file() => {
+            let data = dir.join("data");
+            std::env::set_var("WEBVIEW2_USER_DATA_FOLDER", data.join("webview"));
+            data
+        }
+        _ => dirs::data_local_dir()
+            .unwrap_or_else(std::env::temp_dir)
+            .join("Kumo"),
+    }
+}
+
+/// Points this process, and so every HTTP client in it, at a local relay when the user
+/// chose a proxy. Returns the relay and its address, which the WebView needs too.
+fn start_relay(value: &str) -> Option<(proxy::Relay, url::Url)> {
+    if value.is_empty() {
+        return None;
+    }
+    let start = || -> error::Result<(proxy::Relay, url::Url)> {
+        let relay = proxy::Relay::new(proxy::parse(value)?);
+        let listener = std::net::TcpListener::bind("127.0.0.1:0")?;
+        listener.set_nonblocking(true)?;
+        let address = format!("http://{}", listener.local_addr()?);
+        for name in ["HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY"] {
+            std::env::set_var(name, &address);
+        }
+        std::env::set_var("NO_PROXY", "localhost,127.0.0.1");
+        let served = relay.clone();
+        tauri::async_runtime::spawn(async move {
+            match tokio::net::TcpListener::from_std(listener) {
+                Ok(listener) => served.serve(listener).await,
+                Err(e) => tracing::error!("proxy relay: {e}"),
+            }
+        });
+        let address = url::Url::parse(&address)
+            .map_err(|e| error::AppError::new(error::Code::Internal, e.to_string()))?;
+        Ok((relay, address))
+    };
+    start()
+        .map_err(|e| tracing::error!("proxy not applied: {e:?}"))
+        .ok()
 }
 
 /// `kumo-cover://localhost/?url=<cover url>&size=<pixels>`
@@ -64,6 +119,16 @@ pub fn run() {
         )
         .try_init();
 
+    let data_dir = data_dir();
+    // Before any HTTP client exists, and before the other threads start.
+    let relay = start_relay(
+        &SettingsRepo::new(data_dir.join("settings.json"))
+            .get()
+            .proxy,
+    );
+    let webview_proxy = relay.as_ref().map(|(_, address)| address.clone());
+    let relay = relay.map(|(relay, _)| relay);
+
     tauri::Builder::default()
         // First, so a second launch only brings the running window back.
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
@@ -75,9 +140,7 @@ pub fn run() {
         ))
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
-        .setup(|app| {
-            // %LOCALAPPDATA%\Kumo, independent of the bundle identifier.
-            let data_dir = app.path().local_data_dir()?.join("Kumo");
+        .setup(move |app| {
             backup::record_crashes(data_dir.join("crashes"));
             app.manage(AppState {
                 catalog: CatalogService::new(YtMusicSource::new()?),
@@ -107,7 +170,27 @@ pub fn run() {
                     .build()?,
                 accents: Default::default(),
                 data_dir,
+                relay,
             });
+            // Made here, not from the config, so it can be given the proxy.
+            let config = app
+                .config()
+                .app
+                .windows
+                .first()
+                .cloned()
+                .ok_or("no window configured")?;
+            let mut window = WebviewWindowBuilder::from_config(app.handle(), &config)?;
+            if let Some(address) = webview_proxy {
+                window = window.proxy_url(address);
+            }
+            window.build()?;
+            #[cfg(windows)]
+            {
+                win::toast::register();
+                win::taskbar::setup(app.handle());
+                win::audio::watch(app.handle().clone());
+            }
             let settings = app.state::<AppState>().settings.get();
             desktop::tray(app.handle(), settings.language)?;
             if let Err(e) = desktop::hotkeys(app.handle(), settings.global_hotkeys) {

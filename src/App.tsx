@@ -9,6 +9,7 @@ import { NowPlaying } from "./components/NowPlaying";
 import { PlayerBar } from "./components/PlayerBar";
 import { QueuePanel } from "./components/QueuePanel";
 import { Sidebar } from "./components/Sidebar";
+import { SourceDialog } from "./components/SourceDialog";
 import { Welcome } from "./components/Welcome";
 import { Skeleton } from "./components/PageState";
 import { useAccentFromCover } from "./lib/accent";
@@ -68,6 +69,7 @@ export function Shell() {
         <PlayerBar />
       </div>
       <AddToPlaylistDialog />
+      <SourceDialog />
       <CommandPalette />
       <Welcome />
       <Toaster />

@@ -27,6 +27,16 @@ pub struct PlaylistPage {
     pub tracks: Vec<Track>,
 }
 
+/// A Track or Artist the user does not want played to them.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Block {
+    pub kind: String,
+    pub id: String,
+    pub name: String,
+    /// When a Snooze ends, in milliseconds.
+    pub until: Option<i64>,
+}
+
 /// What is remembered about one video's lyrics.
 #[derive(Debug, Clone, Default)]
 pub struct StoredLyrics {
@@ -209,6 +219,10 @@ const MIGRATIONS: &[&str] = &[
         video_id TEXT PRIMARY KEY, synced TEXT, plain TEXT,
         instrumental INTEGER NOT NULL DEFAULT 0, offset_ms INTEGER NOT NULL DEFAULT 0,
         disabled INTEGER NOT NULL DEFAULT 0);",
+    "CREATE TABLE sources (video_id TEXT PRIMARY KEY, source_id TEXT NOT NULL);
+     CREATE TABLE blocks (
+        kind TEXT NOT NULL, id TEXT NOT NULL, name TEXT NOT NULL, until INTEGER,
+        PRIMARY KEY (kind, id));",
 ];
 
 fn migrate(db: &Connection) -> Result<()> {
@@ -513,13 +527,15 @@ impl LibraryRepo {
         let copy = || -> Result<()> {
             let tx = db.unchecked_transaction()?;
             // Children go first and come back last, for the foreign keys.
-            const TABLES: [&str; 6] = [
+            const TABLES: [&str; 8] = [
                 "tracks",
                 "playlists",
                 "playlist_tracks",
                 "saved_albums",
                 "followed_artists",
                 "lyrics",
+                "sources",
+                "blocks",
             ];
             for table in ["playlist_tracks", "playlists", "tracks"]
                 .iter()
@@ -539,6 +555,72 @@ impl LibraryRepo {
         let result = copy();
         db.execute("DETACH DATABASE backup", [])?;
         result
+    }
+
+    /// The video whose audio is played for `video_id`.
+    pub fn source_of(&self, video_id: &str) -> Result<String> {
+        let source = self
+            .db()
+            .query_row(
+                "SELECT source_id FROM sources WHERE video_id = ?1",
+                [video_id],
+                |r| r.get(0),
+            )
+            .optional()?;
+        Ok(source.unwrap_or_else(|| video_id.to_string()))
+    }
+
+    /// `None`, or the Track itself, goes back to its own audio.
+    pub fn set_source(&self, video_id: &str, source_id: Option<&str>) -> Result<()> {
+        match source_id.filter(|s| *s != video_id) {
+            Some(source) => self.db().execute(
+                "INSERT OR REPLACE INTO sources VALUES (?1, ?2)",
+                params![video_id, source],
+            )?,
+            None => self
+                .db()
+                .execute("DELETE FROM sources WHERE video_id = ?1", [video_id])?,
+        };
+        Ok(())
+    }
+
+    /// Blocks in force; a Snooze that has ended is dropped.
+    pub fn blocks(&self) -> Result<Vec<Block>> {
+        let db = self.db();
+        db.execute("DELETE FROM blocks WHERE until <= ?1", [now()])?;
+        let mut statement = db.prepare("SELECT kind, id, name, until FROM blocks ORDER BY name")?;
+        let rows = statement
+            .query_map([], |r| {
+                Ok(Block {
+                    kind: r.get(0)?,
+                    id: r.get(1)?,
+                    name: r.get(2)?,
+                    until: r.get(3)?,
+                })
+            })?
+            .collect::<rusqlite::Result<_>>()?;
+        Ok(rows)
+    }
+
+    /// `days` makes it a Snooze; without it the block stays until removed.
+    pub fn block(&self, kind: &str, id: &str, name: &str, days: Option<u32>) -> Result<()> {
+        if !matches!(kind, "track" | "artist") || id.is_empty() {
+            return Err(AppError::new(Code::InvalidInput, "Nothing to block"));
+        }
+        let until = days.map(|d| now() + i64::from(d) * 24 * 60 * 60 * 1000);
+        self.db().execute(
+            "INSERT OR REPLACE INTO blocks VALUES (?1, ?2, ?3, ?4)",
+            params![kind, id, name, until],
+        )?;
+        Ok(())
+    }
+
+    pub fn unblock(&self, kind: &str, id: &str) -> Result<()> {
+        self.db().execute(
+            "DELETE FROM blocks WHERE kind = ?1 AND id = ?2",
+            params![kind, id],
+        )?;
+        Ok(())
     }
 
     /// Cached Catalog JSON no older than `max_age_ms`.
@@ -721,5 +803,25 @@ mod tests {
         );
         assert_eq!(repo.cache_get("home", -1).unwrap(), None);
         assert_eq!(repo.cache_get("other", 60_000).unwrap(), None);
+    }
+
+    #[test]
+    fn a_changed_source_is_remembered_and_blocks_end() {
+        let dir = tempfile::tempdir().unwrap();
+        let repo = LibraryRepo::open(&dir.path().join("kumo.db")).unwrap();
+        assert_eq!(repo.source_of("a").unwrap(), "a");
+        repo.set_source("a", Some("b")).unwrap();
+        assert_eq!(repo.source_of("a").unwrap(), "b");
+        repo.set_source("a", Some("a")).unwrap();
+        assert_eq!(repo.source_of("a").unwrap(), "a");
+
+        repo.block("track", "a", "Song", None).unwrap();
+        repo.block("artist", "UC1", "Artist", Some(30)).unwrap();
+        repo.block("track", "old", "Old", Some(0)).unwrap();
+        assert!(repo.block("genre", "x", "x", None).is_err());
+        let ids: Vec<_> = repo.blocks().unwrap().into_iter().map(|b| b.id).collect();
+        assert_eq!(ids, ["UC1", "a"]);
+        repo.unblock("track", "a").unwrap();
+        assert_eq!(repo.blocks().unwrap().len(), 1);
     }
 }

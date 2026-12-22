@@ -209,3 +209,48 @@ mod tests {
         assert!(extract(&png(|_, _| [0, 0, 0, 0]), Mode::Dark).is_err());
     }
 }
+
+/// Gives the coloured pixels of an icon the Accent's hue, keeping their own lightness.
+/// Greys, such as the icon's background, stay as they are.
+pub fn tint(rgba: &mut [u8], accent: [u8; 3]) {
+    let target = to_hsl(accent.map(|c| c as f32 / 255.0));
+    for pixel in rgba.chunks_exact_mut(4) {
+        let color = to_hsl([pixel[0], pixel[1], pixel[2]].map(|c| c as f32 / 255.0));
+        // The background is a very dark blue: saturated in HSL, but grey to the eye.
+        if color.s < 0.25 || color.l < 0.2 {
+            continue;
+        }
+        pixel[..3].copy_from_slice(&to_rgb(Hsl {
+            h: target.h,
+            s: target.s.min(color.s),
+            l: color.l,
+        }));
+    }
+}
+
+/// `#rrggbb` as bytes.
+pub fn parse_hex(value: &str) -> Option<[u8; 3]> {
+    let digits = value
+        .strip_prefix('#')
+        .filter(|d| d.len() == 6 && d.is_ascii())?;
+    let byte = |i: usize| u8::from_str_radix(&digits[i..i + 2], 16).ok();
+    Some([byte(0)?, byte(2)?, byte(4)?])
+}
+
+#[cfg(test)]
+mod tint_tests {
+    use super::*;
+
+    #[test]
+    fn tint_recolours_only_the_coloured_pixels() {
+        let background = [11, 14, 18, 255];
+        let mut pixels = [background, [80, 170, 240, 255]].concat();
+        tint(&mut pixels, parse_hex("#ff4040").unwrap());
+        assert_eq!(pixels[..4], background);
+        assert!(
+            pixels[4] > pixels[5] && pixels[4] > pixels[6],
+            "now red: {pixels:?}"
+        );
+        assert_eq!(parse_hex("red"), None);
+    }
+}

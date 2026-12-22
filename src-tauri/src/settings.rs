@@ -60,6 +60,10 @@ pub struct Settings {
     pub library_view: String,
     pub library_sort: String,
     pub sponsor_block: bool,
+    /// Empty follows Windows, `direct` ignores it, else `http://` or `socks5://`.
+    pub proxy: String,
+    /// Hide explicit Tracks from automatic playback.
+    pub skip_explicit: bool,
     /// The first-run screen has been seen.
     pub welcomed: bool,
 }

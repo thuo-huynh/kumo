@@ -43,6 +43,10 @@ kumo/
 └─ THIRD_PARTY_NOTICES.md
 ```
 
+## Bản cài và bản portable
+
+`npm.cmd run tauri build` tạo installer per-user. `tools\portable.ps1` tạo bản portable (zip).
+
 ## License
 
 Repo đang ở chế độ private; license cho mã nguồn Kumo chưa được chọn.
