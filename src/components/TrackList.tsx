@@ -5,7 +5,7 @@ import type { Track } from "../lib/api";
 import { useLiked, useToggleLiked } from "../lib/queries";
 import { currentTrack } from "../lib/queue";
 import { usePlayer } from "../player/store";
-import { useUi } from "../stores/ui";
+import { toast, useUi } from "../stores/ui";
 import HeartIcon from "../assets/icons/heart.svg?react";
 import HeartFilledIcon from "../assets/icons/heart-filled.svg?react";
 import MoreIcon from "../assets/icons/more.svg?react";
@@ -39,10 +39,22 @@ export function TrackMenu({ track }: { track: Track }) {
       </DropdownMenu.Trigger>
       <DropdownMenu.Portal>
         <DropdownMenu.Content align="end" className={menuContent}>
-          <DropdownMenu.Item className={menuItem} onSelect={() => playNext(track)}>
+          <DropdownMenu.Item
+            className={menuItem}
+            onSelect={() => {
+              playNext(track);
+              toast(t("track.playingNext", { title: track.title }));
+            }}
+          >
             {t("track.playNext")}
           </DropdownMenu.Item>
-          <DropdownMenu.Item className={menuItem} onSelect={() => addToQueue(track)}>
+          <DropdownMenu.Item
+            className={menuItem}
+            onSelect={() => {
+              addToQueue(track);
+              toast(t("track.queued", { title: track.title }));
+            }}
+          >
             {t("track.addToQueue")}
           </DropdownMenu.Item>
           <DropdownMenu.Item className={menuItem} onSelect={() => useUi.setState({ addingTrack: track })}>

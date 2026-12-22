@@ -228,6 +228,19 @@ describe("Track menu and Queue", () => {
     expect(called("library_playlist_add_track")).toEqual([{ id: "p1", track: track("a") }]);
   });
 
+  it("announces Play next, Add to queue and a failed playback in a toast", async () => {
+    open("/album/MPRE1");
+    await openMenu("Options for Song b");
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Play next" }));
+    expect(await screen.findByText("Playing next: Song b")).toBeInTheDocument();
+    await openMenu("Options for Song a");
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Add to queue" }));
+    expect(await screen.findByText("Added to the Queue: Song a")).toBeInTheDocument();
+    replies.stream_resolve = { code: "stream", message: "nope" };
+    fireEvent.click(await button("Play Song a"));
+    await vi.waitFor(() => expect(useUi.getState().toasts.map((t) => t.tone)).toContain("error"));
+  });
+
   it("likes a Track from its row", async () => {
     open("/album/MPRE1");
     const likes = await screen.findAllByRole("button", { name: "Like" });
