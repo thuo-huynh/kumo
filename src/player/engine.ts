@@ -98,6 +98,7 @@ export class HtmlAudioEngine implements AudioEngine {
   }
 
   on(event: EngineEvent, handler: () => void) {
-    this.audio.addEventListener(event, handler);
+    // Not `handler` itself: it would get the DOM event, which the wrappers would take for a URL.
+    this.audio.addEventListener(event, () => handler());
   }
 }
