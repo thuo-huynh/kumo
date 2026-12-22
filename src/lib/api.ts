@@ -89,9 +89,21 @@ export interface Settings {
   language: "vi" | "en";
   theme: "dark" | "light" | "system";
   accentMode: "fixed" | "album";
+  closeToTray: boolean;
+  autostart: boolean;
+  startHidden: boolean;
+  notifyTrackChange: boolean;
 }
 
-export const DEFAULT_SETTINGS: Settings = { language: "vi", theme: "dark", accentMode: "fixed" };
+export const DEFAULT_SETTINGS: Settings = {
+  language: "vi",
+  theme: "dark",
+  accentMode: "fixed",
+  closeToTray: false,
+  autostart: false,
+  startHidden: false,
+  notifyTrackChange: false,
+};
 
 export interface Accent {
   base: string;
@@ -199,6 +211,7 @@ export const api = {
   setLyricsOffset: (videoId: string, offsetMs: number) => call<void>("lyrics_set_offset", { videoId, offsetMs }),
   setLyricsDisabled: (videoId: string, disabled: boolean) => call<void>("lyrics_set_disabled", { videoId, disabled }),
   saveShareCard: (png: Uint8Array) => call<string>("lyrics_save_card", { png: Array.from(png) }),
+  notifyTrack: (title: string, artists: string) => call<void>("notify_track", { title, artists }),
   accentFromCover: (coverUrl: string, mode: "dark" | "light") =>
     call<Accent>("accent_from_cover", { coverUrl, mode }),
 };

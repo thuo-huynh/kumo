@@ -309,8 +309,17 @@ describe("Settings", () => {
     fireEvent.click(screen.getByRole("radio", { name: "Tiếng Việt" }));
     expect(await screen.findByRole("heading", { name: "Cài đặt" })).toBeInTheDocument();
     expect(called("settings_set").at(-1)).toEqual({
-      settings: { language: "vi", theme: "system", accentMode: "fixed" },
+      settings: { ...DEFAULT_SETTINGS, language: "vi", theme: "system", accentMode: "fixed" },
     });
+  });
+
+  it("saves the Windows options, and offers start hidden only with autostart", async () => {
+    open("/settings");
+    const hidden = await screen.findByRole("checkbox", { name: "Stay in the tray when started with Windows" });
+    expect(hidden).toBeDisabled();
+    fireEvent.click(screen.getByRole("checkbox", { name: "Start with Windows" }));
+    expect(hidden).toBeEnabled();
+    expect(called("settings_set").at(-1)).toMatchObject({ settings: { autostart: true } });
   });
 
   it("derives the Accent from the cover and returns to Sky when fixed", async () => {

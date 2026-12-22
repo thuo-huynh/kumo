@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import type { AudioEngine } from "./engine";
-import { connectMediaSession } from "./media";
+import { connectMediaSession, connectNotifications } from "./media";
 import { createPlayer } from "./store";
 
 const tracks = ["a", "b"].map((id) => ({ videoId: id, title: id, artists: ["A", "B"], durationSec: 100 }));
@@ -29,6 +29,9 @@ describe("media session", () => {
     ) as unknown as AudioEngine;
     const player = createPlayer(engine, async () => ({ url: "u", mimeType: "audio/webm" }));
     connectMediaSession(player, session as unknown as MediaSession);
+    const notify = vi.fn(async (_title: string, _artists: string) => {});
+    let wanted = true;
+    connectNotifications(player, () => wanted, notify);
 
     player.usePlayer.getState().playQueue(tracks);
     await flush();
@@ -41,8 +44,12 @@ describe("media session", () => {
     expect(session.playbackState).toBe("playing");
     handlers.nexttrack({});
     expect(session.metadata?.title).toBe("b");
+    await flush();
+    expect(notify.mock.calls.map((c) => c[0])).toEqual(["a", "b"]);
+    wanted = false;
     handlers.previoustrack({});
     expect(session.metadata?.title).toBe("a");
+    expect(notify).toHaveBeenCalledTimes(2);
     vi.unstubAllGlobals();
   });
 });

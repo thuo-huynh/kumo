@@ -2,6 +2,7 @@ pub mod accent;
 pub mod catalog;
 mod commands;
 pub mod covers;
+mod desktop;
 pub mod error;
 pub mod library;
 pub mod lyrics;
@@ -61,6 +62,15 @@ pub fn run() {
         .try_init();
 
     tauri::Builder::default()
+        // First, so a second launch only brings the running window back.
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+            desktop::show(app)
+        }))
+        .plugin(tauri_plugin_autostart::init(
+            tauri_plugin_autostart::MacosLauncher::LaunchAgent,
+            Some(vec![desktop::AUTOSTART_ARG]),
+        ))
+        .plugin(tauri_plugin_notification::init())
         .setup(|app| {
             // %LOCALAPPDATA%\Kumo, independent of the bundle identifier.
             let data_dir = app.path().local_data_dir()?.join("Kumo");
@@ -90,11 +100,22 @@ pub fn run() {
                 accents: Default::default(),
                 data_dir,
             });
+            let settings = app.state::<AppState>().settings.get();
+            desktop::tray(app.handle(), settings.language)?;
+            if settings.start_hidden && std::env::args().any(|a| a == desktop::AUTOSTART_ARG) {
+                desktop::hide(app.handle());
+            }
             Ok(())
         })
         // WebView2 keeps the page "visible" while its window is minimized. Hiding the webview
         // is what sets `document.hidden`, which stops progress updates and animations.
         .on_window_event(|window, event| {
+            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                if window.state::<AppState>().settings.get().close_to_tray {
+                    api.prevent_close();
+                    desktop::hide(window.app_handle());
+                }
+            }
             if let tauri::WindowEvent::Resized(_) = event {
                 if let Some(webview) = window.app_handle().get_webview_window(window.label()) {
                     let view: &tauri::Webview = webview.as_ref();

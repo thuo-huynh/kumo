@@ -118,6 +118,11 @@ const vi = {
     accent: "Accent",
     fixed: "Cố định (Sky)",
     album: "Theo ảnh bìa",
+    windows: "Windows",
+    closeToTray: "Nút đóng ẩn Kumo xuống tray",
+    autostart: "Khởi động cùng Windows",
+    startHidden: "Khi khởi động cùng Windows thì ẩn ở tray",
+    notify: "Thông báo khi đổi bài",
   },
   state: { retry: "Thử lại", stale: "Đang hiện bản đã lưu vì không tải được dữ liệu mới.", loading: "Đang tải" },
   error: {
@@ -248,6 +253,11 @@ const en: typeof vi = {
     accent: "Accent",
     fixed: "Fixed (Sky)",
     album: "From cover art",
+    windows: "Windows",
+    closeToTray: "The close button hides Kumo to the tray",
+    autostart: "Start with Windows",
+    startHidden: "Stay in the tray when started with Windows",
+    notify: "Notify when the Track changes",
   },
   state: { retry: "Retry", stale: "Showing the saved copy because new data did not load.", loading: "Loading" },
   error: {

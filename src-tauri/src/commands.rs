@@ -2,6 +2,7 @@
 
 use serde::{de::DeserializeOwned, Serialize};
 use tauri::{Manager, State};
+use tauri_plugin_notification::NotificationExt;
 
 use crate::accent::{self, Accent, Mode};
 use crate::catalog::Filter;
@@ -198,8 +199,21 @@ fn settings_get(state: State<AppState>) -> Settings {
 }
 
 #[tauri::command]
-fn settings_set(state: State<AppState>, settings: Settings) -> Result<()> {
-    state.settings.set(settings)
+fn settings_set(app: tauri::AppHandle, state: State<AppState>, settings: Settings) -> Result<()> {
+    state.settings.set(settings)?;
+    // Saved either way: a tray or autostart problem must not lose the choice.
+    crate::desktop::apply(&app, settings).map_err(|e| AppError::new(Code::Internal, e))
+}
+
+/// A Windows notification for the Track that just started.
+#[tauri::command]
+fn notify_track(app: tauri::AppHandle, title: String, artists: String) -> Result<()> {
+    app.notification()
+        .builder()
+        .title(title)
+        .body(artists)
+        .show()
+        .map_err(|e| AppError::new(Code::Internal, e.to_string()))
 }
 
 #[tauri::command]
@@ -322,6 +336,7 @@ pub fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static 
         library_followed_artists_list,
         settings_get,
         settings_set,
+        notify_track,
         accent_from_cover,
         lyrics_get,
         lyrics_candidates,

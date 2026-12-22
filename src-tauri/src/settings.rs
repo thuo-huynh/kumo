@@ -36,6 +36,12 @@ pub struct Settings {
     pub language: Language,
     pub theme: Theme,
     pub accent_mode: AccentMode,
+    /// The close button hides to the tray instead of quitting.
+    pub close_to_tray: bool,
+    pub autostart: bool,
+    /// Only for a launch made by Windows at sign-in.
+    pub start_hidden: bool,
+    pub notify_track_change: bool,
 }
 
 /// Applies the stored fields one at a time, so a bad one cannot reset the others.
@@ -100,6 +106,8 @@ mod tests {
             language: Language::En,
             theme: Theme::System,
             accent_mode: AccentMode::Album,
+            close_to_tray: true,
+            ..Settings::default()
         };
         repo.set(changed).unwrap();
         assert_eq!(repo.get(), changed);

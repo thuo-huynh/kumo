@@ -6,7 +6,7 @@ import { toast } from "../stores/ui";
 import { PageTitle } from "../components/ui";
 
 /** Native radios give arrow-key navigation and grouping for free. */
-function Choice<K extends keyof Model>({
+function Choice<K extends "language" | "theme" | "accentMode">({
   name,
   label,
   options,
@@ -43,8 +43,38 @@ function Choice<K extends keyof Model>({
   );
 }
 
+function Toggle({
+  name,
+  label,
+  disabled,
+}: {
+  name: "closeToTray" | "autostart" | "startHidden" | "notifyTrackChange";
+  label: string;
+  disabled?: boolean;
+}) {
+  const { t } = useTranslation();
+  const checked = useSettings((s) => s[name]);
+  return (
+    <label className={`mt-3 flex items-center gap-2 ${disabled ? "text-fg-disabled" : ""}`}>
+      <input
+        type="checkbox"
+        className="accent-(--k-accent-base)"
+        checked={checked}
+        disabled={disabled}
+        onChange={(e) =>
+          updateSettings({ [name]: e.target.checked }).catch((error) =>
+            toast(t(`error.${toApiError(error).code}`), "error"),
+          )
+        }
+      />
+      {label}
+    </label>
+  );
+}
+
 export default function Settings() {
   const { t } = useTranslation();
+  const autostart = useSettings((s) => s.autostart);
   return (
     <>
       <PageTitle>{t("settings.title")}</PageTitle>
@@ -73,6 +103,13 @@ export default function Settings() {
           ["album", t("settings.album")],
         ]}
       />
+      <fieldset className="mt-6">
+        <legend className="font-semibold">{t("settings.windows")}</legend>
+        <Toggle name="closeToTray" label={t("settings.closeToTray")} />
+        <Toggle name="autostart" label={t("settings.autostart")} />
+        <Toggle name="startHidden" label={t("settings.startHidden")} disabled={!autostart} />
+        <Toggle name="notifyTrackChange" label={t("settings.notify")} />
+      </fieldset>
     </>
   );
 }

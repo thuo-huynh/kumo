@@ -1,6 +1,9 @@
 import { isTauri } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow, ProgressBarStatus } from "@tauri-apps/api/window";
+import { api } from "../lib/api";
 import { currentTrack } from "../lib/queue";
+import { useSettings } from "../stores/settings";
 import type { createPlayer } from "./store";
 
 type Player = ReturnType<typeof createPlayer>;
@@ -74,4 +77,28 @@ export function connectTaskbar({ usePlayer, useProgress }: Player) {
   };
   usePlayer.subscribe(update);
   useProgress.subscribe(update);
+}
+
+/** The tray menu's controls. */
+export function connectTray({ usePlayer }: Player) {
+  if (!isTauri()) return;
+  void listen<string>("player-action", ({ payload }) => {
+    if (payload === "toggle") usePlayer.getState().toggle();
+    if (payload === "next") usePlayer.getState().next();
+  });
+}
+
+/** A notification when a different Track starts, if Settings ask for it. */
+export function connectNotifications(
+  { usePlayer }: Player,
+  enabled = () => useSettings.getState().notifyTrackChange,
+  notify = api.notifyTrack,
+) {
+  let announced: string | undefined;
+  usePlayer.subscribe((state) => {
+    const track = currentTrack(state.queue);
+    if (!track || state.status !== "playing" || track.videoId === announced) return;
+    announced = track.videoId;
+    if (enabled()) notify(track.title, track.artists.join(", ")).catch(() => {});
+  });
 }
