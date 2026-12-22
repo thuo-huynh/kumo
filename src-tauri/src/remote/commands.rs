@@ -113,11 +113,8 @@ impl Upstream for PhoneMedia {
     }
 
     async fn refresh(&self, url: &str) -> Result<String> {
-        let streams = &self.1.state::<AppState>().streams;
-        let video = streams
-            .video_of(url)
-            .ok_or_else(|| AppError::new(Code::Stream, "The stream URL expired"))?;
-        Ok(streams.resolve(&video, true).await?.url)
+        let state = self.1.state::<AppState>();
+        state.max.refresh(&state.streams, url).await
     }
 }
 

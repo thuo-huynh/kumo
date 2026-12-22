@@ -98,7 +98,11 @@ async fn stream_resolve(
 ) -> Result<StreamInfo> {
     let id = required(&video_id, "videoId")?;
     let source = state.library.source_of(id)?;
-    let result = state.streams.resolve(&source, fresh.unwrap_or(false)).await;
+    let on = state.settings.get().max_quality;
+    let result = state
+        .max
+        .resolve(&state.streams, on, &source, fresh.unwrap_or(false))
+        .await;
     if let Err(error) = &result {
         tracing::warn!(video_id = id, "playback failed: {error:?}");
     }
@@ -603,5 +607,8 @@ pub fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static 
         crate::cast::commands::cast_connect,
         crate::cast::commands::cast_disconnect,
         crate::cast::commands::cast_audio,
+        crate::premium::commands::premium_status,
+        crate::premium::commands::premium_sign_in,
+        crate::premium::commands::premium_sign_out,
     ]
 }

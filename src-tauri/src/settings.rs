@@ -104,6 +104,8 @@ pub struct Settings {
     pub crossfeed: bool,
     /// Stop at the end of the Queue instead of playing similar Tracks.
     pub autoplay_off: bool,
+    /// Premium's 256 kbps audio when signed in to YouTube.
+    pub max_quality: bool,
 }
 
 /// Applies the stored fields one at a time, so a bad one cannot reset the others.

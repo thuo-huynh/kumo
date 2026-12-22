@@ -169,6 +169,8 @@ export interface Settings {
   crossfeed: boolean;
   /** Stop at the end of the Queue instead of playing similar Tracks. */
   autoplayOff: boolean;
+  /** Premium's 256 kbps audio when signed in to YouTube. */
+  maxQuality: boolean;
 }
 
 export interface EqPreset {
@@ -224,6 +226,7 @@ export const DEFAULT_SETTINGS: Settings = {
   wasapiExclusive: false,
   crossfeed: false,
   autoplayOff: false,
+  maxQuality: false,
 };
 
 export interface Accent {
@@ -301,6 +304,13 @@ export interface StreamInfo {
   url: string;
   mimeType: string;
   bitrate?: number;
+  /** Set only when 256 kbps was asked for: whether this is it, or why not. */
+  max?: "max" | "refused" | "unavailable" | "failed";
+}
+
+export interface PremiumStatus {
+  supported: boolean;
+  signedIn: boolean;
 }
 
 export type ErrorCode = "network" | "not_found" | "parse" | "db" | "stream" | "invalid_input" | "internal";
@@ -339,6 +349,9 @@ export const api = {
   album: (browseId: string) => call<AlbumPage>("catalog_album", { browseId }),
   catalogPlaylist: (playlistId: string) => call<CatalogPlaylistPage>("catalog_playlist", { playlistId }),
   resolveStream: (videoId: string, fresh = false) => call<StreamInfo>("stream_resolve", { videoId, fresh }),
+  premiumStatus: () => call<PremiumStatus>("premium_status"),
+  premiumSignIn: () => call<PremiumStatus>("premium_sign_in"),
+  premiumSignOut: () => call<PremiumStatus>("premium_sign_out"),
   /** Only writes a log line, so a failure to do that is ignored. */
   playbackFailed: (videoId: string, message: string) =>
     void call<void>("playback_failed", { videoId, message }).catch(() => {}),

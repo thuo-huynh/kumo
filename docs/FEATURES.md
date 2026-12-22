@@ -88,7 +88,7 @@ Cột **Kumo** ghi mốc dự kiến:
 | Chọn thiết bị đầu ra | **M3** | |
 | Opus / Vorbis decoder riêng | **M3** | |
 | WASAPI exclusive (theo sample rate gốc của bài) | **M3** | |
-| Max quality (YouTube Premium 256 kbps) | **M3** | Cần đăng nhập YouTube Music |
+| Max quality (YouTube Premium 256 kbps) | **M3** | Đăng nhập chỉ để phát; chưa thử với tài khoản Premium thật ([spec](specs/youtube-signin.md)) |
 | Badge codec + bitrate trên player bar | **M3** | |
 | AutoMix (khớp beat / bar / phrase, bassline swap) | **M3** | |
 | Headphone correction (AutoEq, import ParametricEQ / Equalizer APO, profile theo thiết bị) | **M3** | |

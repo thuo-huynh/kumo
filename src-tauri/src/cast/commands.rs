@@ -49,7 +49,10 @@ struct Streams(AppHandle);
 #[async_trait]
 impl Source for Streams {
     async fn stream(&self, url: &str, aac: bool, fresh: bool) -> Result<StreamInfo> {
-        pick(&self.0.state::<AppState>().streams, url, aac, fresh).await
+        let state = self.0.state::<AppState>();
+        // A speaker is never handed a URL from a signed-in request.
+        let fresh = fresh || state.max.issued(url);
+        pick(&state.streams, url, aac, fresh).await
     }
 }
 
@@ -67,6 +70,7 @@ async fn pick<R: StreamResolver>(
             url: url.into(),
             mime_type,
             bitrate: None,
+            max: None,
         });
     }
     let video = streams
@@ -242,6 +246,7 @@ mod tests {
                 url: format!("https://x/{video_id}?mime=audio%2Fwebm"),
                 mime_type: "audio/webm".into(),
                 bitrate: None,
+                max: None,
             })
         }
         async fn resolve_aac(&self, video_id: &str) -> Result<StreamInfo> {
@@ -249,6 +254,7 @@ mod tests {
                 url: format!("https://x/{video_id}.m4a"),
                 mime_type: "audio/mp4".into(),
                 bitrate: None,
+                max: None,
             })
         }
     }

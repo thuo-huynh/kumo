@@ -5,6 +5,7 @@ import { Equalizer } from "../components/Equalizer";
 import { Backup } from "../components/Backup";
 import { HistorySettings } from "../components/History";
 import { Blocked, Proxy } from "../components/Network";
+import { Premium } from "../components/Premium";
 import { ThemeStudio } from "../components/ThemeStudio";
 import { JamSettings } from "../components/Jam";
 import { RadioSettings } from "../components/RadioSettings";
@@ -241,6 +242,8 @@ export default function Settings() {
       </fieldset>
       <Group title={t("settings.keyboard")} />
       <Shortcuts />
+      <Group title={t("premium.title")} />
+      <Premium />
       <Group title={t("remote.title")} />
       <RemoteSettings />
       <Group title={t("jam.title")} />

@@ -18,6 +18,7 @@ pub mod library;
 pub mod lyrics;
 pub mod model;
 pub mod output;
+pub mod premium;
 pub mod profile;
 pub mod proxy;
 pub mod queues;
@@ -48,6 +49,8 @@ use stream::{CachedResolver, Fallback, InnertubeResolver, YtDlp};
 pub struct AppState {
     catalog: CatalogService<YtMusicSource>,
     streams: CachedResolver<Fallback<InnertubeResolver, YtDlp>>,
+    /// Premium's 256 kbps audio, for a signed-in user who turned it on.
+    max: premium::Max,
     library: LibraryRepo,
     history: history::History,
     settings: SettingsRepo,
@@ -58,6 +61,7 @@ pub struct AppState {
     data_dir: std::path::PathBuf,
     /// Running only when a proxy was set at launch.
     relay: Option<proxy::Relay>,
+    webview_proxy: Option<url::Url>,
 }
 
 /// Kumo's folder: `%LOCALAPPDATA%\Kumo`, independent of the bundle identifier. A file
@@ -163,6 +167,17 @@ pub fn run() {
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .setup(move |app| {
             backup::record_crashes(data_dir.join("crashes"));
+            // Left behind only if Kumo stopped in the middle of a sign-in.
+            tauri::async_runtime::spawn(premium::commands::remove_profile(
+                premium::commands::profile(&data_dir),
+            ));
+            let max = premium::Max::new(
+                std::sync::Arc::new(premium::Store::new(
+                    data_dir.join("youtube-session.bin"),
+                    Box::new(premium::commands::Dpapi),
+                )),
+                premium::Live::default(),
+            );
             app.manage(AppState {
                 catalog: CatalogService::new(YtMusicSource::new()?),
                 streams: CachedResolver::new(
@@ -170,6 +185,7 @@ pub fn run() {
                     Duration::from_secs(5 * 60),
                     32,
                 ),
+                max,
                 library: LibraryRepo::open(&data_dir.join("kumo.db"))?,
                 history: Default::default(),
                 settings: SettingsRepo::new(data_dir.join("settings.json")),
@@ -193,6 +209,7 @@ pub fn run() {
                 accents: Default::default(),
                 data_dir,
                 relay,
+                webview_proxy: webview_proxy.clone(),
             });
             app.manage(engine::ipc::Handle::default());
             app.manage(data_commands::Analysing::default());
@@ -242,6 +259,12 @@ pub fn run() {
         // is what sets `document.hidden`, which stops progress updates and animations.
         .on_window_event(|window, event| {
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                // The sign-in window just closes.
+                if window.label() != "main" {
+                    return;
+                }
+                // Left open it would keep Kumo running without its main window.
+                premium::commands::close_window(window.app_handle());
                 if window.state::<AppState>().settings.get().close_to_tray {
                     api.prevent_close();
                     desktop::hide(window.app_handle());
@@ -261,6 +284,11 @@ pub fn run() {
         .register_asynchronous_uri_scheme_protocol("kumo-cover", |ctx, request, responder| {
             let app = ctx.app_handle().clone();
             let uri = request.uri().to_string();
+            // Google's sign-in pages get nothing of Kumo's.
+            if ctx.webview_label() == premium::commands::WINDOW {
+                responder.respond(tauri::http::Response::new(Vec::new()));
+                return;
+            }
             tauri::async_runtime::spawn(async move {
                 responder.respond(cover_response(app, uri).await);
             });

@@ -35,11 +35,7 @@ struct Tone {
 fn new_url(app: AppHandle, old: String) -> NewUrl {
     Box::pin(async move {
         let state = app.state::<AppState>();
-        let video = state
-            .streams
-            .video_of(&old)
-            .ok_or_else(|| AppError::new(Code::Stream, "The stream URL expired"))?;
-        Ok(state.streams.resolve(&video, true).await?.url)
+        state.max.refresh(&state.streams, &old).await
     })
 }
 

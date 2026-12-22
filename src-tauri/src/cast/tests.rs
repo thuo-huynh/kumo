@@ -59,6 +59,7 @@ pub(super) struct FakeSource;
 impl Source for FakeSource {
     async fn stream(&self, url: &str, aac: bool, fresh: bool) -> Result<StreamInfo> {
         Ok(StreamInfo {
+            max: None,
             url: if fresh {
                 url.replace("expired", "renewed")
             } else {

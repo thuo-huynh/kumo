@@ -18,6 +18,18 @@ pub struct StreamInfo {
     pub mime_type: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub bitrate: Option<u64>,
+    /// Set only when 256 kbps was asked for: whether this is it, or why not.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub max: Option<MaxState>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum MaxState {
+    Max,
+    Refused,
+    Unavailable,
+    Failed,
 }
 
 #[async_trait]
@@ -89,6 +101,7 @@ async fn live_stream(
             .ok_or_else(|| AppError::new(Code::Stream, "No playable audio URL"))?,
         mime_type: format.mime_type,
         bitrate: Some(format.bitrate),
+        max: None,
     })
 }
 
@@ -241,6 +254,7 @@ fn parse_printed(output: &str) -> Option<StreamInfo> {
             "audio/mp4".into()
         },
         bitrate: None,
+        max: None,
     })
 }
 
@@ -311,7 +325,8 @@ impl<R: StreamResolver> CachedResolver<R> {
         }
     }
 
-    fn remember(&self, url: &str, video_id: &str) {
+    /// So that `video_of` also knows URLs resolved elsewhere (signed in).
+    pub(crate) fn remember(&self, url: &str, video_id: &str) {
         let mut recent = self.recent.lock().unwrap_or_else(|e| e.into_inner());
         recent.retain(|(known, _)| known != url);
         recent.push_back((url.to_string(), video_id.to_string()));
@@ -399,6 +414,7 @@ mod tests {
                 url: format!("{video_id}#{call}"),
                 mime_type: "audio/webm".into(),
                 bitrate: None,
+                max: None,
             })
         }
     }
@@ -490,6 +506,7 @@ mod tests {
                 url: format!("{video_id}@{session}"),
                 mime_type: "audio/webm".into(),
                 bitrate: None,
+                max: None,
             })
         }
         async fn accepts(&self, url: &str) -> Result<bool> {
