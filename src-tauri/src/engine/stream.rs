@@ -60,6 +60,8 @@ pub struct Stream {
     /// Times the stream was started over under another URL.
     replaced: u32,
     pub duration: Option<f64>,
+    /// Of the stream itself, once its headers are read.
+    pub source_rate: Option<u32>,
     /// Where this decode began, and the frames taken since.
     start: f64,
     pub taken: u64,
@@ -96,6 +98,7 @@ impl Stream {
             ready: false,
             replaced: 0,
             duration: None,
+            source_rate: None,
             start: 0.0,
             taken: 0,
             failure: None,
@@ -241,7 +244,8 @@ impl Stream {
                 break;
             };
             match block {
-                Block::Ready { duration } => {
+                Block::Ready { duration, rate } => {
+                    self.source_rate = Some(rate);
                     // Again after a seek; said only once.
                     if !self.ready {
                         self.ready = true;

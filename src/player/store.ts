@@ -22,6 +22,8 @@ export interface PlayerState extends Queues {
   volume: number;
   muted: boolean;
   error: ApiError | null;
+  /** The source of what the engine holds; `null` until it is known. */
+  stream: StreamInfo | null;
   playQueue(tracks: Track[], startIndex?: number, options?: { shuffle?: boolean }): void;
   toggle(): void;
   seek(sec: number): void;
@@ -107,6 +109,7 @@ export function createPlayer(
       parked = false;
       startAt = at;
       engine.pause();
+      set({ stream: null });
       // A retry of the same Track carries on the same listen.
       if (!fresh) listen.end(false);
       useProgress.setState({ positionSec: at, durationSec: track?.durationSec ?? 0 });
@@ -121,6 +124,7 @@ export function createPlayer(
         const stream = await resolve(track.videoId, fresh);
         if (mine !== generation) return;
         engine.load(stream.url);
+        set({ stream });
         if (startAt > 0) engine.seek(startAt);
         loaded = true;
         if (wantPlay) start();
@@ -141,7 +145,7 @@ export function createPlayer(
       engine.pause();
       listen.end(false);
       useProgress.setState({ positionSec: at, durationSec: track.durationSec });
-      set({ status: "paused", error: null });
+      set({ status: "paused", error: null, stream: null });
     };
 
     /** Makes `slot` the live Queue; it keeps playing if something was. */
@@ -295,6 +299,7 @@ export function createPlayer(
       volume: 1,
       muted: false,
       error: null,
+      stream: null,
       ...singleQueue(),
 
       newQueue() {

@@ -1,7 +1,8 @@
 //! The way out to the speakers: cpal, which is WASAPI shared mode on Windows. The audio
 //! callback only reads a lock-free ring and atomics; it never waits.
 //!
-//! Choosing a device, and WASAPI exclusive mode, go behind `Sink`.
+//! A chosen device and WASAPI exclusive mode (`win/exclusive.rs`) are asked for with
+//! `Want`.
 
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::Arc;
@@ -11,9 +12,20 @@ use cpal::{ErrorKind, FromSample, SampleFormat, SizedSample, StreamConfig};
 
 use super::gain::Gain;
 use crate::error::{AppError, Code, Result};
+use crate::output::OutputDevice;
 
 /// Seconds of audio waiting between the engine and the device.
-const BUFFERED: f64 = 0.2;
+pub(crate) const BUFFERED: f64 = 0.2;
+
+/// The output the engine asks for.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Want {
+    /// `None` follows the system's default.
+    pub device: Option<String>,
+    pub exclusive: bool,
+    /// The Track's sample rate, asked for in exclusive mode.
+    pub rate: Option<u32>,
+}
 
 /// What the engine thread needs from an output; in memory in tests.
 pub trait Sink {
@@ -33,14 +45,27 @@ pub trait Sink {
     fn set_volume(&mut self, volume: f32);
     /// The device is gone; open another one.
     fn broken(&self) -> bool;
+    /// Broken because the device was unplugged: nothing else should start by itself.
+    fn unplugged(&self) -> bool {
+        false
+    }
+    /// The device asked for was not there before and is now.
+    fn could_move(&self) -> bool {
+        false
+    }
+    /// The device is held for Kumo alone.
+    fn exclusive(&self) -> bool {
+        false
+    }
 }
 
-struct Controls {
-    volume: AtomicU32,
-    paused: AtomicBool,
-    flush_asked: AtomicU32,
-    flush_done: AtomicU32,
-    broken: AtomicBool,
+pub(crate) struct Controls {
+    pub(crate) volume: AtomicU32,
+    pub(crate) paused: AtomicBool,
+    pub(crate) flush_asked: AtomicU32,
+    pub(crate) flush_done: AtomicU32,
+    pub(crate) broken: AtomicBool,
+    pub(crate) unplugged: AtomicBool,
 }
 
 impl Default for Controls {
@@ -51,12 +76,13 @@ impl Default for Controls {
             flush_asked: AtomicU32::new(0),
             flush_done: AtomicU32::new(0),
             broken: AtomicBool::new(false),
+            unplugged: AtomicBool::new(false),
         }
     }
 }
 
 /// The audio callback: no allocation, no lock, no waiting.
-fn feed<T: SizedSample + FromSample<f32>>(
+pub(crate) fn feed<T: SizedSample + FromSample<f32>>(
     out: &mut [T],
     channels: usize,
     ring: &mut rtrb::Consumer<f32>,
@@ -99,12 +125,98 @@ fn feed<T: SizedSample + FromSample<f32>>(
     }
 }
 
+/// The engine's end of the ring, the same whichever backend drains it.
+pub(crate) struct Feed {
+    ring: rtrb::Producer<f32>,
+    pub(crate) controls: Arc<Controls>,
+}
+
+impl Feed {
+    pub(crate) fn new(rate: u32) -> (Self, rtrb::Consumer<f32>) {
+        let (ring, consumer) = rtrb::RingBuffer::new((f64::from(rate) * BUFFERED) as usize * 2);
+        let controls = Arc::new(Controls::default());
+        (Self { ring, controls }, consumer)
+    }
+
+    fn flushing(&self) -> bool {
+        self.controls.flush_asked.load(Ordering::Acquire)
+            != self.controls.flush_done.load(Ordering::Acquire)
+    }
+
+    pub(crate) fn free(&self) -> usize {
+        if self.flushing() {
+            0
+        } else {
+            self.ring.slots() / 2
+        }
+    }
+
+    pub(crate) fn queued(&self) -> usize {
+        if self.flushing() {
+            0
+        } else {
+            (self.ring.buffer().capacity() - self.ring.slots()) / 2
+        }
+    }
+
+    pub(crate) fn write(&mut self, frames: &[f32]) {
+        for &sample in frames {
+            if self.ring.push(sample).is_err() {
+                break;
+            }
+        }
+    }
+
+    pub(crate) fn flush(&self) {
+        self.controls.flush_asked.fetch_add(1, Ordering::AcqRel);
+    }
+
+    pub(crate) fn set_volume(&self, volume: f32) {
+        self.controls
+            .volume
+            .store(volume.clamp(0.0, 1.0).to_bits(), Ordering::Relaxed);
+    }
+}
+
 pub struct CpalSink {
     stream: cpal::Stream,
-    ring: rtrb::Producer<f32>,
-    controls: Arc<Controls>,
+    feed: Feed,
     rate: u32,
     running: bool,
+    /// The id of the device opened.
+    device: String,
+    /// The one asked for, when it was not there.
+    missing: Option<String>,
+}
+
+fn device_id(device: &cpal::Device) -> Option<String> {
+    device.id().ok().map(|id| id.id().to_string())
+}
+
+fn device_named(id: &str) -> Option<cpal::Device> {
+    cpal::default_host()
+        .output_devices()
+        .ok()?
+        .find(|d| device_id(d).as_deref() == Some(id))
+}
+
+/// The outputs that can be chosen now.
+pub fn devices() -> Result<Vec<OutputDevice>> {
+    Ok(cpal::default_host()
+        .output_devices()
+        .map_err(unavailable)?
+        .filter_map(|device| {
+            Some(OutputDevice {
+                id: device_id(&device)?,
+                name: device.description().ok()?.name().to_string(),
+            })
+        })
+        .collect())
+}
+
+/// The id of the system's default output.
+pub fn default_device() -> Option<String> {
+    device_id(&cpal::default_host().default_output_device()?)
 }
 
 fn unavailable(error: impl std::fmt::Display) -> AppError {
@@ -126,14 +238,14 @@ fn build<T: SizedSample + FromSample<f32>>(
             move |out: &mut [T], _: &cpal::OutputCallbackInfo| {
                 feed(out, channels, &mut ring, &controls, &mut gain)
             },
-            move |error| {
-                // The others are notices; the stream carries on.
-                if matches!(
-                    error.kind(),
-                    ErrorKind::DeviceNotAvailable | ErrorKind::StreamInvalidated
-                ) {
+            // The others are notices; the stream carries on.
+            move |error| match error.kind() {
+                ErrorKind::DeviceNotAvailable => {
+                    failed.unplugged.store(true, Ordering::Release);
                     failed.broken.store(true, Ordering::Release);
                 }
+                ErrorKind::StreamInvalidated => failed.broken.store(true, Ordering::Release),
+                _ => {}
             },
             None,
         )
@@ -141,17 +253,18 @@ fn build<T: SizedSample + FromSample<f32>>(
 }
 
 impl CpalSink {
-    /// The device Windows uses by default.
-    pub fn open() -> Result<Self> {
-        let device = cpal::default_host()
-            .default_output_device()
+    /// The device asked for, or the system's default when it is not there.
+    pub fn open(wanted: Option<&str>) -> Result<Self> {
+        let chosen = wanted.and_then(device_named);
+        let missing = wanted.filter(|_| chosen.is_none()).map(str::to_string);
+        let device = chosen
+            .or_else(|| cpal::default_host().default_output_device())
             .ok_or_else(|| unavailable("no device"))?;
         let supported = device.default_output_config().map_err(unavailable)?;
         let config = supported.config();
         let rate = config.sample_rate;
-        let (ring, consumer) = rtrb::RingBuffer::new((f64::from(rate) * BUFFERED) as usize * 2);
-        let controls = Arc::new(Controls::default());
-        let shared = controls.clone();
+        let (feed, consumer) = Feed::new(rate);
+        let shared = feed.controls.clone();
         let stream = match supported.sample_format() {
             SampleFormat::F32 => build::<f32>(&device, config, consumer, shared),
             SampleFormat::I16 => build::<i16>(&device, config, consumer, shared),
@@ -161,16 +274,16 @@ impl CpalSink {
         }?;
         Ok(Self {
             stream,
-            ring,
-            controls,
+            feed,
             rate,
             running: false,
+            device: device_id(&device).unwrap_or_default(),
+            missing,
         })
     }
 
-    fn flushing(&self) -> bool {
-        self.controls.flush_asked.load(Ordering::Acquire)
-            != self.controls.flush_done.load(Ordering::Acquire)
+    pub fn device(&self) -> &str {
+        &self.device
     }
 }
 
@@ -180,41 +293,29 @@ impl Sink for CpalSink {
     }
 
     fn free(&self) -> usize {
-        if self.flushing() {
-            0
-        } else {
-            self.ring.slots() / 2
-        }
+        self.feed.free()
     }
 
     fn queued(&self) -> usize {
-        if self.flushing() {
-            0
-        } else {
-            (self.ring.buffer().capacity() - self.ring.slots()) / 2
-        }
+        self.feed.queued()
     }
 
     fn write(&mut self, frames: &[f32]) {
-        for &sample in frames {
-            if self.ring.push(sample).is_err() {
-                break;
-            }
-        }
+        self.feed.write(frames);
     }
 
     fn flush(&mut self) {
-        self.controls.flush_asked.fetch_add(1, Ordering::AcqRel);
+        self.feed.flush();
     }
 
     fn set_paused(&mut self, paused: bool) {
-        self.controls.paused.store(paused, Ordering::Relaxed);
+        self.feed.controls.paused.store(paused, Ordering::Relaxed);
         if !paused && !self.running {
             match self.stream.play() {
                 Ok(()) => self.running = true,
                 Err(e) => {
                     tracing::warn!("audio output: {e}");
-                    self.controls.broken.store(true, Ordering::Release);
+                    self.feed.controls.broken.store(true, Ordering::Release);
                 }
             }
         }
@@ -227,13 +328,21 @@ impl Sink for CpalSink {
     }
 
     fn set_volume(&mut self, volume: f32) {
-        self.controls
-            .volume
-            .store(volume.clamp(0.0, 1.0).to_bits(), Ordering::Relaxed);
+        self.feed.set_volume(volume);
     }
 
     fn broken(&self) -> bool {
-        self.controls.broken.load(Ordering::Acquire)
+        self.feed.controls.broken.load(Ordering::Acquire)
+    }
+
+    fn unplugged(&self) -> bool {
+        self.feed.controls.unplugged.load(Ordering::Acquire)
+    }
+
+    fn could_move(&self) -> bool {
+        self.missing
+            .as_deref()
+            .is_some_and(|id| device_named(id).is_some())
     }
 }
 

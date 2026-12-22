@@ -16,6 +16,8 @@ pub enum Block {
     /// The headers were read.
     Ready {
         duration: Option<f64>,
+        /// Of the stream itself.
+        rate: u32,
     },
     /// Stereo interleaved, at the output rate.
     Audio(Vec<f32>),
@@ -75,7 +77,13 @@ fn run(
 ) -> Result<()> {
     let mut decode = Decode::open(media, cancel, at)?;
     let duration = decode.duration;
-    if sender.send(Block::Ready { duration }).is_err() {
+    if sender
+        .send(Block::Ready {
+            duration,
+            rate: decode.rate,
+        })
+        .is_err()
+    {
         return Ok(());
     }
     let mut resample = (decode.rate != rate)

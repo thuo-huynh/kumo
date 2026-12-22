@@ -3,9 +3,13 @@
 
 pub mod analysis;
 mod automix;
+pub mod biquad;
 pub mod core;
+pub mod correction;
+pub mod crossfeed;
 mod deck;
 mod decode;
+pub mod encode;
 pub mod eq;
 pub mod gain;
 pub mod http;
@@ -17,5 +21,6 @@ pub mod media;
 pub mod runtime;
 pub mod sink;
 pub mod sound;
+pub mod spectrum;
 mod stream;
 mod stretch;

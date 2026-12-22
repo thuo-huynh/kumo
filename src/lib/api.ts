@@ -161,6 +161,10 @@ export interface Settings {
   autoMix: boolean;
   /** Percent of normal speed; 0 means 100. */
   playbackSpeed: number;
+  /** The native engine's output device; empty follows Windows. */
+  outputDevice: string;
+  wasapiExclusive: boolean;
+  crossfeed: boolean;
 }
 
 export interface EqPreset {
@@ -212,6 +216,9 @@ export const DEFAULT_SETTINGS: Settings = {
   crossfadeSec: 0,
   autoMix: false,
   playbackSpeed: 100,
+  outputDevice: "",
+  wasapiExclusive: false,
+  crossfeed: false,
 };
 
 export interface Accent {
@@ -273,6 +280,17 @@ export interface RemoteStatus {
 
 /** What Jam guests may do. */
 export type JamPermission = "listen" | "add" | "playNext";
+
+export interface OutputDevice {
+  id: string;
+  name: string;
+}
+
+export interface Headphones {
+  profiles: { id: number; name: string }[];
+  /** Device id to profile id. */
+  devices: Record<string, number>;
+}
 
 export interface StreamInfo {
   url: string;
@@ -373,6 +391,13 @@ export const api = {
   engineSpeed: (speed: number) => call<void>("engine_speed", { speed }),
   engineVolume: (volume: number) => call<void>("engine_volume", { volume }),
   engineSound: (sound: EngineSound) => call<void>("engine_sound", { sound }),
+  engineVisualize: (on: boolean) => call<void>("engine_visualize", { on }),
+  outputDevices: () => call<OutputDevice[]>("output_devices"),
+  headphones: () => call<Headphones>("headphones_list"),
+  importHeadphones: (name: string, source: string) => call<number>("headphones_import", { name, source }),
+  deleteHeadphones: (id: number) => call<void>("headphones_delete", { id }),
+  assignHeadphones: (deviceId: string, profileId: number | null) =>
+    call<void>("headphones_assign", { deviceId, profileId }),
   mediaControls: (now: NowPlayingInfo | null) => call<void>("media_controls", { now }),
   remoteStatus: () => call<RemoteStatus>("remote_status"),
   setRemoteEnabled: (enabled: boolean) => call<RemoteStatus>("remote_set_enabled", { enabled }),

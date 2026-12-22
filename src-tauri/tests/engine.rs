@@ -264,8 +264,7 @@ fn the_engine_thread_reports_what_is_heard_and_ends_after_the_last_of_it() {
     let heard = played.clone();
     let commands = runtime::spawn(
         Arc::new(Files::default()),
-        None,
-        move || {
+        move |_: &kumo_lib::engine::sink::Want| {
             Ok(Box::new(Memory {
                 queued: Default::default(),
                 played: heard.clone(),
@@ -638,8 +637,7 @@ fn the_engine_thread_says_when_the_next_track_is_the_one_heard() {
     let (report, reports) = std::sync::mpsc::channel();
     let commands = runtime::spawn(
         Arc::new(Files::default()),
-        None,
-        move || {
+        move |_: &kumo_lib::engine::sink::Want| {
             Ok(Box::new(Memory {
                 queued: Default::default(),
                 played: Default::default(),
@@ -913,4 +911,33 @@ fn automix_without_a_sure_beat_is_a_plain_crossfade() {
     let (faded, _) = transition("beat128", "quiet", crossfade(6.0));
     assert!(mixed == faded);
     assert!(mixed.len() < (34 + 8) * RATE as usize * 2);
+}
+
+/// Keeps what passed this place on the way out.
+struct Record(Arc<Mutex<Vec<f32>>>);
+
+impl Processor for Record {
+    fn process(&mut self, frames: &mut [f32]) {
+        self.0.lock().unwrap().extend_from_slice(frames);
+    }
+}
+
+#[test]
+fn the_equalizer_sits_after_headphone_correction_and_before_crossfeed() {
+    let [before, after]: [Arc<Mutex<Vec<f32>>>; 2] = Default::default();
+    let mut core = playing("quiet");
+    // Added the other way round: the place does not depend on the order of the calls.
+    core.add_processor(Box::new(Record(after.clone())));
+    core.add_correction(Box::new(Record(before.clone())));
+    core.set_sound(&Sound {
+        eq: [-12.0; 10],
+        ..Sound::default()
+    });
+    render(&mut core, 1.0);
+    let energy = |frames: &[f32]| frames.iter().map(|s| f64::from(*s).powi(2)).sum::<f64>();
+    let (into, out) = (
+        energy(&before.lock().unwrap()),
+        energy(&after.lock().unwrap()),
+    );
+    assert!(out < into * 0.5, "{out} {into}");
 }

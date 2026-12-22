@@ -73,7 +73,7 @@ beforeEach(async () => {
     settings_set: null,
   };
   invoke.mockReset().mockImplementation(reply());
-  usePlayer.setState({ queue: emptyQueue(), status: "idle", error: null });
+  usePlayer.setState({ queue: emptyQueue(), status: "idle", error: null, stream: null });
   useProgress.setState({ positionSec: 0, durationSec: 0 });
   useUi.setState({ toasts: [], nowPlaying: false, palette: false, mini: null, queueOpen: false, addingTrack: null });
   useSettings.setState({ ...DEFAULT_SETTINGS, language: "en", welcomed: true });
@@ -758,5 +758,146 @@ describe("Smart reorder", () => {
     await vi.waitFor(() =>
       expect(called("library_playlist_reorder").at(-1)).toEqual({ id: "p1", videoIds: ["a", "b", "c", "d"] }),
     );
+  });
+});
+
+describe("Sound output", () => {
+  it("lists the devices for the native engine, remembers the choice and keeps a missing one", async () => {
+    replies.output_devices = [{ id: "usb", name: "USB headset" }];
+    useSettings.setState({ audioEngine: "native", outputDevice: "gone" });
+    open("/settings");
+    const select = await screen.findByRole("combobox", { name: "Output device" });
+    expect(await within(select).findByRole("option", { name: "USB headset" })).toBeInTheDocument();
+    expect(select).toHaveDisplayValue("Chosen device (not connected, using the default)");
+    fireEvent.change(select, { target: { value: "usb" } });
+    expect(useSettings.getState().outputDevice).toBe("usb");
+    fireEvent.click(screen.getByRole("checkbox", { name: /WASAPI exclusive/ }));
+    await vi.waitFor(() =>
+      expect(called("settings_set").at(-1)).toMatchObject({
+        settings: { outputDevice: "usb", wasapiExclusive: true },
+      }),
+    );
+  });
+
+  it("says the WebView2 engine cannot choose a device", async () => {
+    open("/settings");
+    expect(await screen.findByText(/need the native engine/)).toBeInTheDocument();
+    expect(screen.queryByRole("combobox", { name: "Output device" })).not.toBeInTheDocument();
+    expect(called("output_devices")).toEqual([]);
+  });
+});
+
+describe("Codec badge", () => {
+  const playSongA = async () => {
+    open("/album/MPRE1");
+    fireEvent.click(await button("Play Song a"));
+    await vi.waitFor(() => expect(called("stream_resolve")).toHaveLength(1));
+  };
+
+  it("names the codec and bitrate of the stream that is playing", async () => {
+    replies.stream_resolve = { url: "u", mimeType: 'audio/webm; codecs="opus"', bitrate: 135_511 };
+    await playSongA();
+    expect(await screen.findByText("Opus 136 kbps")).toBeInTheDocument();
+  });
+
+  it("knows AAC, without a bitrate", async () => {
+    replies.stream_resolve = { url: "u", mimeType: 'audio/mp4; codecs="mp4a.40.2"' };
+    await playSongA();
+    expect(await screen.findByText("AAC")).toBeInTheDocument();
+  });
+
+  it("is hidden when the source says nothing", async () => {
+    await playSongA();
+    expect(screen.queryByTestId("codec-badge")).not.toBeInTheDocument();
+  });
+});
+
+describe("Headphones", () => {
+  beforeEach(() => {
+    replies.output_devices = [{ id: "usb", name: "USB headset" }];
+    replies.headphones_list = { profiles: [{ id: 1, name: "HD 600" }], devices: {} };
+    useSettings.setState({ audioEngine: "native" });
+  });
+
+  it("turns crossfeed on and gives a device a profile", async () => {
+    open("/settings");
+    fireEvent.click(await screen.findByRole("checkbox", { name: "Headphone crossfeed" }));
+    await vi.waitFor(() => expect(called("settings_set").at(-1)).toMatchObject({ settings: { crossfeed: true } }));
+    fireEvent.change(await screen.findByRole("combobox", { name: "Profile for USB headset" }), {
+      target: { value: "1" },
+    });
+    await vi.waitFor(() => expect(called("headphones_assign")).toEqual([{ deviceId: "usb", profileId: 1 }]));
+  });
+
+  it("imports a file, and says why a broken one is refused", async () => {
+    replies.headphones_import = { code: "invalid_input", message: "Line 2: unreadable filter" };
+    open("/settings");
+    const pick = async () =>
+      fireEvent.change(await screen.findByLabelText("Import a profile"), {
+        target: { files: [new File(["Preamp: -1 dB\nFilter: ?"], "My cans.txt")] },
+      });
+    await pick();
+    expect(await screen.findByText(/Line 2: unreadable filter/)).toBeInTheDocument();
+    expect(called("headphones_import")).toEqual([{ name: "My cans", source: "Preamp: -1 dB\nFilter: ?" }]);
+    replies.headphones_import = 2;
+    await pick();
+    expect(await screen.findByText("Imported My cans")).toBeInTheDocument();
+  });
+});
+
+describe("Visualizer", () => {
+  const sent = () => called("engine_visualize").map((a) => (a as { on: boolean }).on);
+  const openVisualizer = async () => {
+    open("/");
+    act(() => {
+      usePlayer.setState({ queue: singleTrack, status: "playing" });
+      useUi.setState({ nowPlaying: true });
+    });
+    fireEvent.click(await button("Visualizer"));
+    return screen.findByRole("dialog", { name: "Visualizer" });
+  };
+  const singleTrack = { ...emptyQueue(), items: [track("a")], order: [0], position: 0 };
+  const hide = (hidden: boolean) => {
+    Object.defineProperty(document, "hidden", { configurable: true, value: hidden });
+    act(() => void document.dispatchEvent(new Event("visibilitychange")));
+  };
+
+  beforeEach(() => {
+    HTMLCanvasElement.prototype.getContext = (() => null) as never;
+    useSettings.setState({ audioEngine: "native" });
+    useRemoteOutput.setState({ name: null });
+  });
+
+  it("asks for the spectrum only while playing and on screen", async () => {
+    const view = await openVisualizer();
+    expect(sent()).toEqual([true]);
+    act(() => usePlayer.setState({ status: "paused" }));
+    expect(sent()).toEqual([true, false]);
+    act(() => usePlayer.setState({ status: "playing" }));
+    hide(true);
+    hide(false);
+    expect(sent()).toEqual([true, false, true, false, true]);
+    fireEvent.click(within(view).getByRole("radio", { name: "Aurora" }));
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(sent().at(-1)).toBe(false);
+    expect(screen.queryByRole("dialog", { name: "Visualizer" })).not.toBeInTheDocument();
+    // Escape closed only the visualizer.
+    expect(useUi.getState().nowPlaying).toBe(true);
+  });
+
+  it("stays still for reduced motion", async () => {
+    const usual = window.matchMedia;
+    window.matchMedia = ((query: string) => ({ ...usual(query), matches: query.includes("reduced-motion") })) as never;
+    await openVisualizer();
+    expect(screen.getByText(/Motion is reduced/)).toBeInTheDocument();
+    expect(sent()).toEqual([]);
+    window.matchMedia = usual;
+  });
+
+  it("says the WebView2 engine cannot feed it", async () => {
+    useSettings.setState({ audioEngine: "webview" });
+    await openVisualizer();
+    expect(screen.getByText(/needs the native engine/)).toBeInTheDocument();
+    expect(sent()).toEqual([]);
   });
 });

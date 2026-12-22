@@ -7,7 +7,8 @@ use std::sync::Arc;
 
 use super::analysis::Analysis;
 use super::automix::{self, Plan};
-use super::eq::{Biquad, Equalizer};
+use super::biquad::Biquad;
+use super::eq::Equalizer;
 use super::job::Job;
 use super::limiter::Limiter;
 use super::loudness::Meter;
@@ -16,6 +17,7 @@ use super::sound::{Sound, Transition};
 use super::stream::{Source, Stream};
 use super::stretch::Stretch;
 use crate::error::AppError;
+use crate::profile::{Filter, Kind};
 
 /// Seconds decoded ahead of what is heard, so the end of a Track is known before it
 /// arrives: the silence there can be left out.
@@ -74,8 +76,13 @@ struct BassSwap {
 
 impl BassSwap {
     fn new(rate: u32) -> Self {
-        let mut filter = Biquad::default();
-        filter.highpass(rate, BASS_HZ, std::f64::consts::FRAC_1_SQRT_2);
+        let highpass = Filter {
+            kind: Kind::HighPass,
+            hz: BASS_HZ,
+            gain_db: 0.0,
+            q: std::f64::consts::FRAC_1_SQRT_2,
+        };
+        let filter = Biquad::new(&highpass, rate);
         Self {
             coming: filter,
             leaving: filter,
@@ -112,6 +119,12 @@ pub trait Processor: Send {
     fn process(&mut self, frames: &mut [f32]);
     /// The next frames do not follow the last ones.
     fn reset(&mut self) {}
+    /// The frames per second of what comes next.
+    fn set_rate(&mut self, _rate: u32) {}
+    /// It may have made the signal louder than it was.
+    fn boosts(&self) -> bool {
+        false
+    }
 }
 
 pub struct Core {
@@ -135,6 +148,13 @@ pub struct Core {
     normalize: bool,
     archive: Option<Box<dyn Archive>>,
     limiter: Limiter,
+    /// The output plays each Track at its own rate (exclusive mode), so only Tracks of
+    /// one rate can be joined.
+    native_rate: bool,
+    /// The Track is over and the one prepared waits for the output to be changed.
+    held: bool,
+    /// Headphone correction: ahead of the equalizer.
+    correction: Vec<Box<dyn Processor>>,
     chain: Vec<Box<dyn Processor>>,
     events: Vec<Event>,
 }
@@ -225,13 +245,53 @@ impl Core {
             normalize: false,
             archive: None,
             limiter: Limiter::new(rate),
+            native_rate: false,
+            held: false,
+            correction: Vec::new(),
             chain: Vec::new(),
             events: Vec::new(),
         }
     }
 
-    pub fn add_processor(&mut self, processor: Box<dyn Processor>) {
+    /// Ahead of the equalizer.
+    pub fn add_correction(&mut self, mut processor: Box<dyn Processor>) {
+        processor.set_rate(self.source.rate);
+        self.correction.push(processor);
+    }
+
+    /// After the equalizer, in the order added.
+    pub fn add_processor(&mut self, mut processor: Box<dyn Processor>) {
+        processor.set_rate(self.source.rate);
         self.chain.push(processor);
+    }
+
+    pub fn set_native_rate(&mut self, on: bool) {
+        self.native_rate = on;
+    }
+
+    /// The prepared Track may follow with no change of output.
+    fn joins(&self) -> bool {
+        !self.native_rate
+            || matches!(
+                (&self.current, &self.next),
+                (Some(a), Some(b)) if b.source_rate.is_some() && a.source_rate == b.source_rate
+            )
+    }
+
+    /// The Track is over, and the next one needs the output changed first: `hand_over`
+    /// once what is queued has been heard.
+    pub fn is_held(&self) -> bool {
+        self.held && self.playing
+    }
+
+    pub fn hand_over(&mut self) -> bool {
+        if !std::mem::take(&mut self.held) {
+            return false;
+        }
+        if self.stretch.is_some() {
+            self.stretch = Some(Stretch::default());
+        }
+        self.advance(0, 0)
     }
 
     pub fn set_sound(&mut self, sound: &Sound) {
@@ -284,6 +344,9 @@ impl Core {
             self.source.rate = rate;
             self.eq.set_rate(rate);
             self.limiter = Limiter::new(rate);
+            for processor in self.correction.iter_mut().chain(&mut self.chain) {
+                processor.set_rate(rate);
+            }
             if let Some(next) = &mut self.next {
                 next.seek(0.0, rate);
             }
@@ -299,6 +362,7 @@ impl Core {
     /// The stream to carry on with when the loaded one ends; `None` takes it back.
     pub fn prepare(&mut self, url: Option<String>, transition: Transition) {
         self.transition = transition;
+        self.held = false;
         self.next = url.map(|url| Stream::open(&self.source, url));
     }
 
@@ -316,9 +380,10 @@ impl Core {
             self.stretch = Some(Stretch::default());
         }
         (self.announced, self.waiting, self.ended) = (false, false, false);
+        self.held = false;
         self.eq.reset();
         self.limiter.reset();
-        for processor in &mut self.chain {
+        for processor in self.correction.iter_mut().chain(&mut self.chain) {
             processor.reset();
         }
     }
@@ -369,8 +434,18 @@ impl Core {
             .unwrap_or(0.0)
     }
 
+    /// The stream played to its end; Play starts it over.
+    pub fn has_ended(&self) -> bool {
+        self.ended
+    }
+
     pub fn is_playing(&self) -> bool {
         self.playing
+    }
+
+    /// The sample rate of the loaded stream, once its headers are read.
+    pub fn source_rate(&self) -> Option<u32> {
+        self.current.as_ref().and_then(|c| c.source_rate)
     }
 
     /// The headers of the loaded stream are not read yet.
@@ -389,7 +464,7 @@ impl Core {
     /// Frames the two Tracks are to overlap.
     fn fade_frames(&self) -> usize {
         let rate = f64::from(self.source.rate);
-        let Some(next) = &self.next else {
+        let Some(next) = self.next.as_ref().filter(|_| self.joins()) else {
             return 0;
         };
         // Never more than half of the one coming in.
@@ -405,7 +480,7 @@ impl Core {
     /// The beat-matched mix still ahead, with the frame of the current Track it starts
     /// at.
     fn mix_plan(&self) -> Option<(Plan, u64)> {
-        if !self.transition.auto_mix {
+        if !self.transition.auto_mix || !self.joins() {
             return None;
         }
         let current = self.current.as_ref()?;
@@ -564,6 +639,7 @@ impl Core {
                 self.fade_frames() * 2
             };
             let next_ready = self.next.as_ref().is_some_and(|n| !n.pending.is_empty());
+            let joins = self.joins();
             let Some(current) = &mut self.current else {
                 break;
             };
@@ -603,7 +679,7 @@ impl Core {
             filled += taken;
             current.ease_tempo(taken / 2, EASE, self.source.rate);
             // Straight on into the next one, with not a sample between.
-            if current.finished() && self.advance(filled / 2, 0) {
+            if joins && current.finished() && self.advance(filled / 2, 0) {
                 continue;
             }
             if taken == 0 {
@@ -655,12 +731,19 @@ impl Core {
             return 0;
         }
         let samples = self.paced(out);
+        let waits = self.next.is_some() && !self.joins();
         let Some(current) = &mut self.current else {
             return 0;
         };
         let frames = samples / 2;
         if frames > 0 {
-            let louder = self.eq.is_active() || self.normalize || self.fade.is_some();
+            let louder = self.eq.is_active()
+                || self.normalize
+                || self.fade.is_some()
+                || self.correction.iter().any(|p| p.boosts());
+            for processor in &mut self.correction {
+                processor.process(&mut out[..samples]);
+            }
             self.eq.process(&mut out[..samples]);
             for processor in &mut self.chain {
                 processor.process(&mut out[..samples]);
@@ -675,6 +758,8 @@ impl Core {
         } else if let Some(error) = current.failure.take() {
             self.playing = false;
             self.events.push(Event::Failed(error));
+        } else if current.decoded_all && waits {
+            self.held = true;
         } else if current.decoded_all {
             (self.playing, self.ended) = (false, true);
             self.events.push(Event::Ended);

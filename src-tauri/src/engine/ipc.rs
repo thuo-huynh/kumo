@@ -1,22 +1,36 @@
 //! The engine's commands. They are not `async`, so they arrive in the order sent.
 
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::Sender;
 use std::sync::{Arc, Mutex};
 
 use tauri::{AppHandle, Emitter, Manager, State};
 
 use super::analysis::Analysis;
-use super::core::Archive;
+use super::core::{Archive, Processor};
+use super::correction::{Correction, Selected};
+use super::crossfeed::Crossfeed;
 use super::http::{Http, NewUrl};
-use super::runtime::{self, Command};
-use super::sink::{CpalSink, Sink};
+use super::runtime::{self, Command, Setup};
+use super::sink::{self, CpalSink, Sink, Want};
 use super::sound::{Sound, Transition};
 use crate::error::{AppError, Code, Result};
+use crate::output::OutputDevice;
+use crate::settings::{AudioEngine, Settings};
 use crate::AppState;
 
 /// The engine thread, started by the first command.
 #[derive(Default)]
-pub struct Handle(Mutex<Option<Sender<Command>>>);
+pub struct Handle(Mutex<Option<Sender<Command>>>, Tone);
+
+/// What the processors are set to, changed from outside the engine thread.
+#[derive(Default, Clone)]
+struct Tone {
+    crossfeed: Arc<AtomicBool>,
+    correction: Selected,
+    /// The id of the output device in use.
+    device: Arc<Mutex<String>>,
+}
 
 fn new_url(app: AppHandle, old: String) -> NewUrl {
     Box::pin(async move {
@@ -60,14 +74,128 @@ impl Archive for Database {
 }
 
 fn start(app: AppHandle) -> Result<Sender<Command>> {
-    Ok(runtime::spawn(
-        Arc::new(network(&app)?),
-        Some(Box::new(Database(app.clone()))),
-        || Ok(Box::new(CpalSink::open()?) as Box<dyn Sink>),
-        move |report| {
-            let _ = app.emit("engine", report);
-        },
-    ))
+    let network = network(&app)?;
+    let settings = app.state::<AppState>().settings.get();
+    let tone = app.state::<Handle>().1.clone();
+    tone.crossfeed.store(settings.crossfeed, Ordering::Relaxed);
+    // The equalizer is the core's own, between these two.
+    let setup = Setup {
+        archive: Some(Box::new(Database(app.clone()))),
+        correction: vec![Box::new(Correction::new(tone.correction.clone())) as Box<dyn Processor>],
+        processors: vec![Box::new(Crossfeed::new(tone.crossfeed.clone())) as Box<dyn Processor>],
+    };
+    let tuned = app.clone();
+    let open = move |want: &Want| {
+        let (sink, device) = open(want)?;
+        *tuned
+            .state::<Handle>()
+            .1
+            .device
+            .lock()
+            .unwrap_or_else(|e| e.into_inner()) = device;
+        retune(&tuned);
+        Ok(sink)
+    };
+    let sender = runtime::spawn_with(Arc::new(network), setup, open, move |report| {
+        let _ = app.emit("engine", report);
+    });
+    let _ = sender.send(output_command(&settings));
+    Ok(sender)
+}
+
+/// The device and mode asked for, or the shared default when they cannot be had; with
+/// the id of the device opened.
+fn open(want: &Want) -> Result<(Box<dyn Sink>, String)> {
+    let device = want.device.as_deref();
+    #[cfg(windows)]
+    if want.exclusive {
+        match crate::win::exclusive::ExclusiveSink::open(device, want.rate) {
+            Ok(sink) => {
+                let id = sink.device().to_string();
+                return Ok((Box::new(sink), id));
+            }
+            Err(e) => tracing::warn!("exclusive mode: {e}"),
+        }
+    }
+    let sink = CpalSink::open(device)?;
+    let id = sink.device().to_string();
+    Ok((Box::new(sink), id))
+}
+
+/// Gives the device in use its headphone profile.
+pub fn retune(app: &AppHandle) {
+    let tone = &app.state::<Handle>().1;
+    let device = tone
+        .device
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .clone();
+    let profile = app
+        .state::<AppState>()
+        .library
+        .profile_for(&device)
+        .unwrap_or_else(|e| {
+            tracing::warn!("headphone profile: {e}");
+            None
+        });
+    let mut selected = tone.correction.lock().unwrap_or_else(|e| e.into_inner());
+    // The same profile read again is not a change.
+    if selected.as_deref() != profile.as_deref() {
+        *selected = profile;
+    }
+}
+
+fn output_command(settings: &Settings) -> Command {
+    Command::Output {
+        device: Some(settings.output_device.clone()).filter(|d| !d.is_empty()),
+        exclusive: settings.wasapi_exclusive,
+    }
+}
+
+/// Sends to the engine only if it was started.
+fn notify(app: &AppHandle, command: Command) {
+    let handle = app.state::<Handle>();
+    let sender = handle.0.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(sender) = sender.as_ref() {
+        let _ = sender.send(command);
+    }
+}
+
+/// Settings were saved, or devices came or went.
+pub fn apply(app: &AppHandle) {
+    let settings = app.state::<AppState>().settings.get();
+    app.state::<Handle>()
+        .1
+        .crossfeed
+        .store(settings.crossfeed, Ordering::Relaxed);
+    notify(app, output_command(&settings));
+}
+
+/// The output in use was unplugged. Sent from here, not by way of the WebView, so
+/// nothing is heard on the speakers in the meantime.
+#[cfg_attr(not(windows), allow(dead_code))]
+pub fn pause_now(app: &AppHandle) {
+    notify(app, Command::Pause);
+}
+
+/// The device the native engine was told to use; `None` when that engine is not in use.
+#[cfg_attr(not(windows), allow(dead_code))]
+pub fn chosen_device(app: &AppHandle) -> Option<String> {
+    let settings = app.state::<AppState>().settings.get();
+    Some(settings.output_device)
+        .filter(|d| settings.audio_engine == AudioEngine::Native && !d.is_empty())
+}
+
+#[tauri::command]
+pub fn engine_visualize(app: AppHandle, handle: State<Handle>, on: bool) -> Result<()> {
+    send(app, handle, Command::Visualize(on))
+}
+
+#[tauri::command]
+pub async fn output_devices() -> Result<Vec<OutputDevice>> {
+    tauri::async_runtime::spawn_blocking(sink::devices)
+        .await
+        .map_err(|e| AppError::new(Code::Internal, e.to_string()))?
 }
 
 fn send(app: AppHandle, handle: State<Handle>, command: Command) -> Result<()> {

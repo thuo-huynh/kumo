@@ -1,7 +1,8 @@
 //! Integrated loudness after ITU-R BS.1770: K-weighted, in overlapping 400 ms blocks,
 //! with the quiet ones gated out. Also the sample peak.
 
-use super::eq::Biquad;
+use super::biquad::Biquad;
+use crate::profile::{Filter, Kind};
 
 /// Volume normalization brings every Track to this, in LUFS.
 pub const TARGET: f64 = -14.0;
@@ -39,13 +40,21 @@ pub struct Meter {
 
 impl Meter {
     pub fn new(rate: u32) -> Self {
-        let mut shelf = Biquad::default();
-        shelf.high_shelf(rate, 1500.0, 4.0, std::f64::consts::FRAC_1_SQRT_2);
-        let mut highpass = Biquad::default();
-        highpass.highpass(rate, 38.0, 0.5);
+        let shelf = Filter {
+            kind: Kind::HighShelf,
+            hz: 1500.0,
+            gain_db: 4.0,
+            q: std::f64::consts::FRAC_1_SQRT_2,
+        };
+        let highpass = Filter {
+            kind: Kind::HighPass,
+            hz: 38.0,
+            gain_db: 0.0,
+            q: 0.5,
+        };
         Self {
-            shelf,
-            highpass,
+            shelf: Biquad::new(&shelf, rate),
+            highpass: Biquad::new(&highpass, rate),
             step: (rate as usize / 10).max(1),
             filled: 0,
             sum: 0.0,

@@ -93,3 +93,33 @@ Số duy nhất đo được trên Linux (máy cloud): giải mã Opus chạy 46
 - [ ] Để pause quá 6 giờ (URL hết hạn) rồi seek xa: phát tiếp đúng chỗ.
 - [ ] Proxy HTTP và SOCKS5: phát được bằng engine native.
 - [ ] Không có file âm thanh nào sinh ra trong thư mục dữ liệu hay `%TEMP%`.
+
+## Thiết bị ra và WASAPI exclusive (#70, #71)
+
+Chưa chạy trên Windows. Chọn engine native.
+
+- [ ] Danh sách thiết bị trong Settings đổi ngay khi cắm / rút USB, jack, Bluetooth.
+- [ ] Chọn một thiết bị khác mặc định: nhạc chuyển sang đó, đúng chỗ. Đổi mặc định của Windows: nhạc không chuyển.
+- [ ] Rút thiết bị đang dùng (chọn tay, và theo mặc định): pause, không lọt tiếng ra loa. Cắm lại thiết bị đã nhớ rồi Play: phát trên nó.
+- [ ] Đang phát trên điện thoại đã ghép, rút tai nghe của máy tính: điện thoại vẫn phát.
+- [ ] Bật exclusive: bài AAC (44,1 kHz) và Opus (48 kHz) làm thiết bị đổi đúng rate (xem DAC). Tiếng của ứng dụng khác im khi đang phát, có lại sau khi pause.
+- [ ] Thiết bị tắt "Allow applications to take exclusive control", hoặc đang bị ứng dụng khác giữ: phát shared mode và có thông báo.
+- [ ] Exclusive với thiết bị 16, 24 và 32 bit: không méo, không lách cách khi seek, pause, chuyển bài.
+
+## Visualizer (#90)
+
+Chưa đo CPU: cần Windows và âm thanh thật. Engine chỉ tính phổ (30 lần một giây, 48 dải) và giao diện chỉ vẽ khi Visualizer đang mở, đang phát, cửa sổ hiện và không bật giảm chuyển động. Đo như phần đầu file, engine native, cả cây process, CPU theo % một nhân trong 30 giây.
+
+| Trạng thái | CPU |
+| --- | --- |
+| Đang phát, không mở Visualizer | |
+| Spectrum | |
+| Ring | |
+| Wave | |
+| Aurora | |
+| Visualizer mở, pause (sau 5 giây) | |
+| Visualizer mở, thu nhỏ | |
+
+- [ ] Bốn kiểu vẽ theo Accent, khớp với tai nghe (không sớm hay trễ thấy rõ).
+- [ ] Mở thì cửa sổ toàn màn hình, đóng (nút hoặc Esc) thì về như cũ.
+- [ ] Bật "giảm chuyển động" của Windows: hình đứng yên.

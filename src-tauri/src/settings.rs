@@ -96,6 +96,12 @@ pub struct Settings {
     pub auto_mix: bool,
     /// Percent of normal speed; 0 means 100.
     pub playback_speed: u16,
+    /// The native engine's output device; empty follows Windows.
+    pub output_device: String,
+    /// WASAPI exclusive mode, native engine only.
+    pub wasapi_exclusive: bool,
+    /// Headphone crossfeed, native engine only.
+    pub crossfeed: bool,
 }
 
 /// Applies the stored fields one at a time, so a bad one cannot reset the others.

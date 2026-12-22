@@ -1,12 +1,18 @@
 import { listen } from "@tauri-apps/api/event";
 import { api, toApiError, type ErrorCode, type Transition } from "../lib/api";
+import i18n from "../lib/i18n";
+import { toast } from "../stores/ui";
 import type { AudioEngine, EngineEvent, EngineHandler } from "./engine";
+import { emitSpectrum } from "./spectrum";
 
 /** What the Rust engine says, on the "engine" event. */
 export interface EngineReport {
   /** Which load or seek it is about. */
   session: number;
-  type: EngineEvent;
+  /** "exclusiverefused" is about the output, not the stream: playback carries on. */
+  type: EngineEvent | "exclusiverefused" | "spectrum";
+  /** With "spectrum": levels from 0 to 1, low bands first. */
+  bands?: number[];
   position: number;
   duration: number;
   message?: string;
@@ -43,9 +49,11 @@ export class NativeAudioEngine implements AudioEngine {
   }
 
   private receive(report: EngineReport) {
+    if (report.type === "exclusiverefused") return toast(i18n.t("sound.exclusiveRefused"), "error");
     const next = report.type === "advanced" ? this.prepared.get(report.session) : undefined;
     // News about a stream or a position already left behind.
     if (next === undefined && report.session !== this.session) return;
+    if (report.type === "spectrum") return emitSpectrum(report.bands ?? []);
     if (next !== undefined) {
       this.prepared.clear();
       // A seek sent since has the engine reporting under its own, higher number.

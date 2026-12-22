@@ -8,6 +8,7 @@ import { Blocked, Proxy } from "../components/Network";
 import { ThemeStudio } from "../components/ThemeStudio";
 import { JamSettings } from "../components/Jam";
 import { RemoteSettings } from "../components/Remote";
+import { OutputSettings } from "../components/Output";
 import { Updates } from "../components/Updates";
 import { SPEEDS, speedOf } from "../lib/speed";
 import { ACTIONS, bindings, combo, type Action } from "../lib/shortcuts";
@@ -224,6 +225,7 @@ export default function Settings() {
         </select>
       </label>
       <Equalizer />
+      <OutputSettings />
       <Toggle name="sponsorBlock" label={t("settings.sponsorBlock")} />
       <Toggle name="skipExplicit" label={t("settings.skipExplicit")} />
       <Blocked />
