@@ -280,7 +280,7 @@ fn device_name(user_agent: &str) -> &'static str {
 }
 
 /// The only addresses a phone's audio may be fetched from.
-fn playable(url: &str) -> bool {
+pub(crate) fn playable(url: &str) -> bool {
     url::Url::parse(url).is_ok_and(|u| {
         u.scheme() == "https"
             && u.host_str()

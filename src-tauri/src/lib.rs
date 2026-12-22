@@ -1,5 +1,6 @@
 pub mod accent;
 pub mod backup;
+pub mod cast;
 pub mod catalog;
 mod commands;
 pub mod covers;
@@ -17,8 +18,8 @@ pub mod model;
 pub mod output;
 pub mod proxy;
 pub mod queues;
-pub mod rules;
 pub mod remote;
+pub mod rules;
 pub mod settings;
 pub mod sponsor;
 pub mod stats;
@@ -192,6 +193,7 @@ pub fn run() {
             let remote =
                 remote::commands::Remote::new(app.handle(), &app.state::<AppState>().data_dir);
             app.manage(remote);
+            app.manage(cast::commands::Casting::default());
             let relayed = app.state::<AppState>().relay.is_some();
             app.manage(jam::commands::new(app.handle(), relayed));
             let handle = app.handle().clone();

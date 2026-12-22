@@ -142,6 +142,10 @@ _Avoid_: Web remote, companion app
 Trình duyệt đã quét mã ghép của Kumo và còn quyền dùng Phone remote cho đến khi bị thu hồi.
 _Avoid_: Client, session
 
+**Cast device**:
+Loa hoặc TV trong cùng mạng nội bộ (Chromecast, Android TV, DLNA, Sonos) mà Kumo đang hoặc có thể phát ra; Queue vẫn do Player của Kumo giữ.
+_Avoid_: Receiver, renderer, output device (đó là thiết bị âm thanh của máy)
+
 **Jam**:
 Phòng nghe chung: host phát và quyết định, khách nghe theo và đề nghị thêm Track.
 _Avoid_: Party, listen along, group session

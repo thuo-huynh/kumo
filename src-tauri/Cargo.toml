@@ -50,6 +50,9 @@ rumqttc = { version = "0.25", features = ["proxy"] }
 ring = "0.17"
 futures-util = "0.3"
 rustls-native-certs = "0.8"
+tokio-rustls = "0.26"
+mdns-sd = "0.23.1"
+roxmltree = "0.21.3"
 
 [profile.release]
 lto = "thin"

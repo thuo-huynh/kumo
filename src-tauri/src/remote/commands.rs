@@ -39,10 +39,10 @@ impl Assets for Bundle {
     }
 }
 
-struct Media(reqwest::Client);
+pub(crate) struct Media(reqwest::Client);
 
 impl Media {
-    fn new() -> Result<Self> {
+    pub(crate) fn new() -> Result<Self> {
         // Redirects stay on the media hosts.
         let redirects = reqwest::redirect::Policy::custom(|attempt| {
             let url = attempt.url();
@@ -105,7 +105,7 @@ impl Upstream for Media {
 
 /// This machine's address on the network it reaches the world through. Connecting a UDP
 /// socket only picks a route; nothing is sent.
-fn lan_address() -> Result<IpAddr> {
+pub(crate) fn lan_address() -> Result<IpAddr> {
     let find = || -> std::io::Result<IpAddr> {
         let socket = UdpSocket::bind("0.0.0.0:0")?;
         socket.connect("192.0.2.1:9")?;
@@ -118,7 +118,7 @@ fn lan_address() -> Result<IpAddr> {
 }
 
 pub struct Remote {
-    hub: Arc<Hub>,
+    pub(crate) hub: Arc<Hub>,
     server: tokio::sync::Mutex<Option<Server>>,
 }
 

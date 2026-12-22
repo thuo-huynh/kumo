@@ -45,6 +45,11 @@ export class OutputEngine implements AudioEngine {
     if (this.wanted) next.play().catch(() => this.emit("error"));
   }
 
+  /** Comes back to this computer, but only if `engine` is where the sound is. */
+  leave(engine: AudioEngine) {
+    if (this.active === engine) this.use();
+  }
+
   load(url: string) {
     this.url = url;
     this.active.load(url);
@@ -99,7 +104,7 @@ export interface AudioReport {
   duration: number;
 }
 
-/** The audio element on a paired phone, driven through Rust. */
+/** An audio output driven through Rust: a paired phone, or a cast device. */
 export class RemoteEngine implements AudioEngine {
   /** Starts from the clock, so a report from before a reload never matches. */
   private loadId = Date.now();
@@ -110,7 +115,10 @@ export class RemoteEngine implements AudioEngine {
   private error = "";
   private handlers = new Map<EngineEvent, () => void>();
 
-  constructor(private send: (message: DeskAudio) => Promise<void>) {}
+  constructor(
+    private send: (message: DeskAudio) => Promise<void>,
+    private failure = "The phone could not play this audio",
+  ) {}
 
   private post(message: DeskAudio) {
     this.send(message).catch((error) => {
@@ -123,7 +131,7 @@ export class RemoteEngine implements AudioEngine {
     if (report.loadId !== this.loadId) return;
     this.position = report.position;
     this.duration = report.duration;
-    if (report.event === "error") this.error = "The phone could not play this audio";
+    if (report.event === "error") this.error = this.failure;
     this.handlers.get(report.event)?.();
   }
 
