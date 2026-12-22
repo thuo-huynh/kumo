@@ -2,6 +2,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { api, toApiError } from "../lib/api";
+import { loadBlocks } from "../lib/blocks";
 import { loadSettings } from "../stores/settings";
 import { toast } from "../stores/ui";
 import { secondaryButton } from "./ui";
@@ -17,6 +18,7 @@ export function Backup() {
     try {
       await api.restoreBackup(new Uint8Array(await chosen.arrayBuffer()));
       await loadSettings();
+      await loadBlocks();
       await client.invalidateQueries();
       toast(t("backup.restored"));
     } catch (error) {
