@@ -15,6 +15,7 @@ pub mod proxy;
 pub mod settings;
 pub mod sponsor;
 pub mod stream;
+mod system_media;
 pub mod upcoming;
 mod update;
 #[cfg(windows)]

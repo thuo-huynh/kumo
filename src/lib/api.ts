@@ -213,6 +213,17 @@ export interface LyricsCandidate {
   synced: boolean;
 }
 
+/** What the media flyout shows for the native engine. */
+export interface NowPlayingInfo {
+  title: string;
+  artists: string;
+  album: string;
+  coverUrl?: string;
+  playing: boolean;
+  position: number;
+  duration: number;
+}
+
 export interface StreamInfo {
   url: string;
   mimeType: string;
@@ -308,6 +319,7 @@ export const api = {
   enginePause: () => call<void>("engine_pause"),
   engineSeek: (seconds: number, session: number) => call<void>("engine_seek", { seconds, session }),
   engineVolume: (volume: number) => call<void>("engine_volume", { volume }),
+  mediaControls: (now: NowPlayingInfo | null) => call<void>("media_controls", { now }),
   accentFromCover: (coverUrl: string, mode: "dark" | "light") =>
     call<Accent>("accent_from_cover", { coverUrl, mode }),
 };

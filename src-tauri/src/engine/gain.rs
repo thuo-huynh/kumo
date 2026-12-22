@@ -16,6 +16,11 @@ impl Gain {
         }
     }
 
+    /// The next frames do not follow the last ones: fade in, so the joint never clicks.
+    pub fn restart(&mut self) {
+        self.current = 0.0;
+    }
+
     pub fn is_silent(&self) -> bool {
         self.current == 0.0
     }

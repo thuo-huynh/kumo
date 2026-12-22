@@ -538,5 +538,6 @@ pub fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static 
         crate::engine::ipc::engine_pause,
         crate::engine::ipc::engine_seek,
         crate::engine::ipc::engine_volume,
+        crate::system_media::media_controls,
     ]
 }

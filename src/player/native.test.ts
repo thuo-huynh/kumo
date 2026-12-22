@@ -19,6 +19,7 @@ const webview = () => {
     load: (url: string) => void (told.url = url),
     play: async () => void (told.playing = true),
     pause: () => void (told.playing = false),
+    release: () => void (told.url = ""),
     seek: (sec: number) => void (told.position = sec),
     setVolume: () => {},
     setMuted: () => {},
@@ -87,8 +88,10 @@ describe("the native engine behind the Player", () => {
     await flush();
     expect(html.told).toEqual({ url: "u:a", playing: true, position: 30 });
     expect(sent().at(-1)?.[0]).toBe("engine_pause");
-    // The one switched away from no longer moves the Player.
+    // The one switched away from no longer moves the Player, and lets go.
     report({ type: "ended" });
     expect(state().queue.position).toBe(0);
+    engine.select("native");
+    expect(html.told.url).toBe("");
   });
 });

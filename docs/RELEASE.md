@@ -1,5 +1,9 @@
 # Phát hành và tự cập nhật
 
+## Công cụ build trên Windows
+
+Ngoài Rust và Node: **cmake** (Visual Studio Build Tools, mục "C++ CMake tools for Windows", hoặc cài riêng và thêm vào PATH) để build libopus cho engine native (ADR-0006).
+
 ## Làm một lần: tạo khoá ký
 
 ```powershell

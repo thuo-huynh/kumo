@@ -66,6 +66,7 @@ fn feed<T: SizedSample + FromSample<f32>>(
     let asked = controls.flush_asked.load(Ordering::Acquire);
     if controls.flush_done.load(Ordering::Relaxed) != asked {
         while ring.pop().is_ok() {}
+        gain.restart();
         controls.flush_done.store(asked, Ordering::Release);
     }
     let paused = controls.paused.load(Ordering::Relaxed);

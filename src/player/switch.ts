@@ -53,6 +53,7 @@ export class SwitchableEngine implements AudioEngine {
     if (old) {
       position = old.getPosition();
       old.pause();
+      old.release?.();
     }
     this.kind = kind;
     if (!this.url) return;

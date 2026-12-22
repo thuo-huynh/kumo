@@ -12,6 +12,25 @@ Spike của #61 không chạy được trên Windows (môi trường cloud Linux
 - **Đường ra**: `cpal` 0.18 (WASAPI shared trên Windows) sau một interface đầu ra.
 - **WASAPI exclusive**: cpal không mở chế độ exclusive. Dự kiến thêm một đầu ra thứ hai bằng crate `wasapi` 0.28 (có exclusive) sau cùng interface. Chưa viết, chưa kiểm chứng.
 
+## Cấu trúc engine (`src-tauri/src/engine`)
+
+- **Core** (`core.rs`): đồng bộ, không có thread hay thiết bị. Nhận lệnh, trả khung âm thanh stereo và event. Đây là seam để test.
+- **Deck** (`deck.rs`): một lần giải mã + đổi sample rate trên thread riêng, nên chờ mạng không chặn lệnh hay âm thanh. Seek là bỏ deck cũ, mở deck mới.
+- **Media** (`media.rs`): byte của một stream trong RAM; thread tải riêng; xin URL mới khi bị 403 / 410, mở lại đúng vị trí nếu bản mã hoá khác độ dài.
+- **Runtime + Sink**: thread engine đẩy khung vào ring lock-free (200 ms); callback âm thanh chỉ đọc ring và atomic.
+- **Media keys**: engine native không có phần tử `<audio>` nên Media Session của WebView không hoạt động; Kumo dùng System Media Transport Controls (`win/smtc.rs`).
+
+Chỗ để thêm tiếp:
+
+| Tính năng | Chỗ gắn |
+| --- | --- |
+| EQ, crossfeed | `Processor` trong `Core` |
+| Visualizer | `Processor` chỉ đọc; khung đi trước tai khoảng 200 ms |
+| Normalization, gapless, crossfade | `Core` giữ thêm deck thứ hai, gain theo deck |
+| Tốc độ | trong `Deck`, trước đổi sample rate |
+| Chọn thiết bị, WASAPI exclusive | `Sink` |
+| Phân tích BPM / key | dùng `Decode` trên `Media`, không cần đầu ra |
+
 ## So sánh decoder Opus
 
 WebM-Opus 48 kHz stereo 30 giây (sine trộn nhiễu hồng, `ffmpeg -c:a libopus -b:a 160k -dash 1`), bản release, máy cloud Linux 4 nhân dùng chung. Chuẩn so là bản giải mã của ffmpeg/libopus.
