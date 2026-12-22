@@ -59,8 +59,12 @@ Thành phần sở hữu Queue và trạng thái phát (đang phát, tạm dừn
 _Avoid_: Engine, audio engine (đó là thành phần phát âm thanh)
 
 **Queue** (Hàng đợi):
-Danh sách Track sẽ được phát, luôn có đúng một Track hiện tại trừ khi rỗng; người dùng thay đổi được thứ tự, thêm hoặc bỏ Track.
+Danh sách Track sẽ được phát, luôn có đúng một Track hiện tại trừ khi rỗng; người dùng thay đổi được thứ tự, thêm hoặc bỏ Track. Người dùng giữ được tối đa 10 Queue, mỗi Queue có vị trí, Shuffle và Repeat riêng, còn nguyên sau khi mở lại Kumo.
 _Avoid_: Playlist phát, danh sách phát
+
+**Active queue**:
+Queue duy nhất đang được Player phát và điều khiển; media keys, Mini player và mọi điều khiển đều tác động lên nó.
+_Avoid_: Queue hiện tại (dễ nhầm với Track hiện tại)
 
 **Play next**:
 Chèn Track vào ngay sau Track hiện tại trong Queue.

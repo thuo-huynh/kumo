@@ -5,10 +5,13 @@ import * as q from "../lib/queue";
 import { dataApi } from "../lib/data";
 import { HtmlAudioEngine, type AudioEngine } from "./engine";
 import { createListenTracker, type Play } from "./listen";
+import { MAX_QUEUES, newSlot, singleQueue, snapshot, type Queues, type QueueSlot } from "./slots";
+
+export { singleQueue };
 
 export type PlayerStatus = "idle" | "loading" | "playing" | "paused" | "error";
 
-export interface PlayerState {
+export interface PlayerState extends Queues {
   queue: q.QueueState;
   status: PlayerStatus;
   volume: number;
@@ -28,6 +31,13 @@ export interface PlayerState {
   removeAt(position: number): void;
   jumpTo(position: number): void;
   retry(): void;
+  /** Adds an empty Queue and switches to it; nothing past ten. */
+  newQueue(): void;
+  switchQueue(id: string): void;
+  /** The last Queue stays. */
+  deleteQueue(id: string): void;
+  /** Takes over the Queues saved earlier, stopped where they were. */
+  restoreQueues(saved: QueueSlot[], active: string): void;
 }
 
 type Resolve = (videoId: string, fresh?: boolean) => Promise<StreamInfo>;
@@ -50,6 +60,10 @@ export function createPlayer(
     /** The stream for the current Track is in the engine. */
     let loaded = false;
     let prefetched = false;
+    /** The current Track waits, not loaded, until Play is pressed. */
+    let parked = false;
+    /** Where the Track being loaded is to start. */
+    let startAt = 0;
     const listen = createListenTracker(record);
 
     const fail = (error: unknown) => {
@@ -68,15 +82,17 @@ export function createPlayer(
       });
     };
 
-    const load = async (fresh = false) => {
+    const load = async (fresh = false, { at = 0 } = {}) => {
       const track = q.currentTrack(get().queue);
       const mine = ++generation;
       loaded = false;
       prefetched = false;
+      parked = false;
+      startAt = at;
       engine.pause();
       // A retry of the same Track carries on the same listen.
       if (!fresh) listen.end(false);
-      useProgress.setState({ positionSec: 0, durationSec: track?.durationSec ?? 0 });
+      useProgress.setState({ positionSec: at, durationSec: track?.durationSec ?? 0 });
       if (!track) {
         wantPlay = false;
         set({ status: "idle", error: null });
@@ -88,6 +104,7 @@ export function createPlayer(
         const stream = await resolve(track.videoId, fresh);
         if (mine !== generation) return;
         engine.load(stream.url);
+        if (startAt > 0) engine.seek(startAt);
         loaded = true;
         if (wantPlay) start();
         else set({ status: "paused" });
@@ -95,6 +112,31 @@ export function createPlayer(
         if (mine === generation) fail(error);
       }
     };
+
+    /** Shows the current Track stopped at `at`, without fetching anything. */
+    const park = (at: number) => {
+      const track = q.currentTrack(get().queue);
+      if (!track) return void load();
+      generation++;
+      loaded = false;
+      wantPlay = false;
+      parked = true;
+      engine.pause();
+      listen.end(false);
+      useProgress.setState({ positionSec: at, durationSec: track.durationSec });
+      set({ status: "paused", error: null });
+    };
+
+    /** Makes `slot` the live Queue; it keeps playing if something was. */
+    const activate = (slot: QueueSlot) => {
+      const { status } = get();
+      const playing = status === "playing" || (status === "loading" && wantPlay);
+      set({ activeQueue: slot.id, queue: slot.queue });
+      if (playing) void load(false, { at: slot.positionSec });
+      else park(slot.positionSec);
+    };
+
+    const current = () => snapshot(get(), get().queue, useProgress.getState().positionSec);
 
     /** `step` repeated past Tracks to skip; unchanged when nothing ahead can play. */
     const passing = (queue: q.QueueState, step: (s: q.QueueState) => q.QueueState) => {
@@ -146,7 +188,11 @@ export function createPlayer(
     });
     engine.on("durationchange", () => loaded && syncProgress());
     engine.on("loadedmetadata", () => loaded && syncProgress());
-    engine.on("playing", () => loaded && set({ status: "playing", error: null }));
+    engine.on("playing", () => {
+      if (!loaded) return;
+      startAt = 0;
+      set({ status: "playing", error: null });
+    });
     engine.on("waiting", () => loaded && wantPlay && set({ status: "loading" }));
     engine.on("error", () => loaded && fail({ code: "stream", message: engine.getError() || "Audio playback failed" }));
     engine.on("ended", () => {
@@ -177,7 +223,36 @@ export function createPlayer(
       volume: 1,
       muted: false,
       error: null,
+      ...singleQueue(),
 
+      newQueue() {
+        if (get().queues.length >= MAX_QUEUES) return;
+        const slot = newSlot();
+        set({ queues: [...current(), slot] });
+        activate(slot);
+      },
+      switchQueue(id) {
+        const queues = current();
+        const slot = queues.find((s) => s.id === id);
+        if (!slot || id === get().activeQueue) return;
+        set({ queues });
+        activate(slot);
+      },
+      deleteQueue(id) {
+        const { queues, activeQueue } = get();
+        const at = queues.findIndex((s) => s.id === id);
+        if (at < 0 || queues.length === 1) return;
+        const rest = current().filter((s) => s.id !== id);
+        set({ queues: rest });
+        if (id === activeQueue) activate(rest[Math.min(at, rest.length - 1)]);
+      },
+      restoreQueues(saved, active) {
+        const slot = saved.find((s) => s.id === active);
+        if (!slot) return;
+        wantPlay = false;
+        set({ queues: saved, activeQueue: slot.id, queue: slot.queue });
+        park(slot.positionSec);
+      },
       playQueue(tracks, startIndex = 0, options) {
         const { shuffle, repeat } = get().queue;
         const wanted = options?.shuffle ?? shuffle;
@@ -201,6 +276,7 @@ export function createPlayer(
           set({ status: "paused" });
         } else if (status === "paused") {
           wantPlay = true;
+          if (parked) return void load(false, { at: useProgress.getState().positionSec });
           if (!loaded) {
             set({ status: "loading" });
             return;
@@ -212,6 +288,7 @@ export function createPlayer(
         }
       },
       seek(sec) {
+        if (parked) return useProgress.setState({ positionSec: sec });
         if (!loaded) return;
         engine.seek(sec);
         listen.seek(sec);
@@ -276,7 +353,7 @@ export function createPlayer(
         void load();
       },
       retry() {
-        void load(true);
+        void load(true, { at: startAt });
       },
     };
   });

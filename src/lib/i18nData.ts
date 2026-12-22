@@ -2,6 +2,7 @@
 import i18n from "./i18n";
 
 const vi = {
+  queues: { name: "Queue {{n}}", new: "Queue mới", delete: "Đóng Queue này" },
   history: {
     title: "Lịch sử nghe",
     private: "Private session",
@@ -19,6 +20,7 @@ const vi = {
 };
 
 const en: typeof vi = {
+  queues: { name: "Queue {{n}}", new: "New Queue", delete: "Close this Queue" },
   history: {
     title: "Listening history",
     private: "Private session",

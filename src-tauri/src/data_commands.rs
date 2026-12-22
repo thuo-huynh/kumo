@@ -4,6 +4,7 @@ use tauri::State;
 
 use crate::error::Result;
 use crate::history::Play;
+use crate::queues::SavedQueue;
 use crate::AppState;
 
 #[tauri::command]
@@ -24,4 +25,19 @@ pub fn history_private_get(state: State<AppState>) -> bool {
 #[tauri::command]
 pub fn history_private_set(state: State<AppState>, on: bool) {
     state.history.set_private(on);
+}
+
+#[tauri::command]
+pub fn queues_load(state: State<AppState>) -> Result<Vec<SavedQueue>> {
+    state.library.queues()
+}
+
+#[tauri::command]
+pub fn queues_save(state: State<AppState>, queues: Vec<SavedQueue>) -> Result<()> {
+    state.library.save_queues(&queues)
+}
+
+#[tauri::command]
+pub fn queues_position(state: State<AppState>, id: String, position_sec: f64) -> Result<()> {
+    state.library.save_queue_position(&id, position_sec)
 }

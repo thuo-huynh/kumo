@@ -19,6 +19,7 @@ import i18n from "./lib/i18n";
 import "./lib/i18nData";
 import { usePasteLink } from "./lib/usePasteLink";
 import { useShortcuts } from "./lib/useShortcuts";
+import { useQueueStorage } from "./player/persist";
 import { usePlayer } from "./player/store";
 import { toast, useUi } from "./stores/ui";
 
@@ -49,6 +50,7 @@ export function Shell() {
   useShortcuts();
   usePasteLink();
   useMiniWindow();
+  useQueueStorage();
   const playbackError = usePlayer((s) => (s.status === "error" ? s.error : null));
   useEffect(() => {
     // Not `t`: it changes with the language, which would repeat the toast.

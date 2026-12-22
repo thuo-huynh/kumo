@@ -1,11 +1,25 @@
 /** The IPC for the user's own listening data; the rest of the door is in `api.ts`. */
 import { call } from "./api";
 import type { Play } from "../player/listen";
+import type { QueueState } from "./queue";
+
+export interface SavedQueue {
+  id: string;
+  active: boolean;
+  positionSec: number;
+  state: QueueState;
+}
+
+/** Fired after a backup replaced the database, so what is in memory is loaded again. */
+export const RESTORED = "kumo:restored";
 
 /** Fired after a listen is written, so open views can load it. */
 export const HISTORY_CHANGED = "kumo:history";
 
 export const dataApi = {
+  loadQueues: () => call<SavedQueue[]>("queues_load").then((saved) => saved ?? []),
+  saveQueues: (queues: SavedQueue[]) => call<void>("queues_save", { queues }),
+  saveQueuePosition: (id: string, positionSec: number) => call<void>("queues_position", { id, positionSec }),
   recordPlay: (play: Play) =>
     call<void>("history_record", { play }).then(
       () => void window.dispatchEvent(new Event(HISTORY_CHANGED)),

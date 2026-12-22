@@ -13,6 +13,7 @@ pub mod lyrics;
 pub mod model;
 pub mod output;
 pub mod proxy;
+pub mod queues;
 pub mod settings;
 pub mod sponsor;
 pub mod stream;

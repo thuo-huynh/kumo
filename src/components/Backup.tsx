@@ -3,6 +3,7 @@ import { useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { api, toApiError } from "../lib/api";
 import { loadBlocks } from "../lib/blocks";
+import { RESTORED } from "../lib/data";
 import { loadSettings } from "../stores/settings";
 import { toast } from "../stores/ui";
 import { secondaryButton } from "./ui";
@@ -19,6 +20,7 @@ export function Backup() {
       await api.restoreBackup(new Uint8Array(await chosen.arrayBuffer()));
       await loadSettings();
       await loadBlocks();
+      window.dispatchEvent(new Event(RESTORED));
       await client.invalidateQueries();
       toast(t("backup.restored"));
     } catch (error) {
