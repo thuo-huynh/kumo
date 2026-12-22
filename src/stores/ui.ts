@@ -19,6 +19,9 @@ export const useUi = create(() => ({
   mini: null as MiniSize | null,
   /** The Track waiting for the "add to Library playlist" dialog. */
   addingTrack: null as Track | null,
+  /** The Track whose audio is being changed. */
+  sourceTrack: null as Track | null,
+  creditsTrack: null as Track | null,
 }));
 
 export function toast(text: string, tone: Toast["tone"] = "info") {

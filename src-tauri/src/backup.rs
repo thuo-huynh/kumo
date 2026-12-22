@@ -22,8 +22,12 @@ pub fn export(library: &LibraryRepo, settings: &SettingsRepo, dir: &Path) -> Res
     library.copy_to(&path)?;
     let db = Connection::open(&path)?;
     db.execute_batch("CREATE TABLE backup_settings (json TEXT NOT NULL)")?;
-    let json = serde_json::to_string(&settings.get())
-        .map_err(|e| AppError::new(Code::Internal, e.to_string()))?;
+    // A proxy password has no place in a file the user may pass around.
+    let json = serde_json::to_string(&Settings {
+        proxy: String::new(),
+        ..settings.get()
+    })
+    .map_err(|e| AppError::new(Code::Internal, e.to_string()))?;
     db.execute("INSERT INTO backup_settings VALUES (?1)", params![json])?;
     Ok(path)
 }
@@ -44,7 +48,10 @@ pub fn restore(
     std::fs::write(&path, bytes)?;
     let result = read(library, &path);
     let _ = std::fs::remove_file(&path);
-    let restored = result?;
+    let restored = Settings {
+        proxy: settings.get().proxy,
+        ..result?
+    };
     settings.set(&restored)?;
     Ok(restored)
 }

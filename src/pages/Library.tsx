@@ -8,6 +8,7 @@ import { Grid } from "../components/Card";
 import { Cover } from "../components/Cover";
 import { updateSettings, useSettings } from "../stores/settings";
 import { DeleteDialog, NameDialog } from "../components/dialogs";
+import { Upcoming } from "../components/Upcoming";
 import { Empty } from "../components/PageState";
 import { menuContent, menuItem, PageTitle, primaryButton, secondaryButton, Tip } from "../components/ui";
 import MoreIcon from "../assets/icons/more.svg?react";
@@ -177,12 +178,15 @@ function Artists() {
   const artists = useFollowedArtists().data ?? [];
   if (!artists.length) return <Empty text={t("library.emptyArtists")} />;
   return (
-    <Saved
-      items={artists.map((a) => ({ type: "artist" as const, ...a }))}
-      name={(a) => a.name}
-      creator={(a) => a.name}
-      to={(a) => `/artist/${a.channelId}`}
-    />
+    <>
+      <Saved
+        items={artists.map((a) => ({ type: "artist" as const, ...a }))}
+        name={(a) => a.name}
+        creator={(a) => a.name}
+        to={(a) => `/artist/${a.channelId}`}
+      />
+      <Upcoming artists={artists} />
+    </>
   );
 }
 

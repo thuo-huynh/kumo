@@ -58,7 +58,9 @@ function Bar({
 /** The only part that re-renders every second. */
 export function Progress() {
   const { t } = useTranslation();
-  const { positionSec, durationSec } = useProgress();
+  // Whole seconds: each redraw costs a full frame, and the engine ticks four times a second.
+  const positionSec = useProgress((s) => Math.floor(s.positionSec));
+  const durationSec = useProgress((s) => s.durationSec);
   const [drag, setDrag] = useState<number | null>(null);
   const shown = drag ?? positionSec;
   return (

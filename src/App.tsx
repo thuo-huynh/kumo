@@ -4,11 +4,13 @@ import { useEffect } from "react";
 import { createHashRouter, Outlet, useLocation, type RouteObject } from "react-router";
 import { AddToPlaylistDialog } from "./components/dialogs";
 import { CommandPalette } from "./components/CommandPalette";
+import { CreditsDialog } from "./components/CreditsDialog";
 import { MiniPlayer, useMiniWindow } from "./components/MiniPlayer";
 import { NowPlaying } from "./components/NowPlaying";
 import { PlayerBar } from "./components/PlayerBar";
 import { QueuePanel } from "./components/QueuePanel";
 import { Sidebar } from "./components/Sidebar";
+import { SourceDialog } from "./components/SourceDialog";
 import { Welcome } from "./components/Welcome";
 import { Skeleton } from "./components/PageState";
 import { useAccentFromCover } from "./lib/accent";
@@ -68,6 +70,8 @@ export function Shell() {
         <PlayerBar />
       </div>
       <AddToPlaylistDialog />
+      <SourceDialog />
+      <CreditsDialog />
       <CommandPalette />
       <Welcome />
       <Toaster />

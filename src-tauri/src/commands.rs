@@ -2,18 +2,19 @@
 
 use serde::{de::DeserializeOwned, Serialize};
 use tauri::{Manager, State};
-use tauri_plugin_notification::NotificationExt;
 
 use crate::accent::{self, Accent, Mode};
 use crate::backup;
 use crate::catalog::Filter;
+use crate::credits::{self, Credits};
 use crate::error::{AppError, Code, Result};
-use crate::library::{Playlist, PlaylistPage};
+use crate::library::{Block, Playlist, PlaylistPage};
 use crate::lyrics::{self, Candidate, Lyrics};
 use crate::model::*;
 use crate::settings::Settings;
 use crate::sponsor::{self, Segment};
 use crate::stream::StreamInfo;
+use crate::upcoming::{self, Upcoming};
 use crate::AppState;
 
 /// A cached page older than this is not shown, even while offline.
@@ -96,7 +97,8 @@ async fn stream_resolve(
     fresh: Option<bool>,
 ) -> Result<StreamInfo> {
     let id = required(&video_id, "videoId")?;
-    let result = state.streams.resolve(id, fresh.unwrap_or(false)).await;
+    let source = state.library.source_of(id)?;
+    let result = state.streams.resolve(&source, fresh.unwrap_or(false)).await;
     if let Err(error) = &result {
         tracing::warn!(video_id = id, "playback failed: {error:?}");
     }
@@ -196,25 +198,148 @@ fn library_followed_artists_list(state: State<AppState>) -> Result<Vec<ArtistSum
 }
 
 #[tauri::command]
+fn source_get(state: State<AppState>, video_id: String) -> Result<String> {
+    state.library.source_of(required(&video_id, "videoId")?)
+}
+
+#[tauri::command]
+fn source_set(state: State<AppState>, video_id: String, source_id: Option<String>) -> Result<()> {
+    let source = match &source_id {
+        Some(source) => Some(required(source, "sourceId")?),
+        None => None,
+    };
+    state
+        .library
+        .set_source(required(&video_id, "videoId")?, source)
+}
+
+#[tauri::command]
+fn blocks_list(state: State<AppState>) -> Result<Vec<Block>> {
+    state.library.blocks()
+}
+
+#[tauri::command]
+fn block_add(
+    state: State<AppState>,
+    kind: String,
+    id: String,
+    name: String,
+    days: Option<u32>,
+) -> Result<()> {
+    state.library.block(&kind, &id, &name, days)
+}
+
+#[tauri::command]
+fn block_remove(state: State<AppState>, kind: String, id: String) -> Result<()> {
+    state.library.unblock(&kind, &id)
+}
+
+#[tauri::command]
+async fn song_credits(video_id: String) -> Result<Option<Credits>> {
+    credits::fetch(required(&video_id, "videoId")?).await
+}
+
+/// One artist a call: MusicBrainz asks for a second between requests.
+#[tauri::command]
+async fn upcoming_releases(state: State<'_, AppState>, artist: String) -> Result<Vec<Upcoming>> {
+    upcoming::fetch(&state.web, required(&artist, "artist")?).await
+}
+
+#[tauri::command]
+async fn update_check(app: tauri::AppHandle) -> Result<Option<crate::update::Available>> {
+    crate::update::check(&app).await
+}
+
+#[tauri::command]
+async fn update_install(app: tauri::AppHandle) -> Result<()> {
+    crate::update::install(&app).await
+}
+
+#[tauri::command]
 fn settings_get(state: State<AppState>) -> Settings {
     state.settings.get()
 }
 
 #[tauri::command]
 fn settings_set(app: tauri::AppHandle, state: State<AppState>, settings: Settings) -> Result<()> {
+    let upstream = match settings.proxy.as_str() {
+        "" => None,
+        value => Some(crate::proxy::parse(value)?),
+    };
     state.settings.set(&settings)?;
+    // Another proxy applies at once; turning one on or off needs a restart.
+    if let (Some(relay), Some(upstream)) = (&state.relay, upstream) {
+        relay.set(upstream);
+    }
     // Saved either way: a tray or autostart problem must not lose the choice.
     crate::desktop::apply(&app, &settings).map_err(|e| AppError::new(Code::Internal, e))
 }
 
-/// A Windows notification for the Track that just started.
 #[tauri::command]
-fn notify_track(app: tauri::AppHandle, title: String, artists: String) -> Result<()> {
-    app.notification()
-        .builder()
-        .title(title)
-        .body(artists)
-        .show()
+async fn proxy_test(proxy: String) -> Result<()> {
+    crate::proxy::test(&proxy, "www.youtube.com", 443).await
+}
+
+/// A notification for the Track that just started, with its cover where possible.
+#[tauri::command]
+async fn notify_track(
+    app: tauri::AppHandle,
+    state: State<'_, AppState>,
+    title: String,
+    artists: String,
+    cover_url: Option<String>,
+) -> Result<()> {
+    let internal = |e: String| AppError::new(Code::Internal, e);
+    #[cfg(windows)]
+    {
+        let cover = match cover_url {
+            Some(url) => toast_cover(&state, &url).await.ok(),
+            None => None,
+        };
+        crate::win::toast::show(&title, &artists, cover.as_deref()).map_err(internal)?;
+    }
+    #[cfg(not(windows))]
+    {
+        use tauri_plugin_notification::NotificationExt;
+        let _ = (state, cover_url);
+        app.notification()
+            .builder()
+            .title(title)
+            .body(artists)
+            .show()
+            .map_err(|e| internal(e.to_string()))?;
+    }
+    let _ = app;
+    Ok(())
+}
+
+/// Toasts take a file, and only PNG or JPEG.
+#[cfg(windows)]
+async fn toast_cover(state: &AppState, url: &str) -> Result<std::path::PathBuf> {
+    // Only the sizes in `SIZES` are served.
+    let bytes = state.covers.get(url, crate::covers::SIZES[2]).await?;
+    let path = state.data_dir.join("cache").join("toast.png");
+    image::load_from_memory(&bytes)
+        .and_then(|image| image.save(&path))
+        .map_err(|e| AppError::new(Code::Internal, e.to_string()))?;
+    Ok(path)
+}
+
+/// What the taskbar buttons should look like.
+#[tauri::command]
+fn playback_state(app: tauri::AppHandle, playing: bool, has_track: bool) {
+    #[cfg(windows)]
+    crate::win::taskbar::update(&app, playing, has_track);
+    #[cfg(not(windows))]
+    let _ = (app, playing, has_track);
+}
+
+/// Colours the window and tray icons with the Accent.
+#[tauri::command]
+fn icon_accent(app: tauri::AppHandle, color: String) -> Result<()> {
+    let color = accent::parse_hex(&color)
+        .ok_or_else(|| AppError::new(Code::InvalidInput, "Not a colour"))?;
+    crate::desktop::tint_icons(&app, color)
         .map_err(|e| AppError::new(Code::Internal, e.to_string()))
 }
 
@@ -382,7 +507,19 @@ pub fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static 
         library_followed_artists_list,
         settings_get,
         settings_set,
+        update_check,
+        update_install,
+        song_credits,
+        upcoming_releases,
+        source_get,
+        source_set,
+        blocks_list,
+        block_add,
+        block_remove,
+        proxy_test,
         notify_track,
+        playback_state,
+        icon_accent,
         accent_from_cover,
         lyrics_get,
         lyrics_candidates,

@@ -79,13 +79,28 @@ export function connectTaskbar({ usePlayer, useProgress }: Player) {
   useProgress.subscribe(update);
 }
 
-/** The tray menu's controls. */
+/** The buttons under the taskbar thumbnail show Play or Pause to match. */
+export function connectTaskbarButtons({ usePlayer }: Player, send = api.playbackState) {
+  let last = "";
+  usePlayer.subscribe((state) => {
+    const playing = state.status === "playing" || state.status === "loading";
+    const hasTrack = !!currentTrack(state.queue);
+    const key = `${playing} ${hasTrack}`;
+    if (key === last) return;
+    last = key;
+    send(playing, hasTrack)?.catch(() => {});
+  });
+}
+
+/** Controls from the tray, the taskbar and the sound output watcher. */
 export function connectTray({ usePlayer }: Player) {
   if (!isTauri()) return;
   void listen<string>("player-action", ({ payload }) => {
     if (payload === "toggle") usePlayer.getState().toggle();
     if (payload === "next") usePlayer.getState().next();
     if (payload === "previous") usePlayer.getState().previous();
+    const { status } = usePlayer.getState();
+    if (payload === "pause" && (status === "playing" || status === "loading")) usePlayer.getState().toggle();
   });
 }
 
@@ -100,6 +115,6 @@ export function connectNotifications(
     const track = currentTrack(state.queue);
     if (!track || state.status !== "playing" || track.videoId === announced) return;
     announced = track.videoId;
-    if (enabled()) notify(track.title, track.artists.join(", ")).catch(() => {});
+    if (enabled()) notify(track.title, track.artists.join(", "), track.thumbnailUrl).catch(() => {});
   });
 }

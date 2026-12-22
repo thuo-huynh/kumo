@@ -77,6 +77,22 @@ pub fn tray<R: Runtime>(app: &AppHandle<R>, language: Language) -> tauri::Result
     Ok(())
 }
 
+pub fn tint_icons<R: Runtime>(app: &AppHandle<R>, color: [u8; 3]) -> tauri::Result<()> {
+    let Some(icon) = app.default_window_icon() else {
+        return Ok(());
+    };
+    let mut rgba = icon.rgba().to_vec();
+    crate::accent::tint(&mut rgba, color);
+    let tinted = tauri::image::Image::new_owned(rgba, icon.width(), icon.height());
+    if let Some(window) = app.get_webview_window("main") {
+        window.set_icon(tinted.clone())?;
+    }
+    if let Some(tray) = app.tray_by_id(TRAY_ID) {
+        tray.set_icon(Some(tinted))?;
+    }
+    Ok(())
+}
+
 /// Brings Windows and the tray in line with the Settings just saved.
 pub fn apply<R: Runtime>(app: &AppHandle<R>, settings: &Settings) -> Result<(), String> {
     hotkeys(app, settings.global_hotkeys)?;

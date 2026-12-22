@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import { api, toApiError, type ApiError, type StreamInfo, type Track } from "../lib/api";
+import { isSkipped } from "../lib/blocks";
 import * as q from "../lib/queue";
 import { HtmlAudioEngine, type AudioEngine } from "./engine";
 
@@ -35,6 +36,7 @@ export function createPlayer(
   engine: AudioEngine,
   resolve: Resolve,
   report: (videoId: string, message: string) => void = () => {},
+  skip: (track: Track) => boolean = () => false,
 ) {
   /** Kept apart so a new second does not re-render the Queue or Library (ADR-0004). */
   const useProgress = create(() => ({ positionSec: 0, durationSec: 0 }));
@@ -88,6 +90,19 @@ export function createPlayer(
       }
     };
 
+    /** `step` repeated past Tracks to skip; unchanged when nothing ahead can play. */
+    const passing = (queue: q.QueueState, step: (s: q.QueueState) => q.QueueState) => {
+      let next = step(queue);
+      for (let i = 0; i < queue.order.length; i++) {
+        const track = q.currentTrack(next);
+        if (!track || !skip(track)) return next;
+        const further = step(next);
+        if (further.position === next.position) break;
+        next = further;
+      }
+      return queue;
+    };
+
     const move = (queue: q.QueueState) => {
       if (queue === get().queue) return false;
       const before = get().queue.position;
@@ -99,8 +114,8 @@ export function createPlayer(
 
     const nextTrack = () => {
       const { queue } = get();
-      const index = queue.order[queue.position + 1] ?? (queue.repeat === "all" ? queue.order[0] : undefined);
-      return index === undefined ? undefined : queue.items[index];
+      const next = passing(queue, q.next);
+      return next.position === queue.position ? undefined : q.currentTrack(next);
     };
 
     const syncProgress = () => {
@@ -132,12 +147,15 @@ export function createPlayer(
       if (queue.repeat === "one") {
         engine.seek(0);
         start();
-      } else if (q.isAtEnd(queue)) {
-        wantPlay = false;
-        set({ status: "paused" });
       } else {
-        set({ queue: q.advance(queue) });
-        void load();
+        const following = q.isAtEnd(queue) ? queue : passing(queue, q.advance);
+        if (following === queue) {
+          wantPlay = false;
+          set({ status: "paused" });
+        } else {
+          set({ queue: following });
+          void load();
+        }
       }
     });
     document.addEventListener("visibilitychange", () => {
@@ -160,6 +178,9 @@ export function createPlayer(
           const random = Math.floor(Math.random() * tracks.length);
           queue = q.playNow(tracks, random, { shuffle: true, repeat });
         }
+        // Play all and Shuffle are not a choice of the first Track, so it can be passed over.
+        const first = q.currentTrack(queue);
+        if (options && first && skip(first)) queue = passing(queue, q.next);
         set({ queue });
         void load();
       },
@@ -198,7 +219,7 @@ export function createPlayer(
       },
       next() {
         const { queue } = get();
-        const moved = q.next(queue);
+        const moved = passing(queue, q.next);
         // Repeat all with a single Track wraps onto itself: start it again.
         if (moved !== queue && moved.position === queue.position) void load();
         else move(moved);
@@ -253,4 +274,9 @@ export function createPlayer(
   return { usePlayer, useProgress };
 }
 
-export const { usePlayer, useProgress } = createPlayer(new HtmlAudioEngine(), api.resolveStream, api.playbackFailed);
+export const { usePlayer, useProgress } = createPlayer(
+  new HtmlAudioEngine(),
+  api.resolveStream,
+  api.playbackFailed,
+  isSkipped,
+);

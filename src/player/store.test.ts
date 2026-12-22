@@ -206,3 +206,32 @@ describe("player store", () => {
     expect(order.map((i) => items[i].videoId)).toEqual(["a", "x", "b", "c", "y"]);
   });
 });
+
+describe("skipped Tracks", () => {
+  const make = (skipped: string[]) => {
+    const engine = { on: () => {}, pause: () => {}, load: () => {}, play: async () => {}, getError: () => "" };
+    return createPlayer(engine as never, async () => ({ url: "u", mimeType: "audio/webm" }), () => {}, (t) =>
+      skipped.includes(t.videoId),
+    ).usePlayer;
+  };
+  const tracks = ["a", "b", "c"].map((videoId) => ({ videoId, title: videoId, artists: [], durationSec: 1 }));
+  const playing = (player: ReturnType<typeof make>) => {
+    const { order, items, position } = player.getState().queue;
+    return items[order[position]].videoId;
+  };
+
+  it("are passed over by Next and by Play all, but can be picked by hand", () => {
+    const player = make(["a", "b"]);
+    player.getState().playQueue(tracks, 0, { shuffle: false });
+    expect(playing(player)).toBe("c");
+    player.getState().playQueue(tracks, 1);
+    expect(playing(player)).toBe("b");
+  });
+
+  it("leave Next where it is when nothing ahead can play", () => {
+    const player = make(["b", "c"]);
+    player.getState().playQueue(tracks, 0);
+    player.getState().next();
+    expect(playing(player)).toBe("a");
+  });
+});
