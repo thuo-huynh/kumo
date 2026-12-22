@@ -241,6 +241,7 @@ const vi = {
     db: "Lỗi cơ sở dữ liệu.",
     stream: "Không phát được bài này.",
     invalid_input: "Dữ liệu không hợp lệ.",
+    hotkey_taken: "Đã tắt phím tắt toàn hệ thống: chương trình khác đang dùng {{keys}}.",
     internal: "Đã xảy ra lỗi.",
   },
 };
@@ -485,6 +486,7 @@ const en: typeof vi = {
     db: "Database error.",
     stream: "This Track cannot be played.",
     invalid_input: "Invalid input.",
+    hotkey_taken: "Global hotkeys are off: another program is using {{keys}}.",
     internal: "Something went wrong.",
   },
 };

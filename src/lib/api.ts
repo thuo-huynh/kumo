@@ -313,7 +313,7 @@ export interface PremiumStatus {
   signedIn: boolean;
 }
 
-export type ErrorCode = "network" | "not_found" | "parse" | "db" | "stream" | "invalid_input" | "internal";
+export type ErrorCode = "network" | "not_found" | "parse" | "db" | "stream" | "invalid_input" | "hotkey_taken" | "internal";
 
 export class ApiError extends Error {
   code: ErrorCode;

@@ -1,9 +1,10 @@
 import { isTauri } from "@tauri-apps/api/core";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { create } from "zustand";
-import { api, DEFAULT_SETTINGS, type Settings } from "../lib/api";
+import { api, DEFAULT_SETTINGS, toApiError, type Settings } from "../lib/api";
 import i18n from "../lib/i18n";
 import { applyTheme, PRESETS, validTheme, type Theme } from "../lib/theme";
+import { toast } from "./ui";
 
 export const useSettings = create(() => DEFAULT_SETTINGS);
 
@@ -47,5 +48,13 @@ export async function loadSettings() {
 export async function updateSettings(change: Partial<Settings>) {
   const settings = { ...useSettings.getState(), ...change };
   apply(settings);
-  await api.saveSettings(settings);
+  try {
+    await api.saveSettings(settings);
+  } catch (error) {
+    const { code, message } = toApiError(error);
+    if (code !== "hotkey_taken") throw error;
+    // Everything else was saved; the hotkeys were turned off again.
+    apply({ ...useSettings.getState(), globalHotkeys: false });
+    toast(i18n.t("error.hotkey_taken", { keys: message }), "error");
+  }
 }

@@ -6,6 +6,7 @@ use tauri::{AppHandle, Emitter, Manager, Runtime};
 use tauri_plugin_autostart::ManagerExt;
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
 
+use crate::error::{AppError, Code};
 use crate::settings::{Language, Settings};
 
 /// Given to the process Windows starts at sign-in.
@@ -95,7 +96,6 @@ pub fn tint_icons<R: Runtime>(app: &AppHandle<R>, color: [u8; 3]) -> tauri::Resu
 
 /// Brings Windows and the tray in line with the Settings just saved.
 pub fn apply<R: Runtime>(app: &AppHandle<R>, settings: &Settings) -> Result<(), String> {
-    hotkeys(app, settings.global_hotkeys)?;
     if let Some(tray) = app.tray_by_id(TRAY_ID) {
         let menu = menu(app, settings.language).map_err(|e| e.to_string())?;
         tray.set_menu(Some(menu)).map_err(|e| e.to_string())?;
@@ -116,21 +116,33 @@ const HOTKEYS: [(&str, &str); 3] = [
     ("Ctrl+Alt+ArrowLeft", "previous"),
 ];
 
-/// Fails when another program already owns one of the keys.
-pub fn hotkeys<R: Runtime>(app: &AppHandle<R>, enabled: bool) -> Result<(), String> {
+/// All or none: when another program owns some of the keys, the error names them.
+pub fn hotkeys<R: Runtime>(app: &AppHandle<R>, enabled: bool) -> Result<(), AppError> {
     let shortcuts = app.global_shortcut();
-    shortcuts.unregister_all().map_err(|e| e.to_string())?;
+    let clear = || {
+        shortcuts
+            .unregister_all()
+            .map_err(|e| AppError::new(Code::Internal, e.to_string()))
+    };
+    clear()?;
     if !enabled {
         return Ok(());
     }
+    let mut taken = Vec::new();
     for (keys, action) in HOTKEYS {
-        shortcuts
-            .on_shortcut(keys, move |app, _, event| {
-                if event.state == ShortcutState::Pressed {
-                    let _ = app.emit("player-action", action);
-                }
-            })
-            .map_err(|e| format!("{keys}: {e}"))?;
+        let registered = shortcuts.on_shortcut(keys, move |app, _, event| {
+            if event.state == ShortcutState::Pressed {
+                let _ = app.emit("player-action", action);
+            }
+        });
+        if let Err(e) = registered {
+            tracing::warn!("global hotkey {keys}: {e}");
+            taken.push(keys.replace("Arrow", ""));
+        }
     }
-    Ok(())
+    if taken.is_empty() {
+        return Ok(());
+    }
+    clear()?;
+    Err(AppError::new(Code::HotkeyTaken, taken.join(", ")))
 }

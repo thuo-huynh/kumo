@@ -282,7 +282,18 @@ fn settings_set(app: tauri::AppHandle, state: State<AppState>, settings: Setting
     }
     crate::engine::ipc::apply(&app);
     // Saved either way: a tray or autostart problem must not lose the choice.
-    crate::desktop::apply(&app, &settings).map_err(|e| AppError::new(Code::Internal, e))
+    let applied = crate::desktop::apply(&app, &settings);
+    if let Err(e) = crate::desktop::hotkeys(&app, settings.global_hotkeys) {
+        // Left on, every later change of a setting would fail the same way.
+        if e.code == Code::HotkeyTaken {
+            state.settings.set(&Settings {
+                global_hotkeys: false,
+                ..settings
+            })?;
+        }
+        return Err(e);
+    }
+    applied.map_err(|e| AppError::new(Code::Internal, e))
 }
 
 #[tauri::command]
