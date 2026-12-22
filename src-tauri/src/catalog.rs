@@ -69,16 +69,27 @@ impl CatalogSource for YtMusicSource {
     }
 
     async fn search(&self, query: &str, filter: Option<Filter>) -> Result<Vec<Value>> {
-        let filter = filter.map(|f| match f {
-            Filter::Songs => SearchFilter::Songs,
-            Filter::Albums => SearchFilter::Albums,
-            Filter::Artists => SearchFilter::Artists,
-            Filter::Playlists => SearchFilter::Playlists,
-        });
-        self.client
-            .search(query, filter, None, 20, false)
-            .await
-            .map_err(|e| map_error(e, false))
+        if let Some(filter) = filter {
+            return self.query(query, Some(filter)).await;
+        }
+        // The unfiltered response no longer labels songs, and the crate cannot
+        // read its top card, so "all" is put together from three requests.
+        let body = [("query".to_string(), Value::from(query))]
+            .into_iter()
+            .collect();
+        let (raw, songs, mixed) = tokio::join!(
+            self.client.debug_send_request("search", body),
+            self.query(query, Some(Filter::Songs)),
+            self.query(query, None),
+        );
+        let raw = raw.map_err(|e| map_error(e, false))?;
+        let mut results: Vec<Value> = top_card(&raw).into_iter().collect();
+        results.extend(songs?);
+        results.extend(mixed?.into_iter().filter(|r| {
+            r.get("category").and_then(Value::as_str) != Some("Top result")
+                && r.get("resultType").and_then(Value::as_str) != Some("song")
+        }));
+        Ok(results)
     }
 
     async fn artist(&self, channel_id: &str) -> Result<Value> {
@@ -111,6 +122,88 @@ impl CatalogSource for YtMusicSource {
             .await
             .map(Value::Object)
             .map_err(|e| map_error(e, true))
+    }
+}
+
+/// The "Top result" card of a raw search response, in the crate's item shape.
+fn top_card(raw: &Value) -> Option<Value> {
+    let card = raw
+        .pointer(
+            "/contents/tabbedSearchResultsRenderer/tabs/0/tabRenderer/content/sectionListRenderer/contents",
+        )?
+        .as_array()?
+        .iter()
+        .find_map(|section| section.get("musicCardShelfRenderer"))?;
+    let title = card.pointer("/title/runs/0/text")?.as_str()?;
+    let target = card.pointer("/title/runs/0/navigationEndpoint")?;
+    let runs: Vec<&Value> = card
+        .pointer("/subtitle/runs")
+        .and_then(Value::as_array)
+        .map(|runs| runs.iter().collect())
+        .unwrap_or_default();
+    let artists: Vec<Value> = runs
+        .iter()
+        .filter_map(|run| {
+            let id = run
+                .pointer("/navigationEndpoint/browseEndpoint/browseId")?
+                .as_str()?;
+            id.starts_with("UC")
+                .then(|| serde_json::json!({ "name": run.get("text"), "id": id }))
+        })
+        .collect();
+    let mut item = serde_json::json!({
+        "category": "Top result",
+        "title": title,
+        "artists": artists,
+        "thumbnails": card.pointer("/thumbnail/musicThumbnailRenderer/thumbnail/thumbnails"),
+    });
+    if let Some(video) = target.pointer("/watchEndpoint/videoId") {
+        item["resultType"] = "song".into();
+        item["videoId"] = video.clone();
+        item["duration"] = runs
+            .iter()
+            .rev()
+            .filter_map(|run| run.get("text"))
+            .find(|t| t.as_str().is_some_and(|t| t.contains(':')))
+            .cloned()
+            .unwrap_or(Value::Null);
+        return Some(item);
+    }
+    let browse = target.get("browseEndpoint")?;
+    let page = browse
+        .pointer(
+            "/browseEndpointContextSupportedConfigs/browseEndpointContextMusicConfig/pageType",
+        )?
+        .as_str()?;
+    item["browseId"] = browse.get("browseId")?.clone();
+    match page {
+        "MUSIC_PAGE_TYPE_ARTIST" => {
+            item["resultType"] = "artist".into();
+            item["artist"] = title.into();
+        }
+        "MUSIC_PAGE_TYPE_ALBUM" => {
+            item["resultType"] = "album".into();
+            item["type"] = runs.first()?.get("text")?.clone();
+            item["year"] = runs.last()?.get("text")?.clone();
+        }
+        "MUSIC_PAGE_TYPE_PLAYLIST" => item["resultType"] = "playlist".into(),
+        _ => return None,
+    }
+    Some(item)
+}
+
+impl YtMusicSource {
+    async fn query(&self, query: &str, filter: Option<Filter>) -> Result<Vec<Value>> {
+        let filter = filter.map(|f| match f {
+            Filter::Songs => SearchFilter::Songs,
+            Filter::Albums => SearchFilter::Albums,
+            Filter::Artists => SearchFilter::Artists,
+            Filter::Playlists => SearchFilter::Playlists,
+        });
+        self.client
+            .search(query, filter, None, 20, false)
+            .await
+            .map_err(|e| map_error(e, false))
     }
 }
 
@@ -600,6 +693,38 @@ pub(crate) mod tests {
         let page = service.playlist("PL1").await.unwrap();
         assert_eq!(page.playlist.track_count, Some(1));
         assert_eq!(page.tracks.len(), 1);
+    }
+
+    #[test]
+    fn reads_the_top_result_card() {
+        let raw = |target: Value, subtitle: Value| {
+            json!({ "contents": { "tabbedSearchResultsRenderer": { "tabs": [{ "tabRenderer": {
+            "content": { "sectionListRenderer": { "contents": [{ "musicCardShelfRenderer": {
+                "title": { "runs": [{ "text": "Name", "navigationEndpoint": target }] },
+                "subtitle": { "runs": subtitle },
+            }}]}}}}]}}})
+        };
+        let browse = |id: &str, page: &str| {
+            json!({ "browseEndpoint": { "browseId": id, "browseEndpointContextSupportedConfigs": {
+                "browseEndpointContextMusicConfig": { "pageType": page } } } })
+        };
+        let item = |target, subtitle| search_item(&top_card(&raw(target, subtitle)).unwrap());
+
+        let artist = item(browse("UC1", "MUSIC_PAGE_TYPE_ARTIST"), json!([]));
+        assert!(matches!(artist, Some(CatalogItem::Artist(a)) if a.name == "Name"));
+
+        let album = item(
+            browse("MPREb_1", "MUSIC_PAGE_TYPE_ALBUM"),
+            json!([{ "text": "Album" }, { "text": "2013" }]),
+        );
+        assert!(matches!(album, Some(CatalogItem::Album(a)) if a.year.as_deref() == Some("2013")));
+
+        let song = item(
+            json!({ "watchEndpoint": { "videoId": "v1" } }),
+            json!([{ "text": "Video" }, { "text": "4:24" }]),
+        );
+        assert!(matches!(song, Some(CatalogItem::Track(t)) if t.duration_sec == 264));
+        assert_eq!(top_card(&json!({})), None);
     }
 
     #[tokio::test]

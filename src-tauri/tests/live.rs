@@ -24,6 +24,19 @@ async fn catalog_pages_and_stream() {
         all.artists.len(),
         all.playlists.len()
     );
+    assert!(all.top.is_some(), "top result");
+    assert!(!all.songs.is_empty(), "songs under all");
+    println!("sample {}", serde_json::to_string(&all.songs[0]).unwrap());
+    println!("sample {}", serde_json::to_string(&all.albums[0]).unwrap());
+    println!(
+        "sample {}",
+        serde_json::to_string(&all.playlists[0]).unwrap()
+    );
+    println!(
+        "sample {}",
+        serde_json::to_string(&home[0].items[0]).unwrap()
+    );
+
     for filter in [
         Filter::Songs,
         Filter::Albums,
@@ -65,6 +78,15 @@ async fn catalog_pages_and_stream() {
         .await
         .expect("album");
     println!("album {}: {} tracks", album.album.title, album.tracks.len());
+
+    println!(
+        "sample {}",
+        serde_json::to_string(&artist.singles[0]).unwrap()
+    );
+    println!(
+        "sample {}",
+        serde_json::to_string(&album.tracks[0]).unwrap()
+    );
 
     let playlist_id = home
         .iter()
