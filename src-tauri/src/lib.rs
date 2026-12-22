@@ -11,6 +11,7 @@ pub mod lyrics;
 pub mod model;
 pub mod output;
 pub mod proxy;
+pub mod remote;
 pub mod settings;
 pub mod sponsor;
 pub mod stream;
@@ -175,6 +176,16 @@ pub fn run() {
                 accents: Default::default(),
                 data_dir,
                 relay,
+            });
+            let remote =
+                remote::commands::Remote::new(app.handle(), &app.state::<AppState>().data_dir);
+            app.manage(remote);
+            let handle = app.handle().clone();
+            tauri::async_runtime::spawn(async move {
+                let remote = handle.state::<remote::commands::Remote>();
+                if let Err(e) = remote.start_if_enabled(&handle).await {
+                    tracing::warn!("phone remote not started: {e}");
+                }
             });
             // Made here, not from the config, so it can be given the proxy.
             let config = app

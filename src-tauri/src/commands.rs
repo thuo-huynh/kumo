@@ -533,5 +533,12 @@ pub fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static 
         sponsor_segments,
         backup_export,
         backup_restore,
+        crate::remote::commands::remote_status,
+        crate::remote::commands::remote_set_enabled,
+        crate::remote::commands::remote_pair,
+        crate::remote::commands::remote_revoke,
+        crate::remote::commands::remote_publish,
+        crate::remote::commands::remote_audio,
+        crate::remote::commands::remote_release,
     ]
 }
