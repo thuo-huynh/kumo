@@ -2,7 +2,9 @@ import { create } from "zustand";
 import { api, toApiError, type ApiError, type StreamInfo, type Track } from "../lib/api";
 import { isSkipped } from "../lib/blocks";
 import * as q from "../lib/queue";
+import { dataApi } from "../lib/data";
 import { HtmlAudioEngine, type AudioEngine } from "./engine";
+import { createListenTracker, type Play } from "./listen";
 
 export type PlayerStatus = "idle" | "loading" | "playing" | "paused" | "error";
 
@@ -37,6 +39,7 @@ export function createPlayer(
   resolve: Resolve,
   report: (videoId: string, message: string) => void = () => {},
   skip: (track: Track) => boolean = () => false,
+  record: (play: Play) => void = () => {},
 ) {
   /** Kept apart so a new second does not re-render the Queue or Library (ADR-0004). */
   const useProgress = create(() => ({ positionSec: 0, durationSec: 0 }));
@@ -47,6 +50,7 @@ export function createPlayer(
     /** The stream for the current Track is in the engine. */
     let loaded = false;
     let prefetched = false;
+    const listen = createListenTracker(record);
 
     const fail = (error: unknown) => {
       wantPlay = false;
@@ -70,6 +74,8 @@ export function createPlayer(
       loaded = false;
       prefetched = false;
       engine.pause();
+      // A retry of the same Track carries on the same listen.
+      if (!fresh) listen.end(false);
       useProgress.setState({ positionSec: 0, durationSec: track?.durationSec ?? 0 });
       if (!track) {
         wantPlay = false;
@@ -129,6 +135,8 @@ export function createPlayer(
       if (!loaded) return;
       if (!document.hidden) syncProgress();
       const duration = engine.getDuration();
+      const playing = q.currentTrack(get().queue);
+      if (playing && get().status === "playing") listen.tick(playing, engine.getPosition(), duration);
       if (!prefetched && duration > 0 && engine.getPosition() / duration >= 0.5) {
         prefetched = true;
         const upcoming = nextTrack();
@@ -143,6 +151,7 @@ export function createPlayer(
     engine.on("error", () => loaded && fail({ code: "stream", message: engine.getError() || "Audio playback failed" }));
     engine.on("ended", () => {
       if (!loaded) return;
+      listen.end(true);
       const { queue } = get();
       if (queue.repeat === "one") {
         engine.seek(0);
@@ -205,6 +214,7 @@ export function createPlayer(
       seek(sec) {
         if (!loaded) return;
         engine.seek(sec);
+        listen.seek(sec);
         useProgress.setState({ positionSec: sec });
       },
       setVolume(volume) {
@@ -279,4 +289,5 @@ export const { usePlayer, useProgress } = createPlayer(
   api.resolveStream,
   api.playbackFailed,
   isSkipped,
+  (play) => void dataApi.recordPlay(play),
 );

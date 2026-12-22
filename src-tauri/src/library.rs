@@ -51,7 +51,7 @@ pub struct LibraryRepo {
     db: Mutex<Connection>,
 }
 
-fn now() -> i64 {
+pub(crate) fn now() -> i64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_millis() as i64)
@@ -66,7 +66,7 @@ fn artists(json: String) -> Vec<String> {
     serde_json::from_str(&json).unwrap_or_default()
 }
 
-fn track_from(row: &Row) -> rusqlite::Result<Track> {
+pub(crate) fn track_from(row: &Row) -> rusqlite::Result<Track> {
     let album_title: Option<String> = row.get("album_title")?;
     let album_id: Option<String> = row.get("album_browse_id")?;
     Ok(Track {
@@ -223,6 +223,7 @@ const MIGRATIONS: &[&str] = &[
      CREATE TABLE blocks (
         kind TEXT NOT NULL, id TEXT NOT NULL, name TEXT NOT NULL, until INTEGER,
         PRIMARY KEY (kind, id));",
+    crate::history::SCHEMA,
 ];
 
 fn migrate(db: &Connection) -> Result<()> {
@@ -253,7 +254,7 @@ impl LibraryRepo {
         Ok(Self { db: Mutex::new(db) })
     }
 
-    fn db(&self) -> std::sync::MutexGuard<'_, Connection> {
+    pub(crate) fn db(&self) -> std::sync::MutexGuard<'_, Connection> {
         self.db.lock().unwrap_or_else(|e| e.into_inner())
     }
 
@@ -526,8 +527,8 @@ impl LibraryRepo {
         db.execute("ATTACH DATABASE ?1 AS backup", [path.to_string_lossy()])?;
         let copy = || -> Result<()> {
             let tx = db.unchecked_transaction()?;
-            // Children go first and come back last, for the foreign keys.
-            const TABLES: [&str; 8] = [
+            // A table comes after the ones it refers to: emptied in reverse, filled in order.
+            const TABLES: &[&str] = &[
                 "tracks",
                 "playlists",
                 "playlist_tracks",
@@ -536,11 +537,10 @@ impl LibraryRepo {
                 "lyrics",
                 "sources",
                 "blocks",
+                "history_tracks",
+                "plays",
             ];
-            for table in ["playlist_tracks", "playlists", "tracks"]
-                .iter()
-                .chain(&TABLES[3..])
-            {
+            for table in TABLES.iter().rev() {
                 tx.execute(&format!("DELETE FROM main.{table}"), [])?;
             }
             for table in TABLES {

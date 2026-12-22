@@ -5,6 +5,7 @@ import { createHashRouter, Outlet, useLocation, type RouteObject } from "react-r
 import { AddToPlaylistDialog } from "./components/dialogs";
 import { CommandPalette } from "./components/CommandPalette";
 import { CreditsDialog } from "./components/CreditsDialog";
+import { PrivateBadge } from "./components/History";
 import { MiniPlayer, useMiniWindow } from "./components/MiniPlayer";
 import { NowPlaying } from "./components/NowPlaying";
 import { PlayerBar } from "./components/PlayerBar";
@@ -15,6 +16,7 @@ import { Welcome } from "./components/Welcome";
 import { Skeleton } from "./components/PageState";
 import { useAccentFromCover } from "./lib/accent";
 import i18n from "./lib/i18n";
+import "./lib/i18nData";
 import { usePasteLink } from "./lib/usePasteLink";
 import { useShortcuts } from "./lib/useShortcuts";
 import { usePlayer } from "./player/store";
@@ -74,6 +76,7 @@ export function Shell() {
       <CreditsDialog />
       <CommandPalette />
       <Welcome />
+      <PrivateBadge />
       <Toaster />
     </div>
   );

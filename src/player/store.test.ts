@@ -235,3 +235,71 @@ describe("skipped Tracks", () => {
     expect(playing(player)).toBe("a");
   });
 });
+
+describe("listening history", () => {
+  const listen = async () => {
+    const engine = new FakeAudioEngine();
+    const record = vi.fn();
+    const player = createPlayer(
+      engine,
+      async () => ({ url: "u", mimeType: "audio/webm" }),
+      undefined,
+      undefined,
+      record,
+    ).usePlayer;
+    player.getState().playQueue(tracks, 0);
+    await flush();
+    /** Plays from where it is up to `sec`, a second at a time. */
+    const playTo = (sec: number) => {
+      for (let at = engine.position; at <= sec; at++) {
+        engine.position = at;
+        engine.emit("timeupdate");
+      }
+    };
+    const sent = () => record.mock.calls.map(([p]) => [p.track.videoId, p.listenedSec, p.finished]);
+    return { engine, player, record, playTo, sent };
+  };
+
+  it("records a listen once past half, and again when it ends", async () => {
+    const t = await listen();
+    t.playTo(50);
+    expect(t.sent()).toEqual([]);
+    t.playTo(51);
+    expect(t.sent()).toEqual([["a", 51, false]]);
+    t.playTo(100);
+    t.engine.emit("ended");
+    expect(t.sent()).toEqual([
+      ["a", 51, false],
+      ["a", 100, true],
+    ]);
+    expect(t.record.mock.calls[0][0].startedAt).toBe(t.record.mock.calls[1][0].startedAt);
+  });
+
+  it("records a skip with what was really heard, not what was sought over", async () => {
+    const t = await listen();
+    t.playTo(10);
+    t.player.getState().seek(90);
+    t.playTo(95);
+    t.player.getState().next();
+    expect(t.sent()).toEqual([["a", 15, false]]);
+  });
+
+  it("does not record a Track that never played", async () => {
+    const t = await listen();
+    t.player.getState().next();
+    await flush();
+    t.player.getState().next();
+    expect(t.sent()).toEqual([]);
+  });
+
+  it("counts each round of repeat one", async () => {
+    const t = await listen();
+    t.player.getState().cycleRepeat();
+    t.player.getState().cycleRepeat();
+    for (let round = 0; round < 2; round++) {
+      t.playTo(100);
+      t.engine.emit("ended");
+    }
+    expect(t.sent().filter(([, , finished]) => finished)).toHaveLength(2);
+  });
+});

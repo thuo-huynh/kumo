@@ -78,6 +78,14 @@ _Avoid_: Trộn bài, random
 Chế độ lặp của Queue: off (hết Queue thì dừng), all (lặp lại cả Queue) hoặc one (lặp lại Track hiện tại).
 _Avoid_: Loop, lặp lại
 
+**Listening history** (Lịch sử nghe):
+Các lượt nghe Kumo ghi trên máy: Track nào, lúc nào, nghe bao lâu, nghe hết hay bỏ qua. Một lượt được tính khi nghe quá nửa bài hoặc 4 phút.
+_Avoid_: Recently played, log, analytics
+
+**Private session**:
+Khoảng thời gian người dùng bật để Kumo không ghi gì vào Listening history; hết khi tắt hoặc đóng Kumo.
+_Avoid_: Chế độ ẩn danh, incognito
+
 **Now Playing**:
 Trạng thái và màn hình của Track đang phát: tiêu đề, Artist, ảnh bìa, tiến độ và điều khiển phát.
 _Avoid_: Đang phát, player (khi nói về màn hình hoặc trạng thái)

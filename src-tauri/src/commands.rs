@@ -533,5 +533,9 @@ pub fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static 
         sponsor_segments,
         backup_export,
         backup_restore,
+        crate::data_commands::history_record,
+        crate::data_commands::history_clear,
+        crate::data_commands::history_private_get,
+        crate::data_commands::history_private_set,
     ]
 }
