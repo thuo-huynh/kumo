@@ -544,6 +544,7 @@ pub fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static 
         crate::engine::ipc::engine_seek,
         crate::engine::ipc::engine_volume,
         crate::engine::ipc::output_devices,
+        crate::engine::ipc::engine_visualize,
         crate::headphones::headphones_list,
         crate::headphones::headphones_import,
         crate::headphones::headphones_delete,

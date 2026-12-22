@@ -14,3 +14,4 @@ pub mod ipc;
 pub mod media;
 pub mod runtime;
 pub mod sink;
+pub mod spectrum;

@@ -349,6 +349,7 @@ export const api = {
   enginePause: () => call<void>("engine_pause"),
   engineSeek: (seconds: number, session: number) => call<void>("engine_seek", { seconds, session }),
   engineVolume: (volume: number) => call<void>("engine_volume", { volume }),
+  engineVisualize: (on: boolean) => call<void>("engine_visualize", { on }),
   outputDevices: () => call<OutputDevice[]>("output_devices"),
   headphones: () => call<Headphones>("headphones_list"),
   importHeadphones: (name: string, source: string) => call<number>("headphones_import", { name, source }),

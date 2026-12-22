@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Track } from "../lib/api";
 import { NativeAudioEngine, type EngineReport } from "./native";
 import { createPlayer } from "./store";
+import { onSpectrum } from "./spectrum";
 import { useUi } from "../stores/ui";
 import { SwitchableEngine } from "./switch";
 
@@ -80,6 +81,17 @@ describe("the native engine behind the Player", () => {
   it("keeps the error's kind", () => {
     report({ type: "error", message: "offline", code: "network" });
     expect(state()).toMatchObject({ status: "error", error: { code: "network", message: "offline" } });
+  });
+
+  it("passes the spectrum on without moving the Player", () => {
+    const seen: number[][] = [];
+    const stop = onSpectrum((bands) => seen.push(bands));
+    report({ type: "playing" });
+    report({ type: "timeupdate", position: 12 });
+    report({ type: "spectrum", bands: [0.5] });
+    stop();
+    expect(seen).toEqual([[0.5]]);
+    expect(player.useProgress.getState().positionSec).toBe(12);
   });
 
   it("says when exclusive mode was refused, and carries on", () => {

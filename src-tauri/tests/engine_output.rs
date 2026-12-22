@@ -212,6 +212,26 @@ fn exclusive_mode_asks_for_the_tracks_own_rate() {
 }
 
 #[test]
+fn the_spectrum_is_sent_only_while_asked_and_playing() {
+    let engine = engine(false);
+    engine.play("opus");
+    engine.until("timeupdate");
+    assert!(engine.drain().iter().all(|r| r.kind != "spectrum"));
+    engine.send(Command::Visualize(true));
+    let bands = engine.until("spectrum").bands.unwrap();
+    assert_eq!(bands.len(), 48);
+    assert!(bands.iter().all(|b| (0.0..=1.0).contains(b)));
+    engine.send(Command::Pause);
+    engine.drain();
+    assert!(engine.drain().iter().all(|r| r.kind != "spectrum"));
+    engine.send(Command::Play);
+    engine.until("spectrum");
+    engine.send(Command::Visualize(false));
+    engine.drain();
+    assert!(engine.drain().iter().all(|r| r.kind != "spectrum"));
+}
+
+#[test]
 fn a_refused_exclusive_mode_plays_shared_and_says_so_once() {
     let engine = engine(true);
     engine.send(Command::Output {

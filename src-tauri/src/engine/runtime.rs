@@ -10,6 +10,7 @@ use serde::Serialize;
 use super::core::{Core, Event, Processor};
 use super::media::{Limits, Network};
 use super::sink::{Sink, Want};
+use super::spectrum::Tap;
 use crate::error::{Code, Result};
 
 #[derive(Debug, Clone, PartialEq)]
@@ -31,6 +32,8 @@ pub enum Command {
         device: Option<String>,
         exclusive: bool,
     },
+    /// Sends "spectrum" reports while on; off unless a visualizer is shown.
+    Visualize(bool),
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -46,6 +49,9 @@ pub struct Report {
     pub message: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub code: Option<Code>,
+    /// Only with "spectrum": levels from 0 to 1, low bands first.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub bands: Option<Vec<f32>>,
 }
 
 /// Frames rendered at once.
@@ -53,6 +59,8 @@ const BLOCK: usize = 1024;
 const TICK: Duration = Duration::from_millis(10);
 /// Between `timeupdate` reports, as often as an audio element sends them.
 const UPDATE: Duration = Duration::from_millis(250);
+/// Between `spectrum` reports: 30 a second.
+const SPECTRUM: Duration = Duration::from_millis(33);
 /// Paused this long, the device is stopped.
 const IDLE: Duration = Duration::from_millis(500);
 
@@ -71,6 +79,8 @@ struct Runtime {
     /// The core finished, but the last of it is still queued.
     ending: bool,
     updated: Instant,
+    tap: Tap,
+    drawn: Instant,
     /// The core ran dry, but what is queued still plays.
     starving: bool,
     block: Vec<f32>,
@@ -78,14 +88,19 @@ struct Runtime {
 
 impl Runtime {
     fn send(&self, kind: &'static str, message: Option<String>, code: Option<Code>) {
-        (self.report)(Report {
+        (self.report)(self.event(kind, message, code));
+    }
+
+    fn event(&self, kind: &'static str, message: Option<String>, code: Option<Code>) -> Report {
+        Report {
             session: self.session,
             kind,
             position: self.position(),
             duration: self.core.duration(),
             message,
             code,
-        });
+            bands: None,
+        }
     }
 
     /// Where the listener is: the core is ahead by what is queued.
@@ -211,6 +226,7 @@ impl Runtime {
                     self.reopen();
                 }
             }
+            Command::Visualize(on) => self.tap.set_on(on),
             Command::Volume(volume) => {
                 self.volume = volume;
                 if let Some(sink) = &mut self.sink {
@@ -267,6 +283,14 @@ impl Runtime {
         if self.starving && self.sink.as_ref().is_some_and(|s| s.queued() == 0) {
             self.starving = false;
             self.send("waiting", None, None);
+        }
+        if self.tap.is_on() && self.core.is_playing() && self.drawn.elapsed() >= SPECTRUM {
+            self.drawn = Instant::now();
+            let queued = self.sink.as_ref().map_or(0, |s| s.queued());
+            (self.report)(Report {
+                bands: Some(self.tap.bands(queued)),
+                ..self.event("spectrum", None, None)
+            });
         }
         if self.ending && self.sink.as_ref().is_some_and(|s| s.queued() == 0) {
             self.ending = false;
@@ -331,6 +355,9 @@ pub fn spawn_with(
         for processor in processors {
             core.add_processor(processor);
         }
+        // Last, so it sees what is heard.
+        let tap = Tap::default();
+        core.add_processor(Box::new(tap.clone()));
         Runtime {
             core,
             open: Box::new(open),
@@ -342,6 +369,8 @@ pub fn spawn_with(
             refused: false,
             ending: false,
             updated: Instant::now(),
+            tap,
+            drawn: Instant::now(),
             starving: false,
             block: vec![0.0; BLOCK * 2],
         }

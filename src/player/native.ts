@@ -3,13 +3,16 @@ import { api, toApiError, type ErrorCode } from "../lib/api";
 import i18n from "../lib/i18n";
 import { toast } from "../stores/ui";
 import type { AudioEngine, EngineEvent } from "./engine";
+import { emitSpectrum } from "./spectrum";
 
 /** What the Rust engine says, on the "engine" event. */
 export interface EngineReport {
   /** Which load or seek it is about. */
   session: number;
   /** "exclusiverefused" is about the output, not the stream: playback carries on. */
-  type: EngineEvent | "exclusiverefused";
+  type: EngineEvent | "exclusiverefused" | "spectrum";
+  /** With "spectrum": levels from 0 to 1, low bands first. */
+  bands?: number[];
   position: number;
   duration: number;
   message?: string;
@@ -44,6 +47,7 @@ export class NativeAudioEngine implements AudioEngine {
     if (report.type === "exclusiverefused") return toast(i18n.t("sound.exclusiveRefused"), "error");
     // News about a stream or a position already left behind.
     if (report.session !== this.session) return;
+    if (report.type === "spectrum") return emitSpectrum(report.bands ?? []);
     this.position = report.position;
     this.duration = report.duration;
     if (report.type === "error") {

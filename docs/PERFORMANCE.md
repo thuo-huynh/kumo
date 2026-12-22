@@ -105,3 +105,21 @@ Chưa chạy trên Windows. Chọn engine native.
 - [ ] Bật exclusive: bài AAC (44,1 kHz) và Opus (48 kHz) làm thiết bị đổi đúng rate (xem DAC). Tiếng của ứng dụng khác im khi đang phát, có lại sau khi pause.
 - [ ] Thiết bị tắt "Allow applications to take exclusive control", hoặc đang bị ứng dụng khác giữ: phát shared mode và có thông báo.
 - [ ] Exclusive với thiết bị 16, 24 và 32 bit: không méo, không lách cách khi seek, pause, chuyển bài.
+
+## Visualizer (#90)
+
+Chưa đo CPU: cần Windows và âm thanh thật. Engine chỉ tính phổ (30 lần một giây, 48 dải) và giao diện chỉ vẽ khi Visualizer đang mở, đang phát, cửa sổ hiện và không bật giảm chuyển động. Đo như phần đầu file, engine native, cả cây process, CPU theo % một nhân trong 30 giây.
+
+| Trạng thái | CPU |
+| --- | --- |
+| Đang phát, không mở Visualizer | |
+| Spectrum | |
+| Ring | |
+| Wave | |
+| Aurora | |
+| Visualizer mở, pause (sau 5 giây) | |
+| Visualizer mở, thu nhỏ | |
+
+- [ ] Bốn kiểu vẽ theo Accent, khớp với tai nghe (không sớm hay trễ thấy rõ).
+- [ ] Mở thì cửa sổ toàn màn hình, đóng (nút hoặc Esc) thì về như cũ.
+- [ ] Bật "giảm chuyển động" của Windows: hình đứng yên.

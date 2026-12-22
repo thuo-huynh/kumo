@@ -727,3 +727,60 @@ describe("Headphones", () => {
     expect(await screen.findByText("Imported My cans")).toBeInTheDocument();
   });
 });
+
+describe("Visualizer", () => {
+  const sent = () => called("engine_visualize").map((a) => (a as { on: boolean }).on);
+  const openVisualizer = async () => {
+    open("/");
+    act(() => {
+      usePlayer.setState({ queue: singleTrack, status: "playing" });
+      useUi.setState({ nowPlaying: true });
+    });
+    fireEvent.click(await button("Visualizer"));
+    return screen.findByRole("dialog", { name: "Visualizer" });
+  };
+  const singleTrack = { ...emptyQueue(), items: [track("a")], order: [0], position: 0 };
+  const hide = (hidden: boolean) => {
+    Object.defineProperty(document, "hidden", { configurable: true, value: hidden });
+    act(() => void document.dispatchEvent(new Event("visibilitychange")));
+  };
+
+  beforeEach(() => {
+    HTMLCanvasElement.prototype.getContext = (() => null) as never;
+    useSettings.setState({ audioEngine: "native" });
+    useRemoteOutput.setState({ name: null });
+  });
+
+  it("asks for the spectrum only while playing and on screen", async () => {
+    const view = await openVisualizer();
+    expect(sent()).toEqual([true]);
+    act(() => usePlayer.setState({ status: "paused" }));
+    expect(sent()).toEqual([true, false]);
+    act(() => usePlayer.setState({ status: "playing" }));
+    hide(true);
+    hide(false);
+    expect(sent()).toEqual([true, false, true, false, true]);
+    fireEvent.click(within(view).getByRole("radio", { name: "Aurora" }));
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(sent().at(-1)).toBe(false);
+    expect(screen.queryByRole("dialog", { name: "Visualizer" })).not.toBeInTheDocument();
+    // Escape closed only the visualizer.
+    expect(useUi.getState().nowPlaying).toBe(true);
+  });
+
+  it("stays still for reduced motion", async () => {
+    const usual = window.matchMedia;
+    window.matchMedia = ((query: string) => ({ ...usual(query), matches: query.includes("reduced-motion") })) as never;
+    await openVisualizer();
+    expect(screen.getByText(/Motion is reduced/)).toBeInTheDocument();
+    expect(sent()).toEqual([]);
+    window.matchMedia = usual;
+  });
+
+  it("says the WebView2 engine cannot feed it", async () => {
+    useSettings.setState({ audioEngine: "webview" });
+    await openVisualizer();
+    expect(screen.getByText(/needs the native engine/)).toBeInTheDocument();
+    expect(sent()).toEqual([]);
+  });
+});

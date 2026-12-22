@@ -159,6 +159,11 @@ pub fn chosen_device(app: &AppHandle) -> Option<String> {
 }
 
 #[tauri::command]
+pub fn engine_visualize(app: AppHandle, handle: State<Handle>, on: bool) -> Result<()> {
+    send(app, handle, Command::Visualize(on))
+}
+
+#[tauri::command]
 pub async fn output_devices() -> Result<Vec<OutputDevice>> {
     tauri::async_runtime::spawn_blocking(sink::devices)
         .await

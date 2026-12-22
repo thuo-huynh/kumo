@@ -2487,6 +2487,7 @@ dependencies = [
  "innertube-rs",
  "percent-encoding",
  "qrcode",
+ "realfft",
  "reqwest 0.13.5",
  "ring",
  "rtrb",
