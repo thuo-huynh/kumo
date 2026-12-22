@@ -8,7 +8,7 @@ import i18n from "./lib/i18n";
 import { useJam } from "./player/jam";
 import { useRemoteOutput } from "./player/remote";
 import { usePlayer, useProgress } from "./player/store";
-import { useSettings } from "./stores/settings";
+import { updateSettings, useSettings } from "./stores/settings";
 import { useUi } from "./stores/ui";
 import { emptyQueue } from "./lib/queue";
 
@@ -674,5 +674,20 @@ describe("Equalizer", () => {
     expect(settings().settings.eqGains[5]).toBe(5);
     fireEvent.click(screen.getByRole("button", { name: "Delete this preset" }));
     expect(settings().settings.eqPresets).toEqual([]);
+  });
+});
+
+describe("Playback speed", () => {
+  it("is chosen in Settings and told to the engine that plays", async () => {
+    useSettings.setState({ ...DEFAULT_SETTINGS, welcomed: true, language: "en", audioEngine: "native" });
+    open("/settings");
+    fireEvent.change(await screen.findByRole("combobox", { name: "Playback speed" }), { target: { value: "150" } });
+    expect(called("settings_set").at(-1)).toMatchObject({ settings: { playbackSpeed: 150 } });
+    act(() => usePlayer.getState().playQueue([track("a")]));
+    await vi.waitFor(() => expect(called("engine_speed").at(-1)).toEqual({ speed: 1.5 }));
+    fireEvent.change(screen.getByRole("combobox", { name: "Playback speed" }), { target: { value: "100" } });
+    await vi.waitFor(() => expect(called("engine_speed").at(-1)).toEqual({ speed: 1 }));
+    act(() => usePlayer.setState({ queue: emptyQueue(), status: "idle" }));
+    await act(() => updateSettings({ audioEngine: "webview" }));
   });
 });

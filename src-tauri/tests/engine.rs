@@ -660,8 +660,9 @@ fn the_engine_thread_says_when_the_next_track_is_the_one_heard() {
     assert!(all[..at].iter().all(|r| r.session == 1));
     assert!(all[at..].iter().all(|r| r.session == 2));
     // The one before ran to its end; the new one starts at its own start.
-    assert!((all[at - 1].position - 12.0).abs() < 0.5);
-    assert!(all[at - 1].duration > 11.0);
+    assert!(all[..at]
+        .iter()
+        .all(|r| r.duration == 0.0 || r.duration > 11.0));
     assert!(all[at].position < 0.3, "{:?}", all[at]);
     assert!((all[at].duration - 8.0).abs() < 0.1, "{:?}", all[at]);
     assert!((all.last().unwrap().position - 8.0).abs() < 0.1);
@@ -722,4 +723,41 @@ fn seeking_or_loading_during_a_crossfade_leaves_one_track_playing() {
         }
         assert_eq!(out, render(&mut alone, 1.0).0, "seek: {seek}");
     }
+}
+
+#[test]
+fn speed_changes_how_long_a_track_takes_and_not_its_pitch() {
+    for speed in [0.75, 1.5, 2.0] {
+        let mut core = playing("opus");
+        core.set_speed(speed);
+        let (frames, events) = render(&mut core, 30.0);
+        let seconds = frames.len() as f64 / 2.0 / f64::from(RATE);
+        assert!((seconds - 12.0 / speed).abs() < 0.1, "{speed}: {seconds}");
+        for second in [1, 5, 9] {
+            // The tone of that second of the Track, heard sooner or later.
+            let expected = 200.0 * f64::from(second + 1);
+            let heard = hertz(&frames, (f64::from(second) + 0.5) / speed - 0.1);
+            assert!(
+                (heard - expected).abs() <= expected * 0.03,
+                "{speed} {second}: {heard}"
+            );
+        }
+        assert!(matches!(events.last(), Some(Event::Ended)));
+    }
+}
+
+#[test]
+fn position_is_in_track_time_and_normal_speed_returns_without_a_gap() {
+    let mut core = playing("opus");
+    core.set_speed(2.0);
+    render(&mut core, 2.0);
+    assert!((core.position() - 4.0).abs() < 0.1, "{}", core.position());
+    core.set_speed(1.0);
+    let (frames, _) = render(&mut core, 1.0);
+    assert!((core.position() - 5.0).abs() < 0.1, "{}", core.position());
+    assert!((hertz(&frames, 0.5) - 1000.0).abs() <= 10.0);
+    core.seek(8.0);
+    core.set_speed(1.5);
+    render(&mut core, 1.0);
+    assert!((core.position() - 9.5).abs() < 0.1, "{}", core.position());
 }

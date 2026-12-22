@@ -33,6 +33,7 @@ pub enum Command {
         session: u64,
     },
     Volume(f32),
+    Speed(f64),
     Sound(Sound),
 }
 
@@ -109,7 +110,7 @@ impl Runtime {
             Some(switch) => (switch.from, queued.saturating_sub(switch.after)),
             None => (self.core.position(), queued),
         };
-        (end - ahead as f64 / f64::from(self.core.rate())).max(0.0)
+        (end - ahead as f64 * self.core.speed() / f64::from(self.core.rate())).max(0.0)
     }
 
     /// The output, opened again if the last one was lost.
@@ -191,6 +192,7 @@ impl Runtime {
                 self.flush();
                 self.core.seek(seconds);
             }
+            Command::Speed(speed) => self.core.set_speed(speed),
             Command::Sound(sound) => self.core.set_sound(&sound),
             Command::Volume(volume) => {
                 self.volume = volume;

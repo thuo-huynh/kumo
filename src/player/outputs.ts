@@ -65,6 +65,10 @@ export class OutputEngine implements AudioEngine {
   seek(sec: number) {
     this.active.seek(sec);
   }
+  /** A phone plays at its own, normal speed. */
+  setSpeed(speed: number) {
+    this.local.setSpeed?.(speed);
+  }
   setVolume(volume: number) {
     this.volume = volume;
     this.active.setVolume(volume);

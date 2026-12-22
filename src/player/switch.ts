@@ -26,6 +26,7 @@ export class SwitchableEngine implements AudioEngine {
   private wantPlay = false;
   private volume = 1;
   private muted = false;
+  private speed = 1;
 
   constructor(private make: Record<EngineKind, () => AudioEngine>) {}
 
@@ -63,6 +64,7 @@ export class SwitchableEngine implements AudioEngine {
     const next = this.active;
     next.setVolume(this.volume);
     next.setMuted(this.muted);
+    next.setSpeed?.(this.speed);
     next.load(this.url);
     if (position > 0) next.seek(position);
     if (this.wantPlay) next.play().catch(() => this.emit("error"));
@@ -73,6 +75,7 @@ export class SwitchableEngine implements AudioEngine {
     const engine = this.active;
     engine.setVolume(this.volume);
     engine.setMuted(this.muted);
+    engine.setSpeed?.(this.speed);
     engine.load(url);
   }
 
@@ -102,6 +105,11 @@ export class SwitchableEngine implements AudioEngine {
   setMuted(muted: boolean) {
     this.muted = muted;
     this.engines.get(this.kind)?.setMuted(muted);
+  }
+
+  setSpeed(speed: number) {
+    this.speed = speed;
+    this.engines.get(this.kind)?.setSpeed?.(speed);
   }
 
   getPosition() {

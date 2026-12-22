@@ -92,6 +92,8 @@ pub struct Settings {
     pub normalize: bool,
     /// Seconds of crossfade between Tracks (native engine); 0 is gapless.
     pub crossfade_sec: u8,
+    /// Percent of normal speed; 0 means 100.
+    pub playback_speed: u16,
 }
 
 /// Applies the stored fields one at a time, so a bad one cannot reset the others.

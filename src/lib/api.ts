@@ -157,6 +157,8 @@ export interface Settings {
   normalize: boolean;
   /** Seconds of crossfade between Tracks (native engine); 0 is gapless. */
   crossfadeSec: number;
+  /** Percent of normal speed; 0 means 100. */
+  playbackSpeed: number;
 }
 
 export interface EqPreset {
@@ -205,6 +207,7 @@ export const DEFAULT_SETTINGS: Settings = {
   eqPresets: [],
   normalize: false,
   crossfadeSec: 0,
+  playbackSpeed: 100,
 };
 
 export interface Accent {
@@ -363,6 +366,7 @@ export const api = {
   enginePlay: () => call<void>("engine_play"),
   enginePause: () => call<void>("engine_pause"),
   engineSeek: (seconds: number, session: number) => call<void>("engine_seek", { seconds, session }),
+  engineSpeed: (speed: number) => call<void>("engine_speed", { speed }),
   engineVolume: (volume: number) => call<void>("engine_volume", { volume }),
   engineSound: (sound: EngineSound) => call<void>("engine_sound", { sound }),
   mediaControls: (now: NowPlayingInfo | null) => call<void>("media_controls", { now }),

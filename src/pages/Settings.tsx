@@ -9,6 +9,7 @@ import { ThemeStudio } from "../components/ThemeStudio";
 import { JamSettings } from "../components/Jam";
 import { RemoteSettings } from "../components/Remote";
 import { Updates } from "../components/Updates";
+import { SPEEDS, speedOf } from "../lib/speed";
 import { ACTIONS, bindings, combo, type Action } from "../lib/shortcuts";
 import { api, type Settings as Model } from "../lib/api";
 import { toApiError } from "../lib/api";
@@ -138,6 +139,7 @@ export default function Settings() {
   const version = info.data?.version ?? "";
   const autostart = useSettings((s) => s.autostart);
   const engine = useSettings((s) => s.audioEngine);
+  const speed = useSettings((s) => s.playbackSpeed) || 100;
   const crossfade = useSettings((s) => s.crossfadeSec);
   return (
     <>
@@ -205,6 +207,20 @@ export default function Settings() {
           onChange={(e) => void updateSettings({ crossfadeSec: Number(e.target.value) })}
         />
         {crossfade ? t("settings.seconds", { count: crossfade }) : t("settings.off")}
+      </label>
+      <label className="mt-4 flex items-center gap-2">
+        {t("settings.speed")}
+        <select
+          className="h-9 rounded-control border border-hairline-control bg-bg-base px-2 text-[13px]"
+          value={speed}
+          onChange={(e) => void updateSettings({ playbackSpeed: Number(e.target.value) })}
+        >
+          {SPEEDS.map((percent) => (
+            <option key={percent} value={percent}>
+              {speedOf(percent)}×
+            </option>
+          ))}
+        </select>
       </label>
       <Equalizer />
       <Toggle name="sponsorBlock" label={t("settings.sponsorBlock")} />

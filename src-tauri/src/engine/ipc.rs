@@ -109,3 +109,8 @@ pub fn engine_volume(app: AppHandle, handle: State<Handle>, volume: f32) -> Resu
 pub fn engine_sound(app: AppHandle, handle: State<Handle>, sound: Sound) -> Result<()> {
     send(app, handle, Command::Sound(sound))
 }
+
+#[tauri::command]
+pub fn engine_speed(app: AppHandle, handle: State<Handle>, speed: f64) -> Result<()> {
+    send(app, handle, Command::Speed(speed))
+}

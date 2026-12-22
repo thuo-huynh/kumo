@@ -3,6 +3,7 @@ import { api, toApiError, type ApiError, type StreamInfo, type Track } from "../
 import { isSkipped } from "../lib/blocks";
 import * as q from "../lib/queue";
 import { useSettings } from "../stores/settings";
+import { speedOf } from "../lib/speed";
 import { dataApi } from "../lib/data";
 import { HtmlAudioEngine, type AudioEngine } from "./engine";
 import { NativeAudioEngine } from "./native";
@@ -429,7 +430,10 @@ const engine = new SwitchableEngine({
   webview: () => new HtmlAudioEngine(),
   native: () => new NativeAudioEngine(),
 });
-useSettings.subscribe((settings) => engine.select(settings.audioEngine));
+useSettings.subscribe((settings) => {
+  engine.select(settings.audioEngine);
+  engine.setSpeed(speedOf(settings.playbackSpeed));
+});
 
 /** Where the sound comes out: this computer, or a paired phone. */
 export const output = new OutputEngine(engine);

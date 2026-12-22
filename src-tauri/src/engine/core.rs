@@ -2,6 +2,7 @@
 //! events come out. It holds the stream playing and the one prepared to follow it; the
 //! equalizer and the visualizer feed work on what comes out.
 
+use std::collections::VecDeque;
 use std::sync::Arc;
 
 use super::eq::Equalizer;
@@ -11,6 +12,7 @@ use super::loudness::Meter;
 use super::media::{Limits, Network};
 use super::sound::{Sound, Transition};
 use super::stream::{Source, Stream};
+use super::stretch::Stretch;
 use crate::error::AppError;
 
 /// Seconds decoded ahead of what is heard, so the end of a Track is known before it
@@ -20,6 +22,10 @@ const HOLD: f64 = 10.0;
 const GLIDE: f32 = 3.0;
 /// The longest crossfade, in seconds.
 const MAX_FADE: f64 = 12.0;
+/// The slowest and fastest playback.
+const SPEEDS: std::ops::RangeInclusive<f64> = 0.25..=3.0;
+/// Frames taken at a time to be stretched.
+const FEED: usize = 1024;
 
 #[derive(Debug, Clone)]
 pub enum Event {
@@ -63,6 +69,11 @@ pub struct Core {
     next: Option<Stream>,
     transition: Transition,
     fade: Option<Fade>,
+    speed: f64,
+    /// Present while the speed is not 1.
+    stretch: Option<Stretch>,
+    /// Frames left over from stretching, played before anything else.
+    leftover: VecDeque<f32>,
     hold: f64,
     playing: bool,
     /// `Playing` was sent for the frames now coming out.
@@ -146,6 +157,9 @@ impl Core {
             next: None,
             transition: Transition::default(),
             fade: None,
+            speed: 1.0,
+            stretch: None,
+            leftover: VecDeque::new(),
             hold: HOLD,
             playing: false,
             announced: false,
@@ -166,6 +180,23 @@ impl Core {
     pub fn set_sound(&mut self, sound: &Sound) {
         self.eq.set(sound.eq);
         self.normalize = sound.normalize;
+    }
+
+    /// How fast to play, the pitch staying as it is.
+    pub fn set_speed(&mut self, speed: f64) {
+        let speed = if speed.is_finite() { speed } else { 1.0 };
+        self.speed = speed.clamp(*SPEEDS.start(), *SPEEDS.end());
+        if self.speed == 1.0 {
+            if let Some(stretch) = self.stretch.take() {
+                self.leftover.extend(stretch.drain());
+            }
+        } else {
+            self.stretch.get_or_insert_with(Stretch::default);
+        }
+    }
+
+    pub fn speed(&self) -> f64 {
+        self.speed
     }
 
     /// Seconds to decode ahead.
@@ -216,6 +247,10 @@ impl Core {
     }
 
     fn restart(&mut self) {
+        self.leftover.clear();
+        if self.stretch.is_some() {
+            self.stretch = Some(Stretch::default());
+        }
         (self.announced, self.waiting, self.ended) = (false, false, false);
         self.eq.reset();
         self.limiter.reset();
@@ -252,9 +287,14 @@ impl Core {
     }
 
     pub fn position(&self) -> f64 {
-        self.current
+        let held = self
+            .stretch
             .as_ref()
-            .map_or(0.0, |c| c.position(self.source.rate))
+            .map_or(0.0, |s| s.buffered(self.speed))
+            + (self.leftover.len() / 2) as f64;
+        self.current.as_ref().map_or(0.0, |c| {
+            (c.position(self.source.rate) - held / f64::from(self.source.rate)).max(0.0)
+        })
     }
 
     /// Zero while unknown.
@@ -437,6 +477,40 @@ impl Core {
         filled
     }
 
+    /// `mix`, at the speed asked for.
+    fn paced(&mut self, out: &mut [f32]) -> usize {
+        let samples = self.leftover.len().min(out.len()) & !1;
+        for (slot, sample) in out.iter_mut().zip(self.leftover.drain(..samples)) {
+            *slot = sample;
+        }
+        if self.stretch.is_none() {
+            return samples + self.mix(&mut out[samples..]);
+        }
+        let mut filled = samples;
+        let mut block = [0.0; FEED * 2];
+        while let Some(stretch) = &mut self.stretch {
+            filled += stretch.pull(&mut out[filled..], self.speed);
+            if filled >= out.len() & !1 {
+                break;
+            }
+            let got = self.mix(&mut block);
+            let finished = self.current.as_ref().is_some_and(Stream::finished);
+            let Some(stretch) = &mut self.stretch else {
+                break;
+            };
+            if got > 0 {
+                stretch.push(&block[..got]);
+            } else if finished {
+                stretch.finish();
+                filled += stretch.pull(&mut out[filled..], self.speed);
+                break;
+            } else {
+                break;
+            }
+        }
+        filled
+    }
+
     /// Fills the start of `out` with the next frames and says how many there are.
     pub fn render(&mut self, out: &mut [f32]) -> usize {
         self.feed(out.len());
@@ -444,7 +518,7 @@ impl Core {
         if !self.playing || out.len() < 2 {
             return 0;
         }
-        let samples = self.mix(out);
+        let samples = self.paced(out);
         let Some(current) = &mut self.current else {
             return 0;
         };

@@ -32,6 +32,7 @@ export class NativeAudioEngine implements AudioEngine {
   private duration = 0;
   private volume = 1;
   private muted = false;
+  private speed = 1;
   private error = "";
   private code: ErrorCode | undefined;
   /** Commands go one at a time, after the listener is in place. */
@@ -118,6 +119,12 @@ export class NativeAudioEngine implements AudioEngine {
   setMuted(muted: boolean) {
     this.muted = muted;
     this.sendVolume();
+  }
+
+  setSpeed(speed: number) {
+    if (speed === this.speed) return;
+    this.speed = speed;
+    this.run(() => api.engineSpeed(speed));
   }
 
   getPosition() {

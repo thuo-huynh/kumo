@@ -34,6 +34,8 @@ export interface AudioEngine {
    * The stream to carry straight on with when this one ends, or null to take that back.
    * An engine without it just ends.
    */
+  /** Plays faster or slower, the pitch staying as it is. */
+  setSpeed?(speed: number): void;
   prepare?(url: string | null, transition?: Transition): void;
 }
 
@@ -68,6 +70,12 @@ export class HtmlAudioEngine implements AudioEngine {
 
   setMuted(muted: boolean) {
     this.audio.muted = muted;
+  }
+
+  setSpeed(speed: number) {
+    // `load` puts the rate back to the default one. Pitch is preserved by default.
+    this.audio.defaultPlaybackRate = speed;
+    this.audio.playbackRate = speed;
   }
 
   release() {
