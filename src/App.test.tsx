@@ -654,6 +654,12 @@ describe("Sound output", () => {
     expect(select).toHaveDisplayValue("Chosen device (not connected, using the default)");
     fireEvent.change(select, { target: { value: "usb" } });
     expect(useSettings.getState().outputDevice).toBe("usb");
+    fireEvent.click(screen.getByRole("checkbox", { name: /WASAPI exclusive/ }));
+    await vi.waitFor(() =>
+      expect(called("settings_set").at(-1)).toMatchObject({
+        settings: { outputDevice: "usb", wasapiExclusive: true },
+      }),
+    );
   });
 
   it("says the WebView2 engine cannot choose a device", async () => {

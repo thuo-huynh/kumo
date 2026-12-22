@@ -33,6 +33,7 @@ export function OutputSettings() {
   const { t } = useTranslation();
   const native = useSettings((s) => s.audioEngine === "native");
   const chosen = useSettings((s) => s.outputDevice);
+  const exclusive = useSettings((s) => s.wasapiExclusive);
   const devices = useOutputDevices(native);
   const save = (change: Partial<Settings>) =>
     updateSettings(change).catch((e) => toast(t(`error.${toApiError(e).code}`), "error"));
@@ -55,6 +56,15 @@ export function OutputSettings() {
           ))}
           {chosen && !devices?.some((d) => d.id === chosen) && <option value={chosen}>{t("sound.missing")}</option>}
         </select>
+      </label>
+      <label className="flex items-center gap-2">
+        <input
+          type="checkbox"
+          className="accent-(--k-accent-base)"
+          checked={exclusive}
+          onChange={(e) => void save({ wasapiExclusive: e.target.checked })}
+        />
+        {t("sound.exclusive")}
       </label>
     </div>
   );

@@ -46,6 +46,13 @@ fn start(app: AppHandle) -> Result<Sender<Command>> {
 /// The device and mode asked for, or the shared default when they cannot be had.
 fn open(want: &Want) -> Result<Box<dyn Sink>> {
     let device = want.device.as_deref();
+    #[cfg(windows)]
+    if want.exclusive {
+        match crate::win::exclusive::ExclusiveSink::open(device, want.rate) {
+            Ok(sink) => return Ok(Box::new(sink)),
+            Err(e) => tracing::warn!("exclusive mode: {e}"),
+        }
+    }
     Ok(Box::new(CpalSink::open(device)?))
 }
 

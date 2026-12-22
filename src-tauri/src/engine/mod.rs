@@ -4,6 +4,7 @@
 pub mod core;
 mod deck;
 mod decode;
+pub mod encode;
 pub mod gain;
 pub mod http;
 pub mod ipc;
