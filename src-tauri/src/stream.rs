@@ -141,6 +141,90 @@ impl<Y: Youtube> StreamResolver for InnertubeResolver<Y> {
     }
 }
 
+/// Tries `B` when `A` fails; if both do, `A`'s error is the one reported.
+pub struct Fallback<A, B>(pub A, pub B);
+
+#[async_trait]
+impl<A: StreamResolver, B: StreamResolver> StreamResolver for Fallback<A, B> {
+    async fn resolve(&self, video_id: &str) -> Result<StreamInfo> {
+        match self.0.resolve(video_id).await {
+            Ok(stream) => Ok(stream),
+            Err(first) => self.1.resolve(video_id).await.map_err(|second| {
+                tracing::warn!(video_id, "backup source failed too: {second:?}");
+                first
+            }),
+        }
+    }
+}
+
+/// The user's own `yt-dlp`, if there is one beside Kumo or on the PATH. It reads
+/// YouTube its own way, so it often still works when the built-in reader does not.
+pub struct YtDlp(Option<std::path::PathBuf>);
+
+impl YtDlp {
+    pub fn find() -> Self {
+        let name = if cfg!(windows) {
+            "yt-dlp.exe"
+        } else {
+            "yt-dlp"
+        };
+        let beside = std::env::current_exe()
+            .ok()
+            .and_then(|exe| exe.parent().map(std::path::Path::to_path_buf));
+        let path = std::env::var_os("PATH").unwrap_or_default();
+        Self(
+            beside
+                .into_iter()
+                .chain(std::env::split_paths(&path))
+                .map(|dir| dir.join(name))
+                .find(|file| file.is_file()),
+        )
+    }
+}
+
+/// `<extension> <url>`, as asked for with `--print`.
+fn parse_printed(output: &str) -> Option<StreamInfo> {
+    let (ext, url) = output.lines().next()?.trim().split_once(' ')?;
+    url.starts_with("https://").then(|| StreamInfo {
+        url: url.to_string(),
+        mime_type: if ext == "webm" {
+            "audio/webm".into()
+        } else {
+            "audio/mp4".into()
+        },
+        bitrate: None,
+    })
+}
+
+#[async_trait]
+impl StreamResolver for YtDlp {
+    async fn resolve(&self, video_id: &str) -> Result<StreamInfo> {
+        let fail = |message: String| AppError::new(Code::Stream, message);
+        let program = self.0.as_ref().ok_or_else(|| fail("No yt-dlp".into()))?;
+        if !video_id
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+        {
+            return Err(fail("Not a video id".into()));
+        }
+        let mut command = tokio::process::Command::new(program);
+        command
+            .args(["--no-playlist", "--no-warnings", "-f", "bestaudio"])
+            .args(["--print", "%(ext)s %(url)s", "--"])
+            .arg(format!("https://music.youtube.com/watch?v={video_id}"))
+            .kill_on_drop(true);
+        // No console window flashing up.
+        #[cfg(windows)]
+        command.creation_flags(0x0800_0000);
+        let output = tokio::time::timeout(Duration::from_secs(40), command.output())
+            .await
+            .map_err(|_| fail("yt-dlp timed out".into()))?
+            .map_err(|e| fail(e.to_string()))?;
+        parse_printed(&String::from_utf8_lossy(&output.stdout))
+            .ok_or_else(|| fail("yt-dlp found no audio".into()))
+    }
+}
+
 struct Entry {
     cell: Arc<OnceCell<StreamInfo>>,
     used: Instant,
@@ -232,6 +316,25 @@ mod tests {
 
     fn cached(ttl: u64, capacity: usize) -> CachedResolver<Fake> {
         CachedResolver::new(Fake::default(), Duration::from_millis(ttl), capacity)
+    }
+
+    #[tokio::test]
+    async fn the_backup_is_used_only_when_the_first_source_fails() {
+        let failing = || Fake {
+            fail: true,
+            ..Default::default()
+        };
+        let backed = Fallback(failing(), Fake::default());
+        assert_eq!(backed.resolve("a").await.unwrap().url, "a#0");
+        let unused = Fallback(Fake::default(), Fake::default());
+        unused.resolve("a").await.unwrap();
+        assert_eq!(unused.1.calls.load(Ordering::SeqCst), 0);
+        assert!(Fallback(failing(), failing()).resolve("a").await.is_err());
+        assert_eq!(
+            parse_printed("webm https://x/y\n").unwrap().mime_type,
+            "audio/webm"
+        );
+        assert_eq!(parse_printed("ERROR: nope"), None);
     }
 
     #[tokio::test]

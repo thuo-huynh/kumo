@@ -3,6 +3,7 @@ pub mod backup;
 pub mod catalog;
 mod commands;
 pub mod covers;
+pub mod credits;
 mod desktop;
 pub mod error;
 pub mod library;
@@ -13,6 +14,7 @@ pub mod proxy;
 pub mod settings;
 pub mod sponsor;
 pub mod stream;
+pub mod upcoming;
 #[cfg(windows)]
 mod win;
 
@@ -24,11 +26,11 @@ use catalog::{CatalogService, YtMusicSource};
 use covers::{CoverCache, Http, CACHE_LIMIT};
 use library::LibraryRepo;
 use settings::SettingsRepo;
-use stream::{CachedResolver, InnertubeResolver};
+use stream::{CachedResolver, Fallback, InnertubeResolver, YtDlp};
 
 pub struct AppState {
     catalog: CatalogService<YtMusicSource>,
-    streams: CachedResolver<InnertubeResolver>,
+    streams: CachedResolver<Fallback<InnertubeResolver, YtDlp>>,
     library: LibraryRepo,
     settings: SettingsRepo,
     covers: CoverCache<Http>,
@@ -145,7 +147,7 @@ pub fn run() {
             app.manage(AppState {
                 catalog: CatalogService::new(YtMusicSource::new()?),
                 streams: CachedResolver::new(
-                    InnertubeResolver::default(),
+                    Fallback(InnertubeResolver::default(), YtDlp::find()),
                     Duration::from_secs(5 * 60),
                     32,
                 ),

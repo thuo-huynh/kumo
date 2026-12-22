@@ -171,3 +171,28 @@ async fn lyrics_from_lrclib() {
     assert!(!lines.is_empty());
     assert_eq!(source.get(best.id).await.expect("get").id, best.id);
 }
+
+#[tokio::test]
+#[ignore = "needs network access to YouTube"]
+async fn credits_of_a_label_upload() {
+    let catalog = CatalogService::new(YtMusicSource::new().unwrap());
+    let found = catalog
+        .search("daft punk get lucky", Some(Filter::Songs))
+        .await
+        .expect("search");
+    let credits = kumo_lib::credits::fetch(&found.songs[0].video_id)
+        .await
+        .expect("credits");
+    println!("{credits:?}");
+    assert!(credits.is_some());
+}
+
+#[tokio::test]
+#[ignore = "needs network access to MusicBrainz"]
+async fn upcoming_releases_answer() {
+    let client = reqwest::Client::new();
+    let found = kumo_lib::upcoming::fetch(&client, "Taylor Swift")
+        .await
+        .expect("musicbrainz");
+    println!("{found:?}");
+}

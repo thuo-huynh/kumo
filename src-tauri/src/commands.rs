@@ -6,6 +6,7 @@ use tauri::{Manager, State};
 use crate::accent::{self, Accent, Mode};
 use crate::backup;
 use crate::catalog::Filter;
+use crate::credits::{self, Credits};
 use crate::error::{AppError, Code, Result};
 use crate::library::{Block, Playlist, PlaylistPage};
 use crate::lyrics::{self, Candidate, Lyrics};
@@ -13,6 +14,7 @@ use crate::model::*;
 use crate::settings::Settings;
 use crate::sponsor::{self, Segment};
 use crate::stream::StreamInfo;
+use crate::upcoming::{self, Upcoming};
 use crate::AppState;
 
 /// A cached page older than this is not shown, even while offline.
@@ -230,6 +232,17 @@ fn block_add(
 #[tauri::command]
 fn block_remove(state: State<AppState>, kind: String, id: String) -> Result<()> {
     state.library.unblock(&kind, &id)
+}
+
+#[tauri::command]
+async fn song_credits(video_id: String) -> Result<Option<Credits>> {
+    credits::fetch(required(&video_id, "videoId")?).await
+}
+
+/// One artist a call: MusicBrainz asks for a second between requests.
+#[tauri::command]
+async fn upcoming_releases(state: State<'_, AppState>, artist: String) -> Result<Vec<Upcoming>> {
+    upcoming::fetch(&state.web, required(&artist, "artist")?).await
 }
 
 #[tauri::command]
@@ -483,6 +496,8 @@ pub fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static 
         library_followed_artists_list,
         settings_get,
         settings_set,
+        song_credits,
+        upcoming_releases,
         source_get,
         source_set,
         blocks_list,

@@ -107,6 +107,19 @@ export interface Block {
   until: number | null;
 }
 
+export interface Credits {
+  label: string | null;
+  released: string | null;
+  copyright: string | null;
+  people: { role: string; name: string }[];
+}
+
+export interface Upcoming {
+  artist: string;
+  title: string;
+  date: string;
+}
+
 export interface Settings {
   language: "vi" | "en";
   theme: "dark" | "light" | "system";
@@ -270,6 +283,8 @@ export const api = {
     call<void>("notify_track", { title, artists, coverUrl }),
   playbackState: (playing: boolean, hasTrack: boolean) => call<void>("playback_state", { playing, hasTrack }),
   iconAccent: (color: string) => call<void>("icon_accent", { color }),
+  credits: (videoId: string) => call<Credits | null>("song_credits", { videoId }),
+  upcoming: (artist: string) => call<Upcoming[]>("upcoming_releases", { artist }),
   testProxy: (proxy: string) => call<void>("proxy_test", { proxy }),
   source: (videoId: string) => call<string>("source_get", { videoId }),
   setSource: (videoId: string, sourceId: string | null) => call<void>("source_set", { videoId, sourceId }),
