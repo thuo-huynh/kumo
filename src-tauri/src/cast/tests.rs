@@ -108,7 +108,9 @@ impl FakeDesktop {
 }
 
 pub(super) async fn until(what: &str, mut done: impl FnMut() -> bool) {
-    for _ in 0..400 {
+    // Windows takes about two seconds to refuse a connection, and a lost device is
+    // only given up on after several refusals.
+    for _ in 0..3000 {
         if done() {
             return;
         }
