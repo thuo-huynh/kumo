@@ -140,11 +140,13 @@ impl Remote {
             return Ok(());
         }
         let mut slot = self.server.lock().await;
-        if slot.is_some() {
-            return Ok(());
-        }
         // Bound to the local network's address only, never to every interface.
         let ip = lan_address()?;
+        if slot.as_ref().is_some_and(|s| s.address.ip() == ip) {
+            return Ok(());
+        }
+        // Another network since it was opened: the old address leads nowhere.
+        slot.take();
         let media = Arc::new(Media::new()?);
         let open = |port| {
             server::start(
@@ -194,7 +196,11 @@ pub struct Pairing {
 }
 
 #[tauri::command]
-pub async fn remote_status(remote: State<'_, Remote>) -> Result<Status> {
+pub async fn remote_status(app: AppHandle, remote: State<'_, Remote>) -> Result<Status> {
+    // Opens it if there was no network at launch, or moves it to a new one.
+    if let Err(e) = remote.start_if_enabled(&app).await {
+        tracing::warn!("phone remote not started: {e}");
+    }
     Ok(remote.status().await)
 }
 

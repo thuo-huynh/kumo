@@ -321,6 +321,27 @@ async fn revoking_closes_the_socket_and_kills_the_token() {
 }
 
 #[tokio::test]
+async fn revoking_the_phone_with_the_sound_pauses_it_and_gives_the_sound_back() {
+    let rig = Rig::new().await;
+    let cookie = rig.pair().await;
+    let mut phone = rig.socket(Some(&cookie), None).await.ok().unwrap();
+    phone.say(json!({ "type": "playHere" })).await;
+    rig.wait_for(|e| matches!(e, DeskEvent::Output { .. }))
+        .await;
+    rig.hub.revoke(&rig.hub.devices()[0].id).unwrap();
+    phone.hear("pause").await;
+    phone.closed().await;
+    assert!(rig.hub.output_name().is_none());
+    rig.wait_for(|e| {
+        *e == DeskEvent::Output {
+            name: None,
+            keep_playing: false,
+        }
+    })
+    .await;
+}
+
+#[tokio::test]
 async fn turning_it_off_closes_everything_and_pairings_survive_a_restart() {
     let mut rig = Rig::new().await;
     assert!(!rig.hub.enabled());

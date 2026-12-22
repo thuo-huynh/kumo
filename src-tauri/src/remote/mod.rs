@@ -426,19 +426,27 @@ impl Hub {
 
     /// Forgets a device: its token stops working and its connections close.
     pub fn revoke(&self, id: &str) -> Result<()> {
-        let held = self.lock().output.as_ref().is_some_and(|o| o.device == id);
-        if held {
-            self.release(false);
-        }
-        let count = {
+        // One lock, so the device cannot take the output again halfway through.
+        let (held, count, saved) = {
             let mut inner = self.lock();
+            let held = inner.output.as_ref().is_some_and(|o| o.device == id);
+            if held {
+                inner.to_device(id, ToPhone::Pause);
+                inner.output = None;
+                inner.announce_output();
+            }
             inner.stored.devices.retain(|d| d.id != id);
             inner.clients.retain(|_, c| c.device != id);
-            self.save(&inner.stored)?;
-            inner.clients.len()
+            (held, inner.clients.len(), self.save(&inner.stored))
         };
+        if held {
+            self.desktop.send(DeskEvent::Output {
+                name: None,
+                keep_playing: false,
+            });
+        }
         self.desktop.send(DeskEvent::Clients { count });
-        Ok(())
+        saved
     }
 
     /// Closes every connection and forgets the code, when the server stops.
