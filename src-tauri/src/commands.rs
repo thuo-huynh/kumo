@@ -246,6 +246,16 @@ async fn upcoming_releases(state: State<'_, AppState>, artist: String) -> Result
 }
 
 #[tauri::command]
+async fn update_check(app: tauri::AppHandle) -> Result<Option<crate::update::Available>> {
+    crate::update::check(&app).await
+}
+
+#[tauri::command]
+async fn update_install(app: tauri::AppHandle) -> Result<()> {
+    crate::update::install(&app).await
+}
+
+#[tauri::command]
 fn settings_get(state: State<AppState>) -> Settings {
     state.settings.get()
 }
@@ -497,6 +507,8 @@ pub fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static 
         library_followed_artists_list,
         settings_get,
         settings_set,
+        update_check,
+        update_install,
         song_credits,
         upcoming_releases,
         source_get,

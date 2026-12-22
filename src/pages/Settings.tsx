@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { Backup } from "../components/Backup";
 import { Blocked, Proxy } from "../components/Network";
 import { ThemeStudio } from "../components/ThemeStudio";
+import { Updates } from "../components/Updates";
 import { ACTIONS, bindings, combo, type Action } from "../lib/shortcuts";
 import { api, type Settings as Model } from "../lib/api";
 import { toApiError } from "../lib/api";
@@ -195,6 +196,7 @@ export default function Settings() {
       <Backup />
       <Group title={t("settings.about")} />
       <p className="mt-3 text-fg-secondary">Kumo {version}</p>
+      <Updates />
       <p className="max-w-xl text-[13px] text-fg-tertiary">{t("settings.credits")}</p>
     </>
   );
