@@ -1,6 +1,7 @@
 //! Real YouTube requests, run by hand: `cargo test --test live -- --ignored --nocapture`.
 
 use kumo_lib::catalog::{CatalogService, Filter, YtMusicSource};
+use kumo_lib::lyrics::{parse_lrc, pick, Lrclib, LyricsSource};
 use kumo_lib::model::CatalogItem;
 use kumo_lib::stream::{InnertubeResolver, StreamResolver};
 
@@ -153,4 +154,20 @@ async fn discography_and_a_single_video() {
         .await
         .expect("track");
     println!("track {}", serde_json::to_string(&track).unwrap());
+}
+
+#[tokio::test]
+#[ignore = "needs network access to LRCLIB"]
+async fn lyrics_from_lrclib() {
+    let source = Lrclib(reqwest::Client::new());
+    let found = source
+        .search("Instant Crush", "Daft Punk")
+        .await
+        .expect("search");
+    println!("{} records", found.len());
+    let best = pick(found, 338).expect("a match");
+    let lines = parse_lrc(best.synced_lyrics.as_deref().expect("synced"));
+    println!("id={} lines={}", best.id, lines.len());
+    assert!(!lines.is_empty());
+    assert_eq!(source.get(best.id).await.expect("get").id, best.id);
 }
