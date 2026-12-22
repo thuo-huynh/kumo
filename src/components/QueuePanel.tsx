@@ -1,4 +1,5 @@
 import { useTranslation } from "react-i18next";
+import { useTrackDrop } from "../lib/dnd";
 import { usePlayer } from "../player/store";
 import { useUi } from "../stores/ui";
 import CloseIcon from "../assets/icons/close.svg?react";
@@ -10,12 +11,14 @@ import { VirtualList } from "./VirtualList";
 export function QueuePanel() {
   const { t } = useTranslation();
   const queue = usePlayer((s) => s.queue);
-  const { jumpTo, removeAt } = usePlayer.getState();
+  const { jumpTo, removeAt, addToQueue } = usePlayer.getState();
+  const { over, drop } = useTrackDrop(addToQueue);
   return (
     <aside
       aria-label={t("player.queue")}
       data-scroll
-      className="w-80 shrink-0 overflow-y-auto border-l border-hairline-subtle bg-bg-raised p-3"
+      className={`w-80 shrink-0 overflow-y-auto border-l border-hairline-subtle bg-bg-raised p-3 ${over ? "outline-2 -outline-offset-2 outline-accent" : ""}`}
+      {...drop}
       onKeyDown={(e) => e.key === "Escape" && useUi.setState({ queueOpen: false })}
     >
       <div className="mb-2 flex items-center justify-between">

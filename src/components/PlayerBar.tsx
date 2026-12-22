@@ -16,6 +16,7 @@ import VolumeIcon from "../assets/icons/volume-2.svg?react";
 import MuteIcon from "../assets/icons/mute.svg?react";
 import QueueIcon from "../assets/icons/queue.svg?react";
 import { Cover } from "./Cover";
+import { useNowTrack } from "../lib/useNowTrack";
 import { formatTime, LikeButton } from "./TrackList";
 import { IconButton, secondaryButton, Tip } from "./ui";
 
@@ -55,7 +56,7 @@ function Bar({
 }
 
 /** The only part that re-renders every second. */
-function Progress() {
+export function Progress() {
   const { t } = useTranslation();
   const { positionSec, durationSec } = useProgress();
   const [drag, setDrag] = useState<number | null>(null);
@@ -80,26 +81,71 @@ function Progress() {
   );
 }
 
+export function Transport() {
+  const { t } = useTranslation();
+  const track = useNowTrack();
+  const status = usePlayer((s) => s.status);
+  const shuffle = usePlayer((s) => s.queue.shuffle);
+  const repeat = usePlayer((s) => s.queue.repeat);
+  const player = usePlayer.getState();
+  const playing = status === "playing" || status === "loading";
+  const Repeat = repeat === "one" ? RepeatOneIcon : RepeatIcon;
+  return (
+    <div className="flex items-center gap-2">
+      <IconButton label={t("player.shuffle")} active={shuffle} onClick={player.toggleShuffle}>
+        <ShuffleIcon className="size-4" />
+      </IconButton>
+      <IconButton label={t("player.previous")} disabled={!track} onClick={player.previous}>
+        <PrevIcon className="size-4" />
+      </IconButton>
+      <Tip label={t(playing ? "player.pause" : "player.play")}>
+        <button
+          type="button"
+          aria-label={t(playing ? "player.pause" : "player.play")}
+          className="flex size-10 items-center justify-center rounded-control bg-accent text-accent-on hover:bg-accent-hover active:bg-accent-pressed disabled:opacity-40"
+          disabled={!track}
+          onClick={player.toggle}
+        >
+          {playing ? <PauseIcon className="size-4" /> : <PlayIcon className="size-4" />}
+        </button>
+      </Tip>
+      <IconButton label={t("player.next")} disabled={!track} onClick={player.next}>
+        <NextIcon className="size-4" />
+      </IconButton>
+      <IconButton
+        label={t(repeat === "off" ? "player.repeatOff" : repeat === "all" ? "player.repeatAll" : "player.repeatOne")}
+        active={repeat !== "off"}
+        onClick={player.cycleRepeat}
+      >
+        <Repeat className="size-4" />
+      </IconButton>
+    </div>
+  );
+}
+
 export function PlayerBar() {
   const { t } = useTranslation();
   const track = usePlayer((s) => currentTrack(s.queue));
   const status = usePlayer((s) => s.status);
   const error = usePlayer((s) => s.error);
-  const shuffle = usePlayer((s) => s.queue.shuffle);
-  const repeat = usePlayer((s) => s.queue.repeat);
   const volume = usePlayer((s) => s.volume);
   const muted = usePlayer((s) => s.muted);
   const queueOpen = useUi((s) => s.queueOpen);
   const liked = useLiked().data?.some((x) => x.videoId === track?.videoId) ?? false;
   const player = usePlayer.getState();
-  const playing = status === "playing" || status === "loading";
-  const Repeat = repeat === "one" ? RepeatOneIcon : RepeatIcon;
 
   return (
     <footer className="flex h-[88px] shrink-0 items-center gap-4 border-t border-hairline-subtle bg-bg-raised px-5">
       <div className="flex min-w-0 flex-1 items-center gap-3">
         {track ? (
-          <Cover url={track.thumbnailUrl} size={56} alt={track.album?.title ?? track.title} />
+          <button
+            type="button"
+            aria-label={t("nowPlaying.open")}
+            className="shrink-0 rounded-surface"
+            onClick={() => useUi.setState({ nowPlaying: true })}
+          >
+            <Cover url={track.thumbnailUrl} size={56} alt={track.album?.title ?? track.title} />
+          </button>
         ) : (
           <div className="size-14 rounded-surface bg-bg-overlay" />
         )}
@@ -124,35 +170,7 @@ export function PlayerBar() {
       </div>
 
       <div className="flex w-[40%] max-w-xl flex-col items-center gap-1">
-        <div className="flex items-center gap-2">
-          <IconButton label={t("player.shuffle")} active={shuffle} onClick={player.toggleShuffle}>
-            <ShuffleIcon className="size-4" />
-          </IconButton>
-          <IconButton label={t("player.previous")} disabled={!track} onClick={player.previous}>
-            <PrevIcon className="size-4" />
-          </IconButton>
-          <Tip label={t(playing ? "player.pause" : "player.play")}>
-            <button
-              type="button"
-              aria-label={t(playing ? "player.pause" : "player.play")}
-              className="flex size-10 items-center justify-center rounded-control bg-accent text-accent-on hover:bg-accent-hover active:bg-accent-pressed disabled:opacity-40"
-              disabled={!track}
-              onClick={player.toggle}
-            >
-              {playing ? <PauseIcon className="size-4" /> : <PlayIcon className="size-4" />}
-            </button>
-          </Tip>
-          <IconButton label={t("player.next")} disabled={!track} onClick={player.next}>
-            <NextIcon className="size-4" />
-          </IconButton>
-          <IconButton
-            label={t(repeat === "off" ? "player.repeatOff" : repeat === "all" ? "player.repeatAll" : "player.repeatOne")}
-            active={repeat !== "off"}
-            onClick={player.cycleRepeat}
-          >
-            <Repeat className="size-4" />
-          </IconButton>
-        </div>
+        <Transport />
         <Progress />
       </div>
 

@@ -27,6 +27,16 @@ pub struct PlaylistPage {
     pub tracks: Vec<Track>,
 }
 
+/// What is remembered about one video's lyrics.
+#[derive(Debug, Clone, Default)]
+pub struct StoredLyrics {
+    pub synced: Option<String>,
+    pub plain: Option<String>,
+    pub instrumental: bool,
+    pub offset_ms: i64,
+    pub disabled: bool,
+}
+
 pub struct LibraryRepo {
     db: Mutex<Connection>,
 }
@@ -171,16 +181,11 @@ fn playlist_from(row: &Row) -> rusqlite::Result<Playlist> {
     })
 }
 
-impl LibraryRepo {
-    pub fn open(path: &Path) -> Result<Self> {
-        if let Some(parent) = path.parent() {
-            std::fs::create_dir_all(parent)?;
-        }
-        let db = Connection::open(path)?;
-        db.pragma_update(None, "foreign_keys", true)?;
-        db.query_row("PRAGMA journal_mode = WAL", [], |_| Ok(()))?;
-        db.execute_batch(
-            "CREATE TABLE IF NOT EXISTS tracks (
+/// Schema steps in order. `PRAGMA user_version` counts the ones already applied, so a
+/// step is never edited once released: add a new one. The first is the M1 schema,
+/// which M1 created without a version, hence `IF NOT EXISTS`.
+const MIGRATIONS: &[&str] = &[
+    "CREATE TABLE IF NOT EXISTS tracks (
                 video_id TEXT PRIMARY KEY, title TEXT NOT NULL, artists_json TEXT NOT NULL,
                 artist_id TEXT, album_browse_id TEXT, album_title TEXT,
                 duration_sec INTEGER NOT NULL, thumbnail_url TEXT, explicit INTEGER NOT NULL);
@@ -200,7 +205,32 @@ impl LibraryRepo {
                 followed_at INTEGER NOT NULL);
              CREATE TABLE IF NOT EXISTS catalog_cache (
                 key TEXT PRIMARY KEY, payload_json TEXT NOT NULL, fetched_at INTEGER NOT NULL);",
-        )?;
+    "CREATE TABLE lyrics (
+        video_id TEXT PRIMARY KEY, synced TEXT, plain TEXT,
+        instrumental INTEGER NOT NULL DEFAULT 0, offset_ms INTEGER NOT NULL DEFAULT 0,
+        disabled INTEGER NOT NULL DEFAULT 0);",
+];
+
+fn migrate(db: &Connection) -> Result<()> {
+    let applied: u32 = db.query_row("PRAGMA user_version", [], |r| r.get(0))?;
+    for (index, step) in MIGRATIONS.iter().enumerate().skip(applied as usize) {
+        let tx = db.unchecked_transaction()?;
+        tx.execute_batch(step)?;
+        tx.pragma_update(None, "user_version", index as u32 + 1)?;
+        tx.commit()?;
+    }
+    Ok(())
+}
+
+impl LibraryRepo {
+    pub fn open(path: &Path) -> Result<Self> {
+        if let Some(parent) = path.parent() {
+            std::fs::create_dir_all(parent)?;
+        }
+        let db = Connection::open(path)?;
+        db.pragma_update(None, "foreign_keys", true)?;
+        db.query_row("PRAGMA journal_mode = WAL", [], |_| Ok(()))?;
+        migrate(&db)?;
         db.execute(
             "INSERT OR IGNORE INTO playlists (id, name, is_liked, created_at, updated_at)
              VALUES (?1, 'Liked Songs', 1, ?2, ?2)",
@@ -432,6 +462,85 @@ impl LibraryRepo {
         Ok(rows)
     }
 
+    pub fn lyrics(&self, video_id: &str) -> Result<Option<StoredLyrics>> {
+        Ok(self
+            .db()
+            .query_row(
+                "SELECT synced, plain, instrumental, offset_ms, disabled
+                 FROM lyrics WHERE video_id = ?1",
+                [video_id],
+                |r| {
+                    Ok(StoredLyrics {
+                        synced: r.get(0)?,
+                        plain: r.get(1)?,
+                        instrumental: r.get(2)?,
+                        offset_ms: r.get(3)?,
+                        disabled: r.get(4)?,
+                    })
+                },
+            )
+            .optional()?)
+    }
+
+    pub fn save_lyrics(&self, video_id: &str, l: &StoredLyrics) -> Result<()> {
+        self.db().execute(
+            "INSERT OR REPLACE INTO lyrics VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+            params![
+                video_id,
+                l.synced,
+                l.plain,
+                l.instrumental,
+                l.offset_ms,
+                l.disabled
+            ],
+        )?;
+        Ok(())
+    }
+
+    /// A compact copy of the whole database.
+    pub fn copy_to(&self, path: &Path) -> Result<()> {
+        self.db()
+            .execute("VACUUM INTO ?1", [path.to_string_lossy()])?;
+        Ok(())
+    }
+
+    /// Replaces the user's data with that of another Kumo database, upgrading it first.
+    pub fn replace_from(&self, path: &Path) -> Result<()> {
+        // Opening migrates an older backup and rejects a file that is not a database.
+        drop(LibraryRepo::open(path)?);
+        let db = self.db();
+        db.execute("ATTACH DATABASE ?1 AS backup", [path.to_string_lossy()])?;
+        let copy = || -> Result<()> {
+            let tx = db.unchecked_transaction()?;
+            // Children go first and come back last, for the foreign keys.
+            const TABLES: [&str; 6] = [
+                "tracks",
+                "playlists",
+                "playlist_tracks",
+                "saved_albums",
+                "followed_artists",
+                "lyrics",
+            ];
+            for table in ["playlist_tracks", "playlists", "tracks"]
+                .iter()
+                .chain(&TABLES[3..])
+            {
+                tx.execute(&format!("DELETE FROM main.{table}"), [])?;
+            }
+            for table in TABLES {
+                tx.execute(
+                    &format!("INSERT INTO main.{table} SELECT * FROM backup.{table}"),
+                    [],
+                )?;
+            }
+            tx.commit()?;
+            Ok(())
+        };
+        let result = copy();
+        db.execute("DETACH DATABASE backup", [])?;
+        result
+    }
+
     /// Cached Catalog JSON no older than `max_age_ms`.
     pub fn cache_get(&self, key: &str, max_age_ms: i64) -> Result<Option<String>> {
         Ok(self
@@ -468,6 +577,27 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let repo = LibraryRepo::open(&dir.path().join("kumo.db")).unwrap();
         (dir, repo)
+    }
+
+    #[test]
+    fn upgrades_an_unversioned_m1_database_and_keeps_its_data() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("kumo.db");
+        {
+            let db = Connection::open(&path).unwrap();
+            db.execute_batch(MIGRATIONS[0]).unwrap();
+            db.execute("INSERT INTO playlists VALUES ('p', 'Old', 0, 1, 1)", [])
+                .unwrap();
+        }
+        for _ in 0..2 {
+            let repo = LibraryRepo::open(&path).unwrap();
+            assert!(repo.playlists().unwrap().iter().any(|p| p.name == "Old"));
+            let version: u32 = repo
+                .db()
+                .query_row("PRAGMA user_version", [], |r| r.get(0))
+                .unwrap();
+            assert_eq!(version as usize, MIGRATIONS.len());
+        }
     }
 
     fn track(id: &str) -> Track {

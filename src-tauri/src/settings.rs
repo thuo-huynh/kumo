@@ -1,6 +1,7 @@
 use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 
 use crate::error::{AppError, Code, Result};
 
@@ -29,12 +30,53 @@ pub enum AccentMode {
     Album,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Settings {
     pub language: Language,
     pub theme: Theme,
     pub accent_mode: AccentMode,
+    /// The close button hides to the tray instead of quitting.
+    pub close_to_tray: bool,
+    pub autostart: bool,
+    /// Only for a launch made by Windows at sign-in.
+    pub start_hidden: bool,
+    pub notify_track_change: bool,
+    pub global_hotkeys: bool,
+    /// Keyboard shortcuts changed from their defaults, as the frontend names them.
+    pub shortcuts: std::collections::BTreeMap<String, String>,
+    /// Theme preset id; empty for plain dark or light.
+    pub theme_preset: String,
+    /// The user's own Theme; the frontend validates it.
+    pub custom_theme: Option<Value>,
+    /// Percent; 0 means 100.
+    pub ui_scale: u16,
+    pub compact: bool,
+    pub sidebar_collapsed: bool,
+    /// Pixels; 0 means the default width.
+    pub sidebar_width: u16,
+    /// Hidden and ordered Home shelves, and pins.
+    pub home: Option<Value>,
+    pub library_view: String,
+    pub library_sort: String,
+    pub sponsor_block: bool,
+    /// The first-run screen has been seen.
+    pub welcomed: bool,
+}
+
+/// Applies the stored fields one at a time, so a bad one cannot reset the others.
+fn lenient(stored: serde_json::Map<String, Value>) -> Settings {
+    let mut settings = Settings::default();
+    for (key, value) in stored {
+        let Ok(Value::Object(mut candidate)) = serde_json::to_value(&settings) else {
+            break;
+        };
+        candidate.insert(key, value);
+        if let Ok(next) = serde_json::from_value(Value::Object(candidate)) {
+            settings = next;
+        }
+    }
+    settings
 }
 
 pub struct SettingsRepo {
@@ -46,20 +88,22 @@ impl SettingsRepo {
         Self { path }
     }
 
-    /// A missing or unreadable file, or an unknown value, gives the defaults.
+    /// A missing or unreadable file gives the defaults. A value this version does not
+    /// understand resets only its own field.
     pub fn get(&self) -> Settings {
         std::fs::read(&self.path)
             .ok()
             .and_then(|bytes| serde_json::from_slice(&bytes).ok())
+            .map(lenient)
             .unwrap_or_default()
     }
 
     /// Written to a temporary file first, so a crash never leaves half a file.
-    pub fn set(&self, settings: Settings) -> Result<()> {
+    pub fn set(&self, settings: &Settings) -> Result<()> {
         if let Some(parent) = self.path.parent() {
             std::fs::create_dir_all(parent)?;
         }
-        let json = serde_json::to_vec_pretty(&settings)
+        let json = serde_json::to_vec_pretty(settings)
             .map_err(|e| AppError::new(Code::Internal, e.to_string()))?;
         let temp = self.path.with_extension("json.tmp");
         std::fs::write(&temp, json)?;
@@ -82,13 +126,19 @@ mod tests {
             language: Language::En,
             theme: Theme::System,
             accent_mode: AccentMode::Album,
+            close_to_tray: true,
+            ..Settings::default()
         };
-        repo.set(changed).unwrap();
+        repo.set(&changed).unwrap();
         assert_eq!(repo.get(), changed);
         assert!(!path.with_extension("json.tmp").exists());
         std::fs::write(&path, "{ nope").unwrap();
         assert_eq!(repo.get(), Settings::default());
-        std::fs::write(&path, r#"{"language":"fr"}"#).unwrap();
-        assert_eq!(repo.get(), Settings::default());
+        std::fs::write(&path, r#"{"language":"fr","theme":"light","gone":1}"#).unwrap();
+        let kept = Settings {
+            theme: Theme::Light,
+            ..Settings::default()
+        };
+        assert_eq!(repo.get(), kept);
     }
 }

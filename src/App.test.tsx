@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Providers, routes } from "./App";
 import { api, ApiError, DEFAULT_SETTINGS, toApiError, type Track } from "./lib/api";
 import i18n from "./lib/i18n";
-import { usePlayer } from "./player/store";
+import { usePlayer, useProgress } from "./player/store";
 import { useSettings } from "./stores/settings";
 import { useUi } from "./stores/ui";
 import { emptyQueue } from "./lib/queue";
@@ -71,8 +71,9 @@ beforeEach(async () => {
   };
   invoke.mockReset().mockImplementation(reply());
   usePlayer.setState({ queue: emptyQueue(), status: "idle", error: null });
-  useUi.setState({ toasts: [], queueOpen: false, addingTrack: null });
-  useSettings.setState({ ...DEFAULT_SETTINGS, language: "en" });
+  useProgress.setState({ positionSec: 0, durationSec: 0 });
+  useUi.setState({ toasts: [], nowPlaying: false, palette: false, mini: null, queueOpen: false, addingTrack: null });
+  useSettings.setState({ ...DEFAULT_SETTINGS, language: "en", welcomed: true });
   await i18n.changeLanguage("en");
 });
 
@@ -262,7 +263,7 @@ describe("Track menu and Queue", () => {
 describe("Library", () => {
   it("creates, renames and deletes a Library playlist", async () => {
     open("/library");
-    expect(await screen.findByRole("link", { name: /Liked Songs/ })).toHaveAttribute("href", "/liked");
+    expect(await within(await screen.findByRole("main")).findByRole("link", { name: /Liked Songs/ })).toHaveAttribute("href", "/liked");
     expect(screen.queryByRole("button", { name: "Options for playlist Liked Songs" })).toBeNull();
 
     fireEvent.click(screen.getByRole("button", { name: "New playlist" }));
@@ -308,8 +309,17 @@ describe("Settings", () => {
     fireEvent.click(screen.getByRole("radio", { name: "Tiếng Việt" }));
     expect(await screen.findByRole("heading", { name: "Cài đặt" })).toBeInTheDocument();
     expect(called("settings_set").at(-1)).toEqual({
-      settings: { language: "vi", theme: "system", accentMode: "fixed" },
+      settings: { ...DEFAULT_SETTINGS, language: "vi", theme: "system", accentMode: "fixed", welcomed: true },
     });
+  });
+
+  it("saves the Windows options, and offers start hidden only with autostart", async () => {
+    open("/settings");
+    const hidden = await screen.findByRole("checkbox", { name: "Stay in the tray when started with Windows" });
+    expect(hidden).toBeDisabled();
+    fireEvent.click(screen.getByRole("checkbox", { name: "Start with Windows" }));
+    expect(hidden).toBeEnabled();
+    expect(called("settings_set").at(-1)).toMatchObject({ settings: { autostart: true } });
   });
 
   it("derives the Accent from the cover and returns to Sky when fixed", async () => {
@@ -321,5 +331,206 @@ describe("Settings", () => {
     await vi.waitFor(() => expect(accent()).toBe("#ff0000"));
     fireEvent.click(screen.getByRole("radio", { name: "Fixed (Sky)" }));
     expect(accent()).toBe("");
+  });
+});
+
+describe("Now Playing", () => {
+  const lines = [
+    { timeMs: 1000, text: "First line" },
+    { timeMs: 5000, text: "Second line" },
+  ];
+  const show = async () => {
+    open("/album/MPRE1");
+    fireEvent.click(await button("Play Song a"));
+    fireEvent.click(screen.getByRole("button", { name: "Open Now Playing" }));
+    return screen.getByRole("dialog", { name: "Now Playing" });
+  };
+
+  beforeEach(() => {
+    replies.lyrics_get = { status: "synced", lines, offsetMs: 0 };
+    replies.lyrics_set_offset = null;
+    replies.lyrics_set_disabled = null;
+    replies.lyrics_import = null;
+  });
+
+  it("opens from the player bar and closes with Escape", async () => {
+    const view = await show();
+    expect(within(view).getByRole("heading", { name: "Song a" })).toBeInTheDocument();
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(screen.queryByRole("dialog", { name: "Now Playing" })).toBeNull();
+  });
+
+  it("marks the sung line, seeks on a click and shifts the offset", async () => {
+    await show();
+    await screen.findByRole("button", { name: "First line" });
+    act(() => useProgress.setState({ positionSec: 6 }));
+    expect(screen.getByRole("button", { name: "Second line" })).toHaveAttribute("aria-current", "true");
+    const seek = vi.spyOn(usePlayer.getState(), "seek");
+    fireEvent.click(screen.getByRole("button", { name: "First line" }));
+    expect(seek).toHaveBeenCalledWith(1);
+    seek.mockRestore();
+    fireEvent.click(screen.getByRole("button", { name: "Lyrics 0.5 s later" }));
+    await vi.waitFor(() => expect(called("lyrics_set_offset")).toEqual([{ videoId: "a", offsetMs: 500 }]));
+  });
+
+  it("says when there are no lyrics", async () => {
+    replies.lyrics_get = { status: "none", lines: [], offsetMs: 0 };
+    await show();
+    expect(await screen.findByText("No lyrics found.")).toBeInTheDocument();
+  });
+
+  it("shows a lyrics network error with retry", async () => {
+    replies.lyrics_get = { code: "network", message: "offline" };
+    await show();
+    expect(await screen.findByRole("alert", {}, { timeout: 4000 })).toHaveTextContent("Network error");
+  });
+
+  it("turns lyrics off and loads an .lrc file", async () => {
+    await show();
+    fireEvent.click(await button("Turn off for this Track"));
+    await vi.waitFor(() => expect(called("lyrics_set_disabled")).toEqual([{ videoId: "a", disabled: true }]));
+    const input = screen.getByLabelText("Load an .lrc file", { selector: "input" });
+    fireEvent.change(input, { target: { files: [{ text: async () => "[00:01]x" }] } });
+    await vi.waitFor(() => expect(called("lyrics_import")).toEqual([{ videoId: "a", text: "[00:01]x" }]));
+  });
+
+  it("switches karaoke and leaves it with Escape before closing", async () => {
+    const view = await show();
+    fireEvent.click(await button("Karaoke"));
+    expect(within(view).queryByRole("heading", { name: "Song a" })).toBeNull();
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(within(view).getByRole("heading", { name: "Song a" })).toBeInTheDocument();
+  });
+});
+
+describe("Keyboard, Command palette and Mini player", () => {
+  const press = (key: string, more: object = {}, target: Element = document.body) =>
+    fireEvent.keyDown(target, { key, ...more });
+
+  it("opens the palette with Ctrl+K, runs a command and goes to a page", async () => {
+    const router = open("/");
+    await screen.findByRole("heading", { name: "Picks" });
+    press("k", { ctrlKey: true });
+    const box = await screen.findByRole("combobox");
+    fireEvent.change(box, { target: { value: "settings" } });
+    fireEvent.keyDown(box, { key: "Enter" });
+    await vi.waitFor(() => expect(router.state.location.pathname).toBe("/settings"));
+    expect(screen.queryByRole("combobox", { name: "Command palette" })).toBeNull();
+  });
+
+  it("plays a Track found in the palette", async () => {
+    open("/");
+    await screen.findByRole("heading", { name: "Picks" });
+    press("k", { ctrlKey: true });
+    fireEvent.change(await screen.findByRole("combobox"), { target: { value: "Song" } });
+    fireEvent.click(await screen.findByRole("option", { name: /Song s/ }));
+    await vi.waitFor(() => expect(called("stream_resolve")).toEqual([{ videoId: "s", fresh: false }]));
+  });
+
+  it("uses shortcuts, but not while typing, and rebinds them with a conflict warning", async () => {
+    open("/settings");
+    fireEvent.click(await button("Change the key for Queue"));
+    press("n", {}, screen.getByRole("button", { name: "Change the key for Queue" }));
+    expect(useUi.getState().toasts.at(-1)?.text).toBe("N is already used by Now Playing");
+    fireEvent.click(screen.getByRole("button", { name: "Change the key for Queue" }));
+    press("j", {}, screen.getByRole("button", { name: "Change the key for Queue" }));
+    expect(called("settings_set").at(-1)).toMatchObject({ settings: { shortcuts: { queue: "J" } } });
+    press("j");
+    expect(useUi.getState().queueOpen).toBe(true);
+    const box = document.createElement("input");
+    document.body.append(box);
+    press("j", {}, box);
+    expect(useUi.getState().queueOpen).toBe(true);
+    box.remove();
+  });
+
+  it("switches to the Mini player and back with the Queue intact", async () => {
+    open("/album/MPRE1");
+    fireEvent.click(await button("Play Song a"));
+    press("m", { ctrlKey: true });
+    const region = screen.getByRole("region", { name: "Mini player" });
+    fireEvent.click(within(region).getByRole("button", { name: "Square" }));
+    expect(useUi.getState().mini).toBe("square");
+    fireEvent.click(within(region).getByRole("button", { name: "Back to the full window" }));
+    expect(screen.queryByRole("region", { name: "Mini player" })).toBeNull();
+    expect(usePlayer.getState().queue.items).toHaveLength(2);
+  });
+});
+
+describe("Themes and personalization", () => {
+  it("applies a preset and rejects a broken theme file", async () => {
+    open("/settings");
+    fireEvent.click(await button("Kuzey"));
+    expect(document.documentElement.style.getPropertyValue("--k-bg-base")).toBe("#2E3440");
+    fireEvent.change(screen.getByLabelText("Import theme", { selector: "input" }), {
+      target: { files: [{ text: async () => '{"name":"x","base":"dark","keys":{"accent":"url(x)"}}' }] },
+    });
+    await vi.waitFor(() => expect(useUi.getState().toasts.at(-1)?.text).toBe("That theme file is not valid."));
+    expect(document.documentElement.style.getPropertyValue("--k-bg-base")).toBe("#2E3440");
+    fireEvent.click(await button("Default"));
+    expect(document.documentElement.style.getPropertyValue("--k-bg-base")).toBe("");
+  });
+
+  it("hides a Home shelf and pins an Album", async () => {
+    open("/");
+    fireEvent.click(await button("Customize"));
+    fireEvent.click(screen.getByRole("checkbox", { name: "Picks" }));
+    fireEvent.click(screen.getByRole("button", { name: "Done" }));
+    expect(screen.queryByRole("heading", { name: "Picks" })).toBeNull();
+    cleanup();
+    open("/album/MPRE1");
+    fireEvent.click(await button("Pin to Home"));
+    cleanup();
+    open("/");
+    expect(await screen.findByRole("heading", { name: "Pinned" })).toBeInTheDocument();
+  });
+
+  it("collapses the sidebar with Ctrl+B and takes a dropped Track", async () => {
+    open("/album/MPRE1");
+    await button("Play Song a");
+    fireEvent.keyDown(document.body, { key: "b", ctrlKey: true });
+    expect(await button("Expand the sidebar")).toBeInTheDocument();
+    const target = await screen.findByRole("link", { name: "Mix" });
+    fireEvent.drop(target, { dataTransfer: { getData: () => JSON.stringify(track("a")) } });
+    await vi.waitFor(() => expect(called("library_playlist_add_track")).toEqual([{ id: "p1", track: track("a") }]));
+  });
+
+  it("filters and switches the Library view", async () => {
+    replies.library_saved_albums_list = [album, { ...album, browseId: "MPRE2", title: "Other" }];
+    open("/library?tab=albums");
+    fireEvent.change(await screen.findByRole("searchbox", { name: "Filter" }), { target: { value: "oth" } });
+    expect(screen.queryByRole("link", { name: /Record/ })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Show as grid" }));
+    expect(screen.getByRole("button", { name: "Show as list" })).toBeInTheDocument();
+  });
+});
+
+describe("First run, pasted links, backup", () => {
+  it("shows the welcome screen once", async () => {
+    useSettings.setState({ welcomed: false });
+    open("/");
+    fireEvent.click(await button("Start"));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(called("settings_set").at(-1)).toMatchObject({ settings: { welcomed: true } });
+  });
+
+  it("opens a pasted page and plays a pasted video", async () => {
+    replies.catalog_track = track("z");
+    const router = open("/");
+    await screen.findByRole("heading", { name: "Picks" });
+    const paste = (text: string) => fireEvent.paste(document.body, { clipboardData: { getData: () => text } });
+    paste("https://music.youtube.com/browse/MPRE1");
+    await vi.waitFor(() => expect(router.state.location.pathname).toBe("/album/MPRE1"));
+    paste("https://youtu.be/z");
+    await vi.waitFor(() => expect(called("stream_resolve")).toEqual([{ videoId: "z", fresh: false }]));
+    paste("https://example.com/x");
+    expect(useUi.getState().toasts.at(-1)?.text).toBe("That link is not supported.");
+  });
+
+  it("backs up and reports where", async () => {
+    replies.backup_export = "C:/Documents/Kumo/b.db";
+    open("/settings");
+    fireEvent.click(await button("Back up"));
+    await vi.waitFor(() => expect(useUi.getState().toasts.at(-1)?.text).toBe("Backed up to C:/Documents/Kumo/b.db"));
   });
 });

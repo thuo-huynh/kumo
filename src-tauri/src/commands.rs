@@ -1,14 +1,18 @@
 //! Thin IPC wrappers: validate, call a service, return `{ code, message }` errors.
 
 use serde::{de::DeserializeOwned, Serialize};
-use tauri::State;
+use tauri::{Manager, State};
+use tauri_plugin_notification::NotificationExt;
 
 use crate::accent::{self, Accent, Mode};
+use crate::backup;
 use crate::catalog::Filter;
 use crate::error::{AppError, Code, Result};
 use crate::library::{Playlist, PlaylistPage};
+use crate::lyrics::{self, Candidate, Lyrics};
 use crate::model::*;
 use crate::settings::Settings;
+use crate::sponsor::{self, Segment};
 use crate::stream::StreamInfo;
 use crate::AppState;
 
@@ -197,8 +201,21 @@ fn settings_get(state: State<AppState>) -> Settings {
 }
 
 #[tauri::command]
-fn settings_set(state: State<AppState>, settings: Settings) -> Result<()> {
-    state.settings.set(settings)
+fn settings_set(app: tauri::AppHandle, state: State<AppState>, settings: Settings) -> Result<()> {
+    state.settings.set(&settings)?;
+    // Saved either way: a tray or autostart problem must not lose the choice.
+    crate::desktop::apply(&app, &settings).map_err(|e| AppError::new(Code::Internal, e))
+}
+
+/// A Windows notification for the Track that just started.
+#[tauri::command]
+fn notify_track(app: tauri::AppHandle, title: String, artists: String) -> Result<()> {
+    app.notification()
+        .builder()
+        .title(title)
+        .body(artists)
+        .show()
+        .map_err(|e| AppError::new(Code::Internal, e.to_string()))
 }
 
 #[tauri::command]
@@ -225,6 +242,100 @@ async fn accent_from_cover(
         .unwrap_or_else(|e| e.into_inner())
         .insert(key, accent.clone());
     Ok(accent)
+}
+
+#[tauri::command]
+async fn lyrics_get(state: State<'_, AppState>, track: Track) -> Result<Lyrics> {
+    required(&track.video_id, "videoId")?;
+    lyrics::load(&state.lyrics, &state.library, &track).await
+}
+
+#[tauri::command]
+async fn lyrics_candidates(state: State<'_, AppState>, track: Track) -> Result<Vec<Candidate>> {
+    lyrics::candidates(&state.lyrics, &track).await
+}
+
+#[tauri::command]
+async fn lyrics_choose(state: State<'_, AppState>, video_id: String, id: i64) -> Result<()> {
+    let video_id = required(&video_id, "videoId")?;
+    lyrics::choose(&state.lyrics, &state.library, video_id, id).await
+}
+
+#[tauri::command]
+fn lyrics_import(state: State<AppState>, video_id: String, text: String) -> Result<()> {
+    lyrics::import(&state.library, required(&video_id, "videoId")?, &text)
+}
+
+#[tauri::command]
+fn lyrics_set_offset(state: State<AppState>, video_id: String, offset_ms: i64) -> Result<()> {
+    lyrics::set_offset(&state.library, required(&video_id, "videoId")?, offset_ms)
+}
+
+#[tauri::command]
+fn lyrics_set_disabled(state: State<AppState>, video_id: String, disabled: bool) -> Result<()> {
+    lyrics::set_disabled(&state.library, required(&video_id, "videoId")?, disabled)
+}
+
+/// Writes a share card into Pictures\Kumo and returns where it went.
+#[tauri::command]
+fn lyrics_save_card(app: tauri::AppHandle, png: Vec<u8>) -> Result<String> {
+    if png.len() > 8 * 1024 * 1024 || !png.starts_with(b"\x89PNG\r\n\x1a\n") {
+        return Err(AppError::new(Code::InvalidInput, "Not a share card image"));
+    }
+    let dir = app
+        .path()
+        .picture_dir()
+        .map_err(|e| AppError::new(Code::Internal, e.to_string()))?
+        .join("Kumo");
+    std::fs::create_dir_all(&dir)?;
+    let stamp = chrono::Local::now().format("%Y%m%d-%H%M%S%3f");
+    let path = dir.join(format!("lyrics-{stamp}.png"));
+    std::fs::write(&path, png)?;
+    Ok(path.to_string_lossy().into_owned())
+}
+
+#[tauri::command]
+async fn catalog_releases(
+    state: State<'_, AppState>,
+    browse_id: String,
+    params: String,
+) -> Result<Vec<AlbumSummary>> {
+    let browse_id = required(&browse_id, "browseId")?;
+    state
+        .catalog
+        .releases(browse_id, required(&params, "params")?)
+        .await
+}
+
+#[tauri::command]
+async fn catalog_track(state: State<'_, AppState>, video_id: String) -> Result<Track> {
+    state.catalog.track(required(&video_id, "videoId")?).await
+}
+
+#[tauri::command]
+async fn sponsor_segments(state: State<'_, AppState>, video_id: String) -> Result<Vec<Segment>> {
+    sponsor::segments(&state.web, required(&video_id, "videoId")?).await
+}
+
+/// Saves a backup into Documents\Kumo and returns where it went.
+#[tauri::command]
+fn backup_export(app: tauri::AppHandle, state: State<AppState>) -> Result<String> {
+    let dir = app
+        .path()
+        .document_dir()
+        .map_err(|e| AppError::new(Code::Internal, e.to_string()))?
+        .join("Kumo");
+    let path = backup::export(&state.library, &state.settings, &dir)?;
+    Ok(path.to_string_lossy().into_owned())
+}
+
+#[tauri::command]
+fn backup_restore(app: tauri::AppHandle, state: State<AppState>, data: Vec<u8>) -> Result<()> {
+    let restored = backup::restore(&state.library, &state.settings, &data, &state.data_dir)?;
+    if let Err(e) = crate::desktop::apply(&app, &restored) {
+        tracing::warn!("restored, but could not apply Windows settings: {e}");
+    }
+    Ok(())
 }
 
 #[derive(Serialize)]
@@ -271,6 +382,19 @@ pub fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static 
         library_followed_artists_list,
         settings_get,
         settings_set,
+        notify_track,
         accent_from_cover,
+        lyrics_get,
+        lyrics_candidates,
+        lyrics_choose,
+        lyrics_import,
+        lyrics_set_offset,
+        lyrics_set_disabled,
+        lyrics_save_card,
+        catalog_releases,
+        catalog_track,
+        sponsor_segments,
+        backup_export,
+        backup_restore,
     ]
 }

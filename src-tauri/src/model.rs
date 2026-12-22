@@ -98,6 +98,11 @@ pub struct ArtistPage {
     pub top_songs: Vec<Track>,
     pub albums: Vec<AlbumSummary>,
     pub singles: Vec<AlbumSummary>,
+    /// Present when the Artist has more albums than shown.
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub more_albums: Option<More>,
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub more_singles: Option<More>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -110,4 +115,12 @@ pub struct AlbumPage {
 pub struct CatalogPlaylistPage {
     pub playlist: CatalogPlaylistSummary,
     pub tracks: Vec<Track>,
+}
+
+/// Where the rest of a list is.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct More {
+    pub browse_id: String,
+    pub params: String,
 }

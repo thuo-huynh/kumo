@@ -82,11 +82,27 @@ _Avoid_: Loop, lặp lại
 Trạng thái và màn hình của Track đang phát: tiêu đề, Artist, ảnh bìa, tiến độ và điều khiển phát.
 _Avoid_: Đang phát, player (khi nói về màn hình hoặc trạng thái)
 
+**Lyrics**:
+Lời của một Track, lấy từ nguồn lời bên ngoài hoặc từ file `.lrc` người dùng nạp.
+_Avoid_: Lời bài hát (khi đặt tên trong code), subtitle
+
+**Synced lyrics**:
+Lyrics có mốc thời gian theo từng dòng, nên biết được dòng đang hát.
+_Avoid_: Karaoke (đó là cách hiển thị Synced lyrics toàn màn hình)
+
 ### Giao diện
 
 **Accent**:
 Màu nhấn của giao diện, lấy từ ảnh bìa của Track đang phát hoặc do người dùng chọn cố định.
 _Avoid_: Màu chính, primary color, highlight
+
+**Mini player**:
+Chế độ thu nhỏ của cửa sổ Kumo, luôn nằm trên, có ba cỡ: dải, vuông, rộng.
+_Avoid_: Widget, popup player
+
+**Command palette**:
+Ô gõ lệnh mở bằng bàn phím để tìm Track, trang và lệnh.
+_Avoid_: Quick search, launcher
 
 **Theme**:
 Bộ màu và phong cách giao diện: dark, light hoặc system (theo Windows).

@@ -1,5 +1,7 @@
 /** The only door to the Rust side. Components never call `invoke` themselves. */
 import { convertFileSrc, invoke, isTauri } from "@tauri-apps/api/core";
+import type { HomeLayout } from "./home";
+import type { Theme } from "./theme";
 
 export interface Track {
   videoId: string;
@@ -59,6 +61,18 @@ export interface ArtistPage {
   topSongs: Track[];
   albums: AlbumSummary[];
   singles: AlbumSummary[];
+  moreAlbums?: More;
+  moreSingles?: More;
+}
+
+export interface More {
+  browseId: string;
+  params: string;
+}
+
+export interface Segment {
+  start: number;
+  end: number;
 }
 
 export interface AlbumPage {
@@ -89,9 +103,49 @@ export interface Settings {
   language: "vi" | "en";
   theme: "dark" | "light" | "system";
   accentMode: "fixed" | "album";
+  closeToTray: boolean;
+  autostart: boolean;
+  startHidden: boolean;
+  notifyTrackChange: boolean;
+  /** Ctrl+Alt+Space, → and ← while another app has focus. */
+  globalHotkeys: boolean;
+  /** Only the shortcuts changed from their defaults. */
+  shortcuts: Partial<Record<string, string>>;
+  themePreset: string;
+  customTheme: Theme | null;
+  uiScale: number;
+  compact: boolean;
+  sidebarCollapsed: boolean;
+  sidebarWidth: number;
+  home: HomeLayout | null;
+  libraryView: string;
+  librarySort: string;
+  sponsorBlock: boolean;
+  welcomed: boolean;
 }
 
-export const DEFAULT_SETTINGS: Settings = { language: "vi", theme: "dark", accentMode: "fixed" };
+export const DEFAULT_SETTINGS: Settings = {
+  language: "vi",
+  theme: "dark",
+  accentMode: "fixed",
+  closeToTray: false,
+  autostart: false,
+  startHidden: false,
+  notifyTrackChange: false,
+  globalHotkeys: false,
+  shortcuts: {},
+  themePreset: "",
+  customTheme: null,
+  uiScale: 100,
+  compact: false,
+  sidebarCollapsed: false,
+  sidebarWidth: 240,
+  home: null,
+  libraryView: "list",
+  librarySort: "added",
+  sponsorBlock: false,
+  welcomed: false,
+};
 
 export interface Accent {
   base: string;
@@ -106,6 +160,28 @@ export interface Accent {
   tint25: string;
   buffered: string;
   headerWash: string;
+}
+
+export interface LyricLine {
+  timeMs: number;
+  text: string;
+}
+
+export interface Lyrics {
+  status: "synced" | "plain" | "instrumental" | "none" | "disabled";
+  lines: LyricLine[];
+  plain?: string;
+  /** Added to every line's time; positive shows the words later. */
+  offsetMs: number;
+}
+
+export interface LyricsCandidate {
+  id: number;
+  title: string;
+  artist: string;
+  album?: string;
+  durationSec: number;
+  synced: boolean;
 }
 
 export interface StreamInfo {
@@ -170,6 +246,20 @@ export const api = {
   toggleFollowedArtist: (artist: ArtistSummary) => call<boolean>("library_followed_artist_toggle", { artist }),
   settings: () => call<Settings>("settings_get"),
   saveSettings: (settings: Settings) => call<void>("settings_set", { settings }),
+  lyrics: (track: Track) => call<Lyrics>("lyrics_get", { track }),
+  lyricsCandidates: (track: Track) => call<LyricsCandidate[]>("lyrics_candidates", { track }),
+  chooseLyrics: (videoId: string, id: number) => call<void>("lyrics_choose", { videoId, id }),
+  importLyrics: (videoId: string, text: string) => call<void>("lyrics_import", { videoId, text }),
+  setLyricsOffset: (videoId: string, offsetMs: number) => call<void>("lyrics_set_offset", { videoId, offsetMs }),
+  setLyricsDisabled: (videoId: string, disabled: boolean) => call<void>("lyrics_set_disabled", { videoId, disabled }),
+  saveShareCard: (png: Uint8Array) => call<string>("lyrics_save_card", { png: Array.from(png) }),
+  notifyTrack: (title: string, artists: string) => call<void>("notify_track", { title, artists }),
+  appInfo: () => call<{ name: string; version: string }>("app_info"),
+  releases: (more: More) => call<AlbumSummary[]>("catalog_releases", { ...more }),
+  track: (videoId: string) => call<Track>("catalog_track", { videoId }),
+  sponsorSegments: (videoId: string) => call<Segment[]>("sponsor_segments", { videoId }),
+  exportBackup: () => call<string>("backup_export"),
+  restoreBackup: (data: Uint8Array) => call<void>("backup_restore", { data: Array.from(data) }),
   accentFromCover: (coverUrl: string, mode: "dark" | "light") =>
     call<Accent>("accent_from_cover", { coverUrl, mode }),
 };

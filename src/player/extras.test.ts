@@ -1,0 +1,48 @@
+import { describe, expect, it, vi } from "vitest";
+import type { AudioEngine } from "./engine";
+import { createPreview } from "./preview";
+import { connectSponsorBlock } from "./sponsor";
+import { createPlayer } from "./store";
+
+const flush = () => new Promise((r) => setTimeout(r, 0));
+const track = { videoId: "a", title: "a", artists: [], durationSec: 100 };
+const fake = (over: object = {}) =>
+  new Proxy({ play: async () => {}, getPosition: () => 0, getDuration: () => 100, ...over } as Record<string, unknown>, {
+    get: (target, key) => target[key as string] ?? (() => {}),
+  }) as unknown as AudioEngine;
+
+describe("preview", () => {
+  it("pauses what was playing and resumes it on release", async () => {
+    const state = { status: "playing", volume: 1, toggle: vi.fn(() => {
+      state.status = state.status === "playing" ? "paused" : "playing";
+    }) };
+    const load = vi.fn();
+    const preview = createPreview(() => fake({ load }), async () => ({ url: "p", mimeType: "" }), () => state);
+    await preview.start(track);
+    expect(state.status).toBe("paused");
+    expect(load).toHaveBeenCalledWith("p");
+    preview.stop();
+    expect(state.status).toBe("playing");
+    state.status = "paused";
+    await preview.start(track);
+    preview.stop();
+    expect(state.status).toBe("paused");
+  });
+});
+
+describe("SponsorBlock", () => {
+  it("seeks past a marked segment only while enabled", async () => {
+    const seek = vi.fn();
+    const player = createPlayer(fake({ seek }), async () => ({ url: "u", mimeType: "" }));
+    let on = true;
+    connectSponsorBlock(player, () => on, async () => [{ start: 10, end: 20 }]);
+    player.usePlayer.getState().playQueue([track]);
+    await flush();
+    player.useProgress.setState({ positionSec: 12, durationSec: 100 });
+    expect(seek).toHaveBeenCalledWith(20);
+    seek.mockClear();
+    on = false;
+    player.useProgress.setState({ positionSec: 13, durationSec: 100 });
+    expect(seek).not.toHaveBeenCalled();
+  });
+});

@@ -3,7 +3,10 @@ import { useTranslation } from "react-i18next";
 import { Link, useNavigate } from "react-router";
 import type { Track } from "../lib/api";
 import { useLiked, useToggleLiked } from "../lib/queries";
+import { dragTrack } from "../lib/dnd";
 import { currentTrack } from "../lib/queue";
+import { useSettings } from "../stores/settings";
+import { preview } from "../player/preview";
 import { usePlayer } from "../player/store";
 import { toast, useUi } from "../stores/ui";
 import HeartIcon from "../assets/icons/heart.svg?react";
@@ -118,6 +121,35 @@ export function PlayButtons({ tracks }: { tracks: Track[] }) {
   );
 }
 
+const HOLD_MS = 500;
+let holding: ReturnType<typeof setTimeout> | undefined;
+let previewed = false;
+
+/** A click plays; holding the button down previews until it is released. */
+function holdToPreview(track: Track, play: () => void) {
+  const end = () => {
+    clearTimeout(holding);
+    if (previewed) preview.stop();
+  };
+  return {
+    onPointerDown: (e: React.PointerEvent) => {
+      previewed = false;
+      if (e.button !== 0 || (e.target as Element).closest("button, a")) return;
+      holding = setTimeout(() => {
+        previewed = true;
+        void preview.start(track);
+      }, HOLD_MS);
+    },
+    onPointerUp: end,
+    onPointerLeave: end,
+    onPointerCancel: end,
+    onClick: () => {
+      if (!previewed) play();
+      previewed = false;
+    },
+  };
+}
+
 export function TrackList({
   tracks,
   onMove,
@@ -130,10 +162,14 @@ export function TrackList({
   const { t } = useTranslation();
   const playingId = usePlayer((s) => currentTrack(s.queue)?.videoId);
   const liked = new Set(useLiked().data?.map((x) => x.videoId));
+  const compact = useSettings((s) => s.compact);
+  const height = compact ? 44 : 56;
   return (
     <VirtualList
+      // Row heights are measured once, so a new density remounts the list.
+      key={height}
       count={tracks.length}
-      rowHeight={56}
+      rowHeight={height}
       row={(index) => {
         const track = tracks[index];
         const playing = track.videoId === playingId;
@@ -141,9 +177,11 @@ export function TrackList({
         return (
           <div
             data-testid="track-row"
+            {...dragTrack(track)}
+            {...holdToPreview(track, play)}
             aria-current={playing ? "true" : undefined}
-            onClick={play}
-            className={`group flex h-14 items-center gap-3 rounded-control px-2 hover:bg-overlay-hover ${
+            style={{ height }}
+            className={`group flex items-center gap-3 rounded-control px-2 hover:bg-overlay-hover ${
               playing ? "bg-overlay-selected" : ""
             }`}
           >
@@ -159,7 +197,7 @@ export function TrackList({
               <span className="group-hover:hidden">{playing ? "♪" : index + 1}</span>
               <PlayIcon className="mx-auto hidden size-3.5 group-hover:block" />
             </button>
-            <Cover url={track.thumbnailUrl} size={40} alt={track.album?.title ?? track.title} />
+            <Cover url={track.thumbnailUrl} size={compact ? 32 : 40} alt={track.album?.title ?? track.title} />
             <div className="min-w-0 flex-[2]">
               <div className={`truncate font-semibold ${playing ? "text-accent" : ""}`}>{track.title}</div>
               <div className="truncate text-[13px] text-fg-tertiary">{track.artists.join(", ")}</div>

@@ -2,12 +2,14 @@ import { DropdownMenu, Tabs } from "radix-ui";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useSearchParams } from "react-router";
-import { api, type Playlist } from "../lib/api";
+import { api, type CatalogItem, type Playlist } from "../lib/api";
 import { useFollowedArtists, useLibraryMutation, usePlaylists, useSavedAlbums } from "../lib/queries";
 import { Grid } from "../components/Card";
+import { Cover } from "../components/Cover";
+import { updateSettings, useSettings } from "../stores/settings";
 import { DeleteDialog, NameDialog } from "../components/dialogs";
 import { Empty } from "../components/PageState";
-import { menuContent, menuItem, PageTitle, primaryButton, Tip } from "../components/ui";
+import { menuContent, menuItem, PageTitle, primaryButton, secondaryButton, Tip } from "../components/ui";
 import MoreIcon from "../assets/icons/more.svg?react";
 import HeartIcon from "../assets/icons/heart-filled.svg?react";
 import PlaylistIcon from "../assets/icons/playlist.svg?react";
@@ -84,18 +86,104 @@ function Playlists() {
   );
 }
 
+/** Saved albums or Followed artists: filtered, sorted, as a grid or a list. */
+function Saved<T extends CatalogItem>({
+  items,
+  name,
+  creator,
+  to,
+}: {
+  items: T[];
+  name: (item: T) => string;
+  creator: (item: T) => string;
+  to: (item: T) => string;
+}) {
+  const { t } = useTranslation();
+  const view = useSettings((s) => s.libraryView) || "list";
+  const sort = useSettings((s) => s.librarySort) || "added";
+  const [filter, setFilter] = useState("");
+  const wanted = filter.trim().toLocaleLowerCase();
+  // The Library returns the newest first, which is the "added" order.
+  const shown = items.filter((i) => `${name(i)} ${creator(i)}`.toLocaleLowerCase().includes(wanted));
+  if (sort === "name") shown.sort((a, b) => name(a).localeCompare(name(b)));
+  if (sort === "creator") shown.sort((a, b) => creator(a).localeCompare(creator(b)));
+  const control = "h-9 rounded-control border border-hairline-control bg-bg-base px-3 text-[13px]";
+  return (
+    <>
+      <div className="mt-4 flex flex-wrap gap-2">
+        <input
+          type="search"
+          aria-label={t("library.filter")}
+          placeholder={t("library.filter")}
+          className={control}
+          value={filter}
+          onChange={(e) => setFilter(e.target.value)}
+        />
+        <select
+          aria-label={t("library.sort")}
+          className={control}
+          value={sort}
+          onChange={(e) => void updateSettings({ librarySort: e.target.value })}
+        >
+          <option value="added">{t("library.sortAdded")}</option>
+          <option value="name">{t("library.sortName")}</option>
+          <option value="creator">{t("library.sortCreator")}</option>
+        </select>
+        <button
+          type="button"
+          className={secondaryButton}
+          onClick={() => void updateSettings({ libraryView: view === "grid" ? "list" : "grid" })}
+        >
+          {t(view === "grid" ? "library.asList" : "library.asGrid")}
+        </button>
+      </div>
+      {view === "grid" ? (
+        <Grid items={shown} />
+      ) : (
+        <ul className="mt-4">
+          {shown.map((item) => (
+            <li key={to(item)}>
+              <Link to={to(item)} className="flex h-14 items-center gap-3 rounded-control px-2 hover:bg-overlay-hover">
+                <Cover url={item.thumbnailUrl} size={40} alt="" kind={item.type === "artist" ? "artist" : "album"} />
+                <span className="min-w-0">
+                  <span className="block truncate font-semibold">{name(item)}</span>
+                  <span className="block truncate text-[13px] text-fg-tertiary">{creator(item)}</span>
+                </span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
+    </>
+  );
+}
+
 function Albums() {
   const { t } = useTranslation();
   const albums = useSavedAlbums().data ?? [];
   if (!albums.length) return <Empty text={t("library.emptyAlbums")} />;
-  return <Grid items={albums.map((a) => ({ type: "album", ...a }))} />;
+  return (
+    <Saved
+      items={albums.map((a) => ({ type: "album" as const, ...a }))}
+      name={(a) => a.title}
+      creator={(a) => a.artists.join(", ")}
+      to={(a) => `/album/${a.browseId}`}
+    />
+  );
 }
 
 function Artists() {
   const { t } = useTranslation();
   const artists = useFollowedArtists().data ?? [];
   if (!artists.length) return <Empty text={t("library.emptyArtists")} />;
-  return <Grid items={artists.map((a) => ({ type: "artist", ...a }))} />;
+  return (
+    <Saved
+      items={artists.map((a) => ({ type: "artist" as const, ...a }))}
+      name={(a) => a.name}
+      creator={(a) => a.name}
+      to={(a) => `/artist/${a.channelId}`}
+    />
+  );
 }
 
 const TABS = { playlists: Playlists, albums: Albums, artists: Artists };

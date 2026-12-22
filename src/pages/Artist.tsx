@@ -1,19 +1,34 @@
+import { useQuery } from "@tanstack/react-query";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useParams } from "react-router";
-import { api, type AlbumSummary } from "../lib/api";
+import { api, type AlbumSummary, type More } from "../lib/api";
 import { catalogKeys, useCatalog, useFollowedArtists, useToggleFollowed } from "../lib/queries";
 import { Grid } from "../components/Card";
+import { PinButton } from "../components/PinButton";
 import { CollectionHeader } from "../components/CollectionHeader";
 import { ErrorState, Skeleton, StaleNotice } from "../components/PageState";
 import { PlayButtons, TrackList } from "../components/TrackList";
 import { secondaryButton } from "../components/ui";
 
-function Releases({ title, albums }: { title: string; albums: AlbumSummary[] }) {
+function Releases({ title, albums, more }: { title: string; albums: AlbumSummary[]; more?: More }) {
+  const { t } = useTranslation();
+  const [wanted, setWanted] = useState(false);
+  const all = useQuery({
+    queryKey: ["catalog", "releases", more?.browseId, more?.params],
+    queryFn: () => api.releases(more!),
+    enabled: wanted && !!more,
+  });
   if (!albums.length) return null;
   return (
     <section className="mt-8">
       <h2 className="font-display text-[22px] font-bold">{title}</h2>
-      <Grid items={albums.map((a) => ({ type: "album", ...a }))} />
+      <Grid items={(all.data?.length ? all.data : albums).map((a) => ({ type: "album", ...a }))} />
+      {more && !all.data && (
+        <button type="button" className={`mt-3 ${secondaryButton}`} disabled={all.isFetching} onClick={() => (all.isError ? void all.refetch() : setWanted(true))}>
+          {t(all.isError ? "state.retry" : "artist.showAll")}
+        </button>
+      )}
     </section>
   );
 }
@@ -31,6 +46,7 @@ export default function Artist() {
       {artist && (
         <CollectionHeader kind="artist" title={artist.name} cover={artist.thumbnailUrl} meta={t("kind.artist")}>
           <PlayButtons tracks={data?.topSongs ?? []} />
+          <PinButton item={{ type: "artist", ...artist }} />
           <button type="button" className={secondaryButton} aria-pressed={!!followed} onClick={() => toggle.mutate(artist)}>
             {t(followed ? "library.unfollow" : "library.follow")}
           </button>
@@ -44,8 +60,8 @@ export default function Artist() {
           <TrackList tracks={data.topSongs} />
         </section>
       )}
-      {data && <Releases title={t("artist.albums")} albums={data.albums} />}
-      {data && <Releases title={t("artist.singles")} albums={data.singles} />}
+      {data && <Releases title={t("artist.albums")} albums={data.albums} more={data.moreAlbums} />}
+      {data && <Releases title={t("artist.singles")} albums={data.singles} more={data.moreSingles} />}
     </>
   );
 }

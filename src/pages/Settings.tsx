@@ -1,12 +1,17 @@
+import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
-import type { Settings as Model } from "../lib/api";
+import { Backup } from "../components/Backup";
+import { ThemeStudio } from "../components/ThemeStudio";
+import { ACTIONS, bindings, combo, type Action } from "../lib/shortcuts";
+import { api, type Settings as Model } from "../lib/api";
 import { toApiError } from "../lib/api";
-import { updateSettings, useSettings } from "../stores/settings";
+import { clampScale, updateSettings, useSettings } from "../stores/settings";
 import { toast } from "../stores/ui";
-import { PageTitle } from "../components/ui";
+import { PageTitle, secondaryButton } from "../components/ui";
 
 /** Native radios give arrow-key navigation and grouping for free. */
-function Choice<K extends keyof Model>({
+function Choice<K extends "language" | "theme" | "accentMode">({
   name,
   label,
   options,
@@ -43,11 +48,93 @@ function Choice<K extends keyof Model>({
   );
 }
 
+function Toggle({
+  name,
+  label,
+  disabled,
+}: {
+  name: "closeToTray" | "autostart" | "startHidden" | "notifyTrackChange" | "globalHotkeys" | "compact" | "sponsorBlock";
+  label: string;
+  disabled?: boolean;
+}) {
+  const { t } = useTranslation();
+  const checked = useSettings((s) => s[name]);
+  return (
+    <label className={`mt-3 flex items-center gap-2 ${disabled ? "text-fg-disabled" : ""}`}>
+      <input
+        type="checkbox"
+        className="accent-(--k-accent-base)"
+        checked={checked}
+        disabled={disabled}
+        onChange={(e) =>
+          updateSettings({ [name]: e.target.checked }).catch((error) =>
+            toast(t(`error.${toApiError(error).code}`), "error"),
+          )
+        }
+      />
+      {label}
+    </label>
+  );
+}
+
+function Shortcuts() {
+  const { t } = useTranslation();
+  const shortcuts = useSettings((s) => s.shortcuts);
+  const [recording, setRecording] = useState<Action | null>(null);
+  const bound = bindings(shortcuts);
+  const save = (next: Partial<Record<string, string>>) =>
+    updateSettings({ shortcuts: next }).catch((error) => toast(t(`error.${toApiError(error).code}`), "error"));
+
+  return (
+    <fieldset className="mt-6 max-w-md">
+      <legend className="mb-2 font-semibold">{t("shortcuts.title")}</legend>
+      {ACTIONS.map((action) => (
+        <div key={action} className="flex h-9 items-center justify-between gap-3">
+          <span>{t(`shortcuts.${action}`)}</span>
+          <button
+            type="button"
+            aria-label={t("shortcuts.change", { name: t(`shortcuts.${action}`) })}
+            className={secondaryButton}
+            onClick={() => setRecording(action)}
+            onBlur={() => setRecording(null)}
+            onKeyDown={(e) => {
+              if (recording !== action) return;
+              e.preventDefault();
+              e.stopPropagation();
+              const pressed = combo(e);
+              if (!pressed) return;
+              setRecording(null);
+              if (pressed === "Escape") return;
+              const taken = ACTIONS.find((a) => a !== action && bound[a] === pressed);
+              if (taken) toast(t("shortcuts.taken", { keys: pressed, name: t(`shortcuts.${taken}`) }), "error");
+              else void save({ ...shortcuts, [action]: pressed });
+            }}
+          >
+            {recording === action ? t("shortcuts.press") : bound[action]}
+          </button>
+        </div>
+      ))}
+      <button type="button" className={`mt-2 ${secondaryButton}`} onClick={() => void save({})}>
+        {t("shortcuts.reset")}
+      </button>
+    </fieldset>
+  );
+}
+
+const Group = ({ title }: { title: string }) => (
+  <h2 className="mt-10 border-b border-hairline-subtle pb-1 font-display text-[22px] font-bold">{title}</h2>
+);
+
 export default function Settings() {
   const { t } = useTranslation();
+  const scale = clampScale(useSettings((s) => s.uiScale));
+  const info = useQuery({ queryKey: ["appInfo"], queryFn: () => api.appInfo().catch(() => null) });
+  const version = info.data?.version ?? "";
+  const autostart = useSettings((s) => s.autostart);
   return (
     <>
       <PageTitle>{t("settings.title")}</PageTitle>
+      <Group title={t("settings.appearance")} />
       <Choice
         name="language"
         label={t("settings.language")}
@@ -73,6 +160,37 @@ export default function Settings() {
           ["album", t("settings.album")],
         ]}
       />
+      <ThemeStudio />
+      <label className="mt-4 flex items-center gap-2">
+        {t("settings.scale")}
+        <input
+          type="range"
+          min={80}
+          max={150}
+          step={10}
+          value={scale}
+          onChange={(e) => void updateSettings({ uiScale: Number(e.target.value) })}
+        />
+        {scale}%
+      </label>
+      <Toggle name="compact" label={t("settings.compact")} />
+      <Group title={t("settings.playback")} />
+      <Toggle name="sponsorBlock" label={t("settings.sponsorBlock")} />
+      <fieldset className="mt-4">
+        <legend className="font-semibold">{t("settings.windows")}</legend>
+        <Toggle name="closeToTray" label={t("settings.closeToTray")} />
+        <Toggle name="autostart" label={t("settings.autostart")} />
+        <Toggle name="startHidden" label={t("settings.startHidden")} disabled={!autostart} />
+        <Toggle name="notifyTrackChange" label={t("settings.notify")} />
+        <Toggle name="globalHotkeys" label={t("settings.globalHotkeys")} />
+      </fieldset>
+      <Group title={t("settings.keyboard")} />
+      <Shortcuts />
+      <Group title={t("settings.data")} />
+      <Backup />
+      <Group title={t("settings.about")} />
+      <p className="mt-3 text-fg-secondary">Kumo {version}</p>
+      <p className="max-w-xl text-[13px] text-fg-tertiary">{t("settings.credits")}</p>
     </>
   );
 }
