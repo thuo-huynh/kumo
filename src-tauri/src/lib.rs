@@ -4,16 +4,22 @@ pub mod catalog;
 mod commands;
 pub mod covers;
 pub mod credits;
+mod data_commands;
 mod desktop;
 pub mod engine;
 pub mod error;
+pub mod history;
 pub mod library;
 pub mod lyrics;
+pub mod mixes;
 pub mod model;
 pub mod output;
 pub mod proxy;
+pub mod queues;
+pub mod rules;
 pub mod settings;
 pub mod sponsor;
+pub mod stats;
 pub mod stream;
 mod system_media;
 pub mod upcoming;
@@ -35,6 +41,7 @@ pub struct AppState {
     catalog: CatalogService<YtMusicSource>,
     streams: CachedResolver<Fallback<InnertubeResolver, YtDlp>>,
     library: LibraryRepo,
+    history: history::History,
     settings: SettingsRepo,
     covers: CoverCache<Http>,
     lyrics: lyrics::Lrclib,
@@ -156,6 +163,7 @@ pub fn run() {
                     32,
                 ),
                 library: LibraryRepo::open(&data_dir.join("kumo.db"))?,
+                history: Default::default(),
                 settings: SettingsRepo::new(data_dir.join("settings.json")),
                 covers: CoverCache::new(
                     data_dir.join("cache").join("images"),

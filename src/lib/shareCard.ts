@@ -16,7 +16,7 @@ function wrap(context: CanvasRenderingContext2D, text: string, width: number): s
   return [...rows, row];
 }
 
-const image = (url: string) =>
+export const image = (url: string) =>
   new Promise<HTMLImageElement | null>((done) => {
     const element = new Image();
     element.crossOrigin = "anonymous";
@@ -64,6 +64,10 @@ export async function shareCard(track: Track, lines: string[]): Promise<Uint8Arr
     y += 16;
   }
 
+  return png(canvas);
+}
+
+export async function png(canvas: HTMLCanvasElement): Promise<Uint8Array> {
   const blob = await new Promise<Blob | null>((done) => canvas.toBlob(done, "image/png"));
   if (!blob) throw new Error("Could not draw the card");
   return new Uint8Array(await blob.arrayBuffer());

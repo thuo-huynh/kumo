@@ -250,7 +250,7 @@ export function toApiError(error: unknown): ApiError {
   return new ApiError("internal", String(error));
 }
 
-async function call<T>(command: string, args?: Record<string, unknown>): Promise<T> {
+export async function call<T>(command: string, args?: Record<string, unknown>): Promise<T> {
   try {
     return await invoke<T>(command, args);
   } catch (error) {

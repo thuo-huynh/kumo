@@ -402,8 +402,7 @@ fn lyrics_set_disabled(state: State<AppState>, video_id: String, disabled: bool)
 }
 
 /// Writes a share card into Pictures\Kumo and returns where it went.
-#[tauri::command]
-fn lyrics_save_card(app: tauri::AppHandle, png: Vec<u8>) -> Result<String> {
+pub(crate) fn save_card(app: &tauri::AppHandle, png: &[u8], name: &str) -> Result<String> {
     if png.len() > 8 * 1024 * 1024 || !png.starts_with(b"\x89PNG\r\n\x1a\n") {
         return Err(AppError::new(Code::InvalidInput, "Not a share card image"));
     }
@@ -414,9 +413,14 @@ fn lyrics_save_card(app: tauri::AppHandle, png: Vec<u8>) -> Result<String> {
         .join("Kumo");
     std::fs::create_dir_all(&dir)?;
     let stamp = chrono::Local::now().format("%Y%m%d-%H%M%S%3f");
-    let path = dir.join(format!("lyrics-{stamp}.png"));
+    let path = dir.join(format!("{name}-{stamp}.png"));
     std::fs::write(&path, png)?;
     Ok(path.to_string_lossy().into_owned())
+}
+
+#[tauri::command]
+fn lyrics_save_card(app: tauri::AppHandle, png: Vec<u8>) -> Result<String> {
+    save_card(&app, &png, "lyrics")
 }
 
 #[tauri::command]
@@ -539,5 +543,21 @@ pub fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static 
         crate::engine::ipc::engine_seek,
         crate::engine::ipc::engine_volume,
         crate::system_media::media_controls,
+        crate::data_commands::history_record,
+        crate::data_commands::history_clear,
+        crate::data_commands::history_private_get,
+        crate::data_commands::history_private_set,
+        crate::data_commands::queues_load,
+        crate::data_commands::queues_save,
+        crate::data_commands::queues_position,
+        crate::data_commands::stats_get,
+        crate::data_commands::stats_save_card,
+        crate::data_commands::rules_list,
+        crate::data_commands::rules_get,
+        crate::data_commands::rules_save,
+        crate::data_commands::rules_delete,
+        crate::data_commands::mixes_list,
+        crate::data_commands::mixes_discovery,
+        crate::data_commands::mixes_save,
     ]
 }

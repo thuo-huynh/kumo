@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { Backup } from "../components/Backup";
+import { HistorySettings } from "../components/History";
 import { Blocked, Proxy } from "../components/Network";
 import { ThemeStudio } from "../components/ThemeStudio";
 import { Updates } from "../components/Updates";
@@ -202,6 +203,7 @@ export default function Settings() {
       <Group title={t("proxy.title")} />
       <Proxy />
       <Group title={t("settings.data")} />
+      <HistorySettings />
       <Backup />
       <Group title={t("settings.about")} />
       <p className="mt-3 text-fg-secondary">Kumo {version}</p>

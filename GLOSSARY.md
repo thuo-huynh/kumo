@@ -44,6 +44,18 @@ _Avoid_: Favorites, yêu thích, heart list
 **Like** (Thích):
 Hành động thêm một Track vào Liked Songs; bỏ Like thì xoá Track khỏi đó.
 
+**Smart list** (Dành cho bạn):
+Danh sách Track Kumo tự làm trên máy từ Listening history và Like (daylist, daily mix, favourites tháng, khám phá, forgotten likes, best of); bỏ qua thứ bị chặn hoặc Snooze, và lưu được thành Library playlist.
+_Avoid_: Playlist thông minh, smart playlist, Rule-based playlist
+
+**Snooze**:
+Chặn tạm một Track hay Artist khỏi việc tự phát và Smart list trong 30 ngày.
+_Avoid_: Ẩn, mute
+
+**Rule-based playlist** (Playlist theo luật):
+Danh sách Track khớp mọi điều kiện người dùng đặt (đã Like, số lần nghe, Artist), tự cập nhật; không thêm bớt tay được.
+_Avoid_: Smart playlist, dynamic playlist, Smart list (đó là danh sách Kumo tự làm)
+
 **Saved album**:
 Album của Catalog được người dùng lưu vào Library.
 _Avoid_: Album đã lưu, followed album
@@ -59,8 +71,12 @@ Thành phần sở hữu Queue và trạng thái phát (đang phát, tạm dừn
 _Avoid_: Engine, audio engine (đó là thành phần phát âm thanh)
 
 **Queue** (Hàng đợi):
-Danh sách Track sẽ được phát, luôn có đúng một Track hiện tại trừ khi rỗng; người dùng thay đổi được thứ tự, thêm hoặc bỏ Track.
+Danh sách Track sẽ được phát, luôn có đúng một Track hiện tại trừ khi rỗng; người dùng thay đổi được thứ tự, thêm hoặc bỏ Track. Người dùng giữ được tối đa 10 Queue, mỗi Queue có vị trí, Shuffle và Repeat riêng, còn nguyên sau khi mở lại Kumo.
 _Avoid_: Playlist phát, danh sách phát
+
+**Active queue**:
+Queue duy nhất đang được Player phát và điều khiển; media keys, Mini player và mọi điều khiển đều tác động lên nó.
+_Avoid_: Queue hiện tại (dễ nhầm với Track hiện tại)
 
 **Play next**:
 Chèn Track vào ngay sau Track hiện tại trong Queue.
@@ -77,6 +93,14 @@ _Avoid_: Trộn bài, random
 **Repeat**:
 Chế độ lặp của Queue: off (hết Queue thì dừng), all (lặp lại cả Queue) hoặc one (lặp lại Track hiện tại).
 _Avoid_: Loop, lặp lại
+
+**Listening history** (Lịch sử nghe):
+Các lượt nghe Kumo ghi trên máy: Track nào, lúc nào, nghe bao lâu, nghe hết hay bỏ qua. Một lượt được tính khi nghe quá nửa bài hoặc 4 phút.
+_Avoid_: Recently played, log, analytics
+
+**Private session**:
+Khoảng thời gian người dùng bật để Kumo không ghi gì vào Listening history; hết khi tắt hoặc đóng Kumo.
+_Avoid_: Chế độ ẩn danh, incognito
 
 **Now Playing**:
 Trạng thái và màn hình của Track đang phát: tiêu đề, Artist, ảnh bìa, tiến độ và điều khiển phát.

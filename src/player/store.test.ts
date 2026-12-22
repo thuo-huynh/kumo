@@ -235,3 +235,148 @@ describe("skipped Tracks", () => {
     expect(playing(player)).toBe("a");
   });
 });
+
+describe("listening history", () => {
+  const listen = async () => {
+    const engine = new FakeAudioEngine();
+    const record = vi.fn();
+    const player = createPlayer(
+      engine,
+      async () => ({ url: "u", mimeType: "audio/webm" }),
+      undefined,
+      undefined,
+      record,
+    ).usePlayer;
+    player.getState().playQueue(tracks, 0);
+    await flush();
+    /** Plays from where it is up to `sec`, a second at a time. */
+    const playTo = (sec: number) => {
+      for (let at = engine.position; at <= sec; at++) {
+        engine.position = at;
+        engine.emit("timeupdate");
+      }
+    };
+    const sent = () => record.mock.calls.map(([p]) => [p.track.videoId, p.listenedSec, p.finished]);
+    return { engine, player, record, playTo, sent };
+  };
+
+  it("records a listen once past half, and again when it ends", async () => {
+    const t = await listen();
+    t.playTo(50);
+    expect(t.sent()).toEqual([]);
+    t.playTo(51);
+    expect(t.sent()).toEqual([["a", 51, false]]);
+    t.playTo(100);
+    t.engine.emit("ended");
+    expect(t.sent()).toEqual([
+      ["a", 51, false],
+      ["a", 100, true],
+    ]);
+    expect(t.record.mock.calls[0][0].startedAt).toBe(t.record.mock.calls[1][0].startedAt);
+  });
+
+  it("records a skip with what was really heard, not what was sought over", async () => {
+    const t = await listen();
+    t.playTo(10);
+    t.player.getState().seek(90);
+    t.playTo(95);
+    t.player.getState().next();
+    expect(t.sent()).toEqual([["a", 15, false]]);
+  });
+
+  it("does not record a Track that never played", async () => {
+    const t = await listen();
+    t.player.getState().next();
+    await flush();
+    t.player.getState().next();
+    expect(t.sent()).toEqual([]);
+  });
+
+  it("counts each round of repeat one", async () => {
+    const t = await listen();
+    t.player.getState().cycleRepeat();
+    t.player.getState().cycleRepeat();
+    for (let round = 0; round < 2; round++) {
+      t.playTo(100);
+      t.engine.emit("ended");
+    }
+    expect(t.sent().filter(([, , finished]) => finished)).toHaveLength(2);
+  });
+});
+
+describe("several Queues", () => {
+  const extra = (id: string): Track => ({ ...tracks[0], videoId: id });
+  const open = async () => {
+    const t = setup();
+    t.state().playQueue(tracks, 0);
+    await flush();
+    return t;
+  };
+  const playTo = (t: ReturnType<typeof setup>, sec: number) => {
+    t.engine.position = sec;
+    t.engine.emit("timeupdate");
+  };
+
+  it("keeps each Queue's place, Shuffle and Repeat, and keeps playing across a switch", async () => {
+    const t = await open();
+    const first = t.state().activeQueue;
+    t.state().next();
+    await flush();
+    t.state().cycleRepeat();
+    playTo(t, 42);
+    t.state().newQueue();
+    expect(t.state().status).toBe("idle");
+    expect(t.state().queue.repeat).toBe("off");
+    const second = t.state().activeQueue;
+    t.state().playQueue([extra("x")]);
+    await flush();
+    playTo(t, 7);
+    t.state().switchQueue(first);
+    await flush();
+    expect(t.current()).toBe("b");
+    expect(t.state().queue.repeat).toBe("all");
+    expect([t.engine.url, t.engine.position, t.state().status]).toEqual(["u:b", 42, "playing"]);
+    t.state().switchQueue(second);
+    await flush();
+    expect([t.engine.url, t.engine.position]).toEqual(["u:x", 7]);
+  });
+
+  it("stays paused across a switch and loads only when played", async () => {
+    const t = await open();
+    const first = t.state().activeQueue;
+    playTo(t, 30);
+    t.state().newQueue();
+    t.state().toggle();
+    t.resolve.mockClear();
+    t.state().switchQueue(first);
+    await flush();
+    expect(t.state().status).toBe("paused");
+    expect(t.progress.getState().positionSec).toBe(30);
+    expect(t.resolve).not.toHaveBeenCalled();
+    t.state().seek(55);
+    t.state().toggle();
+    await flush();
+    expect([t.engine.url, t.engine.position, t.state().status]).toEqual(["u:a", 55, "playing"]);
+  });
+
+  it("holds ten at most and never none", async () => {
+    const t = await open();
+    for (let i = 0; i < 12; i++) t.state().newQueue();
+    expect(t.state().queues).toHaveLength(10);
+    for (const { id } of t.state().queues) t.state().deleteQueue(id);
+    expect(t.state().queues).toHaveLength(1);
+  });
+
+  it("deleting the Queue that plays moves to its neighbour", async () => {
+    const t = await open();
+    const first = t.state().activeQueue;
+    t.state().newQueue();
+    t.state().playQueue([extra("x")]);
+    await flush();
+    t.state().deleteQueue(t.state().activeQueue);
+    await flush();
+    expect(t.state().activeQueue).toBe(first);
+    expect(t.current()).toBe("a");
+    expect(t.state().queues).toHaveLength(1);
+  });
+});

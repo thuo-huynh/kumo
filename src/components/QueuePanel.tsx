@@ -1,11 +1,48 @@
 import { useTranslation } from "react-i18next";
 import { useTrackDrop } from "../lib/dnd";
 import { usePlayer } from "../player/store";
+import { MAX_QUEUES } from "../player/slots";
 import { useUi } from "../stores/ui";
 import CloseIcon from "../assets/icons/close.svg?react";
+import PlusIcon from "../assets/icons/plus.svg?react";
+import TrashIcon from "../assets/icons/trash.svg?react";
 import { Cover } from "./Cover";
 import { IconButton } from "./ui";
 import { VirtualList } from "./VirtualList";
+
+/** The Queues kept, numbered in the order they were made. */
+function QueueTabs() {
+  const { t } = useTranslation();
+  const queues = usePlayer((s) => s.queues);
+  const active = usePlayer((s) => s.activeQueue);
+  const { switchQueue, newQueue, deleteQueue } = usePlayer.getState();
+  return (
+    <div className="mb-2 flex flex-wrap items-center gap-1">
+      {queues.map((slot, i) => (
+        <button
+          key={slot.id}
+          type="button"
+          aria-label={t("queues.name", { n: i + 1 })}
+          aria-pressed={slot.id === active}
+          className={`size-8 rounded-control text-[13px] ${
+            slot.id === active ? "bg-overlay-selected text-accent" : "text-fg-secondary hover:bg-overlay-hover"
+          }`}
+          onClick={() => switchQueue(slot.id)}
+        >
+          {i + 1}
+        </button>
+      ))}
+      <IconButton label={t("queues.new")} disabled={queues.length >= MAX_QUEUES} onClick={newQueue}>
+        <PlusIcon className="size-4" />
+      </IconButton>
+      {queues.length > 1 && (
+        <IconButton label={t("queues.delete")} className="ml-auto" onClick={() => deleteQueue(active)}>
+          <TrashIcon className="size-4" />
+        </IconButton>
+      )}
+    </div>
+  );
+}
 
 /** Shows the Queue in play order, so Shuffle is respected. */
 export function QueuePanel() {
@@ -27,6 +64,7 @@ export function QueuePanel() {
           <CloseIcon className="size-4" />
         </IconButton>
       </div>
+      <QueueTabs />
       {queue.order.length === 0 && <p className="text-fg-secondary">{t("player.queueEmpty")}</p>}
       <VirtualList
         count={queue.order.length}

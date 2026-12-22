@@ -5,6 +5,7 @@ import { createHashRouter, Outlet, useLocation, type RouteObject } from "react-r
 import { AddToPlaylistDialog } from "./components/dialogs";
 import { CommandPalette } from "./components/CommandPalette";
 import { CreditsDialog } from "./components/CreditsDialog";
+import { PrivateBadge } from "./components/History";
 import { MiniPlayer, useMiniWindow } from "./components/MiniPlayer";
 import { NowPlaying } from "./components/NowPlaying";
 import { PlayerBar } from "./components/PlayerBar";
@@ -15,8 +16,10 @@ import { Welcome } from "./components/Welcome";
 import { Skeleton } from "./components/PageState";
 import { useAccentFromCover } from "./lib/accent";
 import i18n from "./lib/i18n";
+import "./lib/i18nData";
 import { usePasteLink } from "./lib/usePasteLink";
 import { useShortcuts } from "./lib/useShortcuts";
+import { useQueueStorage } from "./player/persist";
 import { usePlayer } from "./player/store";
 import { toast, useUi } from "./stores/ui";
 
@@ -47,6 +50,7 @@ export function Shell() {
   useShortcuts();
   usePasteLink();
   useMiniWindow();
+  useQueueStorage();
   const playbackError = usePlayer((s) => (s.status === "error" ? s.error : null));
   useEffect(() => {
     // Not `t`: it changes with the language, which would repeat the toast.
@@ -74,6 +78,7 @@ export function Shell() {
       <CreditsDialog />
       <CommandPalette />
       <Welcome />
+      <PrivateBadge />
       <Toaster />
     </div>
   );
@@ -106,6 +111,11 @@ export const routes: RouteObject[] = [
       { path: "library/playlist/:id", lazy: page(() => import("./pages/LibraryPlaylist")) },
       { path: "liked", lazy: async () => ({ Component: (await import("./pages/LibraryPlaylist")).Liked }) },
       { path: "settings", lazy: page(() => import("./pages/Settings")) },
+      { path: "library/rules/:id", lazy: page(() => import("./pages/RulePlaylist")) },
+      { path: "mixes", lazy: page(() => import("./pages/Mixes")) },
+      { path: "mixes/:id", lazy: async () => ({ Component: (await import("./pages/Mixes")).Mix }) },
+      { path: "stats", lazy: page(() => import("./pages/Stats")) },
+      { path: "stats/year", lazy: page(() => import("./pages/Year")) },
     ],
   },
 ];

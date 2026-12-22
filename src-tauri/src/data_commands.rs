@@ -1,0 +1,122 @@
+//! IPC for the user's own listening data.
+
+use tauri::State;
+
+use crate::error::Result;
+use crate::history::Play;
+use crate::library::Playlist;
+use crate::mixes::{self, Filter, Mixes};
+use crate::model::Track;
+use crate::queues::SavedQueue;
+use crate::rules::{Rule, RulePage, RulePlaylist};
+use crate::stats::{self, Stats};
+use crate::AppState;
+
+#[tauri::command]
+pub fn history_record(state: State<AppState>, play: Play) -> Result<()> {
+    state.history.record(&state.library, &play)
+}
+
+#[tauri::command]
+pub fn history_clear(state: State<AppState>, from: Option<i64>, to: Option<i64>) -> Result<()> {
+    state.library.clear_history(from, to)
+}
+
+#[tauri::command]
+pub fn history_private_get(state: State<AppState>) -> bool {
+    state.history.is_private()
+}
+
+#[tauri::command]
+pub fn history_private_set(state: State<AppState>, on: bool) {
+    state.history.set_private(on);
+}
+
+#[tauri::command]
+pub fn queues_load(state: State<AppState>) -> Result<Vec<SavedQueue>> {
+    state.library.queues()
+}
+
+#[tauri::command]
+pub fn queues_save(state: State<AppState>, queues: Vec<SavedQueue>) -> Result<()> {
+    state.library.save_queues(&queues)
+}
+
+#[tauri::command]
+pub fn queues_position(state: State<AppState>, id: String, position_sec: f64) -> Result<()> {
+    state.library.save_queue_position(&id, position_sec)
+}
+
+/// The listens in `from..to`, or all of them, by the computer's own clock.
+#[tauri::command]
+pub fn stats_get(state: State<AppState>, from: Option<i64>, to: Option<i64>) -> Result<Stats> {
+    stats::compute(&state.library, from, to, &chrono::Local)
+}
+
+#[tauri::command]
+pub fn stats_save_card(app: tauri::AppHandle, png: Vec<u8>) -> Result<String> {
+    crate::commands::save_card(&app, &png, "year")
+}
+
+#[tauri::command]
+pub fn rules_list(state: State<AppState>) -> Result<Vec<RulePlaylist>> {
+    state.library.rule_playlists()
+}
+
+#[tauri::command]
+pub fn rules_get(state: State<AppState>, id: String) -> Result<RulePage> {
+    state.library.rule_page(&id)
+}
+
+#[tauri::command]
+pub fn rules_save(
+    state: State<AppState>,
+    id: Option<String>,
+    name: String,
+    rules: Vec<Rule>,
+) -> Result<String> {
+    state
+        .library
+        .save_rule_playlist(id.as_deref(), &name, &rules)
+}
+
+#[tauri::command]
+pub fn rules_delete(state: State<AppState>, id: String) -> Result<()> {
+    state.library.delete_rule_playlist(&id)
+}
+
+fn filter(state: &AppState) -> Result<Filter> {
+    Ok(Filter {
+        blocks: state.library.blocks()?,
+        skip_explicit: state.settings.get().skip_explicit,
+    })
+}
+
+#[tauri::command]
+pub fn mixes_list(state: State<AppState>) -> Result<Mixes> {
+    mixes::mixes(&state.library, &filter(&state)?, chrono::Local::now())
+}
+
+/// Top songs of the most played Artists that are new to the listener.
+#[tauri::command]
+pub async fn mixes_discovery(state: State<'_, AppState>) -> Result<Vec<Track>> {
+    let filter = filter(&state)?;
+    let discovery = mixes::discovery(&state.library, &filter)?;
+    let mut pages = Vec::new();
+    let mut failure = None;
+    for artist in &discovery.artists {
+        match state.catalog.artist(artist).await {
+            Ok(page) => pages.push(page.top_songs),
+            Err(e) => failure = Some(e),
+        }
+    }
+    match failure {
+        Some(e) if pages.is_empty() => Err(e),
+        _ => Ok(discovery.pick(pages, &filter)),
+    }
+}
+
+#[tauri::command]
+pub fn mixes_save(state: State<AppState>, name: String, tracks: Vec<Track>) -> Result<Playlist> {
+    state.library.save_as_playlist(&name, &tracks)
+}
