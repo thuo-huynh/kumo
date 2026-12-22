@@ -15,6 +15,7 @@ pub mod settings;
 pub mod sponsor;
 pub mod stream;
 pub mod upcoming;
+mod update;
 #[cfg(windows)]
 mod win;
 
@@ -141,6 +142,7 @@ pub fn run() {
             Some(vec![desktop::AUTOSTART_ARG]),
         ))
         .plugin(tauri_plugin_notification::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .setup(move |app| {
             backup::record_crashes(data_dir.join("crashes"));
