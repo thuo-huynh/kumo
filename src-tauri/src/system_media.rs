@@ -1,5 +1,4 @@
-//! Media keys and the Windows media flyout for the native engine. With the WebView2
-//! engine the WebView does this itself, but it only does while it is the one playing.
+//! Media keys and the Windows media flyout, for both audio engines.
 
 use serde::Deserialize;
 use tauri::AppHandle;
@@ -19,6 +18,7 @@ pub struct NowPlaying {
     /// Seconds.
     pub position: f64,
     pub duration: f64,
+    pub speed: f64,
 }
 
 /// `None` takes Kumo out of the flyout.

@@ -266,7 +266,7 @@ export interface LyricsCandidate {
   synced: boolean;
 }
 
-/** What the media flyout shows for the native engine. */
+/** What the media flyout shows. */
 export interface NowPlayingInfo {
   title: string;
   artists: string;
@@ -275,6 +275,7 @@ export interface NowPlayingInfo {
   playing: boolean;
   position: number;
   duration: number;
+  speed: number;
 }
 
 export interface RemoteStatus {
