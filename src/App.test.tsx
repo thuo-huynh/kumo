@@ -73,7 +73,7 @@ beforeEach(async () => {
     settings_set: null,
   };
   invoke.mockReset().mockImplementation(reply());
-  usePlayer.setState({ queue: emptyQueue(), status: "idle", error: null });
+  usePlayer.setState({ queue: emptyQueue(), status: "idle", error: null, stream: null });
   useProgress.setState({ positionSec: 0, durationSec: 0 });
   useUi.setState({ toasts: [], nowPlaying: false, palette: false, mini: null, queueOpen: false, addingTrack: null });
   useSettings.setState({ ...DEFAULT_SETTINGS, language: "en", welcomed: true });
@@ -667,5 +667,30 @@ describe("Sound output", () => {
     expect(await screen.findByText(/need the native engine/)).toBeInTheDocument();
     expect(screen.queryByRole("combobox", { name: "Output device" })).not.toBeInTheDocument();
     expect(called("output_devices")).toEqual([]);
+  });
+});
+
+describe("Codec badge", () => {
+  const playSongA = async () => {
+    open("/album/MPRE1");
+    fireEvent.click(await button("Play Song a"));
+    await vi.waitFor(() => expect(called("stream_resolve")).toHaveLength(1));
+  };
+
+  it("names the codec and bitrate of the stream that is playing", async () => {
+    replies.stream_resolve = { url: "u", mimeType: 'audio/webm; codecs="opus"', bitrate: 135_511 };
+    await playSongA();
+    expect(await screen.findByText("Opus 136 kbps")).toBeInTheDocument();
+  });
+
+  it("knows AAC, without a bitrate", async () => {
+    replies.stream_resolve = { url: "u", mimeType: 'audio/mp4; codecs="mp4a.40.2"' };
+    await playSongA();
+    expect(await screen.findByText("AAC")).toBeInTheDocument();
+  });
+
+  it("is hidden when the source says nothing", async () => {
+    await playSongA();
+    expect(screen.queryByTestId("codec-badge")).not.toBeInTheDocument();
   });
 });

@@ -15,6 +15,7 @@ import RepeatOneIcon from "../assets/icons/repeat-one.svg?react";
 import VolumeIcon from "../assets/icons/volume-2.svg?react";
 import MuteIcon from "../assets/icons/mute.svg?react";
 import QueueIcon from "../assets/icons/queue.svg?react";
+import { CodecBadge } from "./CodecBadge";
 import { Cover } from "./Cover";
 import { useNowTrack } from "../lib/useNowTrack";
 import { formatTime, LikeButton } from "./TrackList";
@@ -177,6 +178,7 @@ export function PlayerBar() {
       </div>
 
       <div className="flex flex-1 items-center justify-end gap-2">
+        <CodecBadge />
         <IconButton label={t(muted ? "player.unmute" : "player.mute")} onClick={player.toggleMute}>
           {muted ? <MuteIcon className="size-4" /> : <VolumeIcon className="size-4" />}
         </IconButton>
