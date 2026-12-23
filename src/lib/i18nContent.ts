@@ -11,7 +11,7 @@ const vi = {
     choice: "Bài thay cho {{title}}", skip: "Bỏ qua", name: "Tên playlist", save_one: "Lưu {{count}} bài", save_other: "Lưu {{count}} bài",
     discard: "Huỷ lần nhập này", saved: "Đã lưu {{name}}",
   },
-  lyrics: { romanize: "Phiên âm" },
+  lyrics: { romanize: "Phiên âm", words: "Theo từng từ" },
   timing: {
     open: "Canh thời gian", words: "Lời, mỗi dòng một câu", start: "Bắt đầu canh", mark: "Đánh dấu dòng này", undo: "Lùi một dòng",
     restart: "Làm lại từ đầu", save: "Lưu", time: "Thời gian của “{{line}}”", saved: "Đã lưu lời.",
@@ -40,7 +40,7 @@ const en: typeof vi = {
     choice: "Track for {{title}}", skip: "Leave out", name: "Playlist name", save_one: "Save {{count}} Track", save_other: "Save {{count}} Tracks",
     discard: "Discard this import", saved: "Saved {{name}}",
   },
-  lyrics: { romanize: "Romanize" },
+  lyrics: { romanize: "Romanize", words: "Word by word" },
   timing: {
     open: "Time the lines", words: "Lyrics, one line each", start: "Start timing", mark: "Mark this line", undo: "Back one line",
     restart: "Start over", save: "Save", time: "Time of “{{line}}”", saved: "Lyrics saved.",

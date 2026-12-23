@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { DropdownMenu } from "radix-ui";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { api, toApiError, type Lyrics, type Track } from "../lib/api";
+import { api, toApiError, type LyricLine, type Lyrics, type Track } from "../lib/api";
 import { activeLine } from "../lib/lyrics";
 import { LyricsTiming, PublishDialog } from "./LyricsTiming";
 import { shareCard } from "../lib/shareCard";
@@ -30,9 +30,31 @@ function Candidates({ track, choose }: { track: Track; choose: (id: number) => v
     <DropdownMenu.Item key={c.id} className={menuItem} onSelect={() => choose(c.id)}>
       <span className="truncate">
         {c.title} · {c.artist} · {Math.floor(c.durationSec / 60)}:{String(c.durationSec % 60).padStart(2, "0")}
-        {c.synced ? ` · ${t("lyrics.synced")}` : ""}
+        {c.words ? ` · ${t("lyrics.words")}` : c.synced ? ` · ${t("lyrics.synced")}` : ""}
       </span>
     </DropdownMenu.Item>
+  ));
+}
+
+/** A line whose words light up as they are sung. The position comes a few times a second, so
+ *  the words due before the next one are timed from here. */
+function Words({ words, offsetMs }: { words: NonNullable<LyricLine["words"]>; offsetMs: number }) {
+  const position = useProgress((s) => s.positionSec * 1000);
+  const playing = usePlayer((s) => s.status === "playing");
+  const [sung, setSung] = useState(-1);
+  useEffect(() => {
+    setSung(activeLine(words, position, offsetMs));
+    if (!playing) return;
+    const timers = words.flatMap((word, i) => {
+      const wait = word.timeMs + offsetMs - position;
+      return wait > 0 && wait < 1000 ? [setTimeout(() => setSung(i), wait)] : [];
+    });
+    return () => timers.forEach(clearTimeout);
+  }, [words, offsetMs, position, playing]);
+  return words.map((word, i) => (
+    <span key={i} className={i <= sung ? "text-accent" : "text-fg-tertiary"}>
+      {word.text}
+    </span>
   ));
 }
 
@@ -73,14 +95,20 @@ function Synced({
             type="button"
             aria-current={i === active ? "true" : undefined}
             aria-pressed={picked ? picked.includes(i) : undefined}
-            className={`w-full rounded-control px-3 py-1.5 hover:bg-overlay-hover ${karaoke ? "text-center" : "text-left"} ${
+            className={`w-full rounded-control px-3 py-1.5 hover:bg-overlay-hover ${
+              line.voice === "second" ? "text-right" : karaoke ? "text-center" : "text-left"
+            } ${line.voice === "background" ? "text-[0.7em]" : ""} ${
               picked?.includes(i) ? "bg-overlay-selected" : ""
             } ${i === active ? "text-accent" : "text-fg-tertiary"}`}
             onClick={() =>
               picked ? onPick(i) : usePlayer.getState().seek(Math.max(line.timeMs + lyrics.offsetMs, 0) / 1000)
             }
           >
-            {line.text || "♪"}
+            {i === active && line.words?.length ? (
+              <Words words={line.words} offsetMs={lyrics.offsetMs} />
+            ) : (
+              line.text || "♪"
+            )}
             {latin?.[i] && <span className="block text-[0.7em] font-normal opacity-80">{latin[i]}</span>}
           </button>
         </li>

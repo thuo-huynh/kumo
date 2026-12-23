@@ -283,6 +283,9 @@ export interface Accent {
 export interface LyricLine {
   timeMs: number;
   text: string;
+  /** Missing or empty when only the line is timed. */
+  words?: { timeMs: number; text: string }[];
+  voice?: "lead" | "second" | "background";
 }
 
 export interface Lyrics {
@@ -300,6 +303,8 @@ export interface LyricsCandidate {
   album?: string;
   durationSec: number;
   synced: boolean;
+  /** Timed word by word. */
+  words?: boolean;
 }
 
 /** What the media flyout shows for the native engine. */

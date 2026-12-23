@@ -1,7 +1,5 @@
-import type { LyricLine } from "./api";
-
 /** The line being sung, or -1 before the first one. */
-export function activeLine(lines: LyricLine[], positionMs: number, offsetMs: number): number {
+export function activeLine(lines: { timeMs: number }[], positionMs: number, offsetMs: number): number {
   let low = 0;
   let high = lines.length;
   while (low < high) {

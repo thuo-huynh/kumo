@@ -429,6 +429,17 @@ describe("Now Playing", () => {
     await vi.waitFor(() => expect(called("lyrics_publish")).toHaveLength(1));
   });
 
+  it("splits the sung line into its words", async () => {
+    const words = [
+      { timeMs: 0, text: "One " },
+      { timeMs: 900_000, text: "two" },
+    ];
+    replies.lyrics_get = { status: "synced", lines: [{ timeMs: 0, text: "One two", words }], offsetMs: 0 };
+    await show();
+    expect(await screen.findByText("One")).toHaveClass("text-accent");
+    expect(screen.getByText("two")).not.toHaveClass("text-accent");
+  });
+
   it("says when there are no lyrics", async () => {
     replies.lyrics_get = { status: "none", lines: [], offsetMs: 0 };
     await show();

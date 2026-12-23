@@ -239,7 +239,10 @@ async fn a_line_of_the_lyrics_finds_the_song() {
             "is this the real life is this just fantasy",
             "Bohemian Rhapsody",
         ),
-        ("em của ngày hôm qua xa rồi tìm lại", "Em Của Ngày Hôm Qua"),
+        (
+            "em là ai từ đâu bước đến nơi đây dịu dàng chân phương",
+            "Nơi Này Có Anh",
+        ),
     ] {
         let found = catalog
             .search(line, Some(Filter::Songs))
