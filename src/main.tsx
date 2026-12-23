@@ -6,7 +6,7 @@ import { loadBlocks } from "./lib/blocks";
 import "./lib/i18n";
 import "./styles/index.css";
 import { createRouter, Providers } from "./App";
-import { connectMediaSession, connectNotifications, connectTaskbar, connectTaskbarButtons, connectTray } from "./player/media";
+import { connectNotifications, connectTaskbar, connectTaskbarButtons, connectTray } from "./player/media";
 import { connectCast } from "./player/cast";
 import { connectJam } from "./player/jam";
 import { connectRemote } from "./player/remote";
@@ -20,7 +20,6 @@ const queryClient = new QueryClient({
   defaultOptions: { queries: { staleTime: 5 * 60 * 1000, refetchOnWindowFocus: false, retry: 1 } },
 });
 
-connectMediaSession({ usePlayer, useProgress });
 connectTaskbar({ usePlayer, useProgress });
 connectTray({ usePlayer, useProgress });
 connectTaskbarButtons({ usePlayer, useProgress });

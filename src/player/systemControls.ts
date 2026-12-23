@@ -1,6 +1,7 @@
 import { api, type NowPlayingInfo } from "../lib/api";
 import { currentTrack } from "../lib/queue";
 import { useSettings } from "../stores/settings";
+import { speedPlayed } from "./cast";
 import type { createPlayer } from "./store";
 
 type Player = ReturnType<typeof createPlayer>;
@@ -9,12 +10,11 @@ type Player = ReturnType<typeof createPlayer>;
 const EVERY_SEC = 5;
 
 /**
- * Media keys and the Windows media flyout for the native engine. The WebView's Media
- * Session (`connectMediaSession`) only works while the WebView is the one playing.
+ * Media keys and the Windows media flyout, for both engines. The WebView's own are turned
+ * off (`WEBVIEW_ARGS` in lib.rs), as Windows would name msedgewebview2.exe as the source.
  */
 export function connectSystemControls(
   { usePlayer, useProgress }: Player,
-  native = () => useSettings.getState().audioEngine === "native",
   send = api.mediaControls,
 ) {
   let last = "";
@@ -28,7 +28,7 @@ export function connectSystemControls(
   const update = () => {
     const { status, queue: tracks } = usePlayer.getState();
     const track = currentTrack(tracks);
-    if (!native() || !track) {
+    if (!track) {
       if (shown) push(null);
       shown = false;
       last = "";
@@ -36,7 +36,8 @@ export function connectSystemControls(
     }
     const { positionSec, durationSec } = useProgress.getState();
     const playing = status === "playing" || status === "loading";
-    const key = `${track.videoId} ${playing} ${Math.round(durationSec)} ${Math.floor(positionSec / EVERY_SEC)}`;
+    const speed = speedPlayed();
+    const key = `${track.videoId} ${playing} ${speed} ${Math.round(durationSec)} ${Math.floor(positionSec / EVERY_SEC)}`;
     if (key === last) return;
     last = key;
     shown = true;
@@ -48,6 +49,7 @@ export function connectSystemControls(
       playing,
       position: positionSec,
       duration: durationSec,
+      speed,
     });
   };
   usePlayer.subscribe(update);

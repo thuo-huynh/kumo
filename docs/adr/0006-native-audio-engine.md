@@ -18,7 +18,7 @@ Spike của #61 không chạy được trên Windows (môi trường cloud Linux
 - **Deck** (`deck.rs`): một lần giải mã + đổi sample rate trên thread riêng, nên chờ mạng không chặn lệnh hay âm thanh. Seek là bỏ deck cũ, mở deck mới.
 - **Media** (`media.rs`): byte của một stream trong RAM; thread tải riêng; xin URL mới khi bị 403 / 410, mở lại đúng vị trí nếu bản mã hoá khác độ dài.
 - **Runtime + Sink**: thread engine đẩy khung vào ring lock-free (200 ms); callback âm thanh chỉ đọc ring và atomic.
-- **Media keys**: engine native không có phần tử `<audio>` nên Media Session của WebView không hoạt động; Kumo dùng System Media Transport Controls (`win/smtc.rs`).
+- **Media keys**: engine native không có phần tử `<audio>` nên Media Session của WebView không hoạt động; Kumo dùng System Media Transport Controls (`win/smtc.rs`). Engine WebView2 cũng dùng đường này: Media Session của WebView bị tắt (`HardwareMediaKeyHandling`), vì nếu không Windows ghi nguồn phát là `msedgewebview2.exe`.
 
 Chỗ để thêm tiếp:
 
