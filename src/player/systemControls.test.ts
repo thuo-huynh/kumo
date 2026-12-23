@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 import type { Track } from "../lib/api";
 import { connectSponsorBlock } from "./sponsor";
+import { emptyQueue } from "../lib/queue";
+import type { AudioEngine } from "./engine";
 import { NativeAudioEngine, type EngineReport } from "./native";
 import { createPlayer } from "./store";
 import { connectSystemControls } from "./systemControls";
@@ -27,12 +29,11 @@ async function setup() {
   return { player, start, report: (r: Parameters<typeof report>[0]) => report(r) };
 }
 
-describe("system media controls with the native engine", () => {
-  it("show the Track, update every few seconds and leave when WebView2 takes over", async () => {
+describe("system media controls", () => {
+  it("show the Track, update every few seconds and leave with the last Track", async () => {
     const t = await setup();
-    let native = true;
     const send = vi.fn(async () => {});
-    connectSystemControls(t.player, () => native, send);
+    connectSystemControls(t.player, send);
     await t.start();
     t.report({ type: "playing" });
     await flush();
@@ -47,10 +48,25 @@ describe("system media controls with the native engine", () => {
     t.report({ type: "timeupdate", position: 6 });
     await flush();
     expect(send).toHaveBeenLastCalledWith(expect.objectContaining({ position: 6, duration: 100 }));
-    native = false;
-    t.player.usePlayer.getState().toggle();
+    t.player.usePlayer.setState({ queue: emptyQueue() });
     await flush();
     expect(send).toHaveBeenLastCalledWith(null);
+  });
+
+  it("work the same with the WebView2 engine", async () => {
+    const engine = new Proxy(
+      { play: async () => {}, getPosition: () => 0, getDuration: () => 100 } as Record<string, unknown>,
+      { get: (target, key) => target[key as string] ?? (() => {}) },
+    ) as unknown as AudioEngine;
+    const player = createPlayer(engine, async () => ({ url: "u", mimeType: "audio/webm" }));
+    const send = vi.fn(async () => {});
+    connectSystemControls(player, send);
+    player.usePlayer.getState().playQueue([track]);
+    await flush();
+    expect(send).toHaveBeenLastCalledWith(expect.objectContaining({ title: "Song", playing: true, speed: 1 }));
+    player.usePlayer.getState().toggle();
+    await flush();
+    expect(send).toHaveBeenLastCalledWith(expect.objectContaining({ playing: false }));
   });
 
   it("lets SponsorBlock skip a segment", async () => {

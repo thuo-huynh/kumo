@@ -548,6 +548,11 @@ describe("Keyboard, Command palette and Mini player", () => {
     fireEvent.click(await button("Play Song a"));
     press("m", { ctrlKey: true });
     const region = screen.getByRole("region", { name: "Mini player" });
+    // The window is dragged by the cover and the title too, not only the space around them.
+    const drag = '[data-tauri-drag-region="deep"]';
+    expect(within(region).getByRole("img", { name: "Record" }).closest(drag)).not.toBeNull();
+    expect(within(region).getByText("Song a").closest(drag)).not.toBeNull();
+    expect(within(region).getByRole("button", { name: "Next" }).closest(drag)).toBeNull();
     fireEvent.click(within(region).getByRole("button", { name: "Square" }));
     expect(useUi.getState().mini).toBe("square");
     fireEvent.click(within(region).getByRole("button", { name: "Back to the full window" }));

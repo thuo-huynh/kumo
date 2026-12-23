@@ -146,6 +146,11 @@ async fn cover_response(app: tauri::AppHandle, uri: String) -> tauri::http::Resp
     .unwrap_or_default()
 }
 
+/// What wry passes to WebView2 by default, plus `HardwareMediaKeyHandling`: Kumo shows the
+/// Track to Windows itself (`system_media`), or it would appear as msedgewebview2.exe.
+const WEBVIEW_ARGS: &str = "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,\
+HardwareMediaKeyHandling --autoplay-policy=no-user-gesture-required";
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let _ = tracing_subscriber::fmt()
@@ -257,10 +262,14 @@ pub fn run() {
                 .cloned()
                 .ok_or("no window configured")?;
             let mut window = WebviewWindowBuilder::from_config(app.handle(), &config)?;
+            // Setting these drops what wry would add for the proxy, so it is repeated here.
+            let mut args = WEBVIEW_ARGS.to_string();
             if let Some(address) = webview_proxy {
+                // `authority` is the host and port of Kumo's own relay.
+                args.push_str(&format!(" --proxy-server=http://{}", address.authority()));
                 window = window.proxy_url(address);
             }
-            window.build()?;
+            window.additional_browser_args(&args).build()?;
             #[cfg(windows)]
             {
                 win::toast::register();

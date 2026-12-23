@@ -79,7 +79,6 @@ export class HtmlAudioEngine implements AudioEngine {
   }
 
   release() {
-    // A loaded element would keep the WebView's media session, and the media keys.
     this.audio.removeAttribute("src");
     this.audio.load();
   }

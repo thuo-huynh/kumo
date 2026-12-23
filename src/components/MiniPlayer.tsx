@@ -88,9 +88,11 @@ export function MiniPlayer({ size }: { size: MiniSize }) {
           className={`flex min-w-0 flex-1 items-center justify-center gap-2 ${size === "strip" ? "" : "flex-col"}`}
         >
           {track && (
-            <Cover url={track.thumbnailUrl} size={size === "strip" ? 56 : 200} alt={track.album?.title ?? track.title} />
+            <div data-tauri-drag-region="deep" className="shrink-0">
+              <Cover url={track.thumbnailUrl} size={size === "strip" ? 56 : 200} alt={track.album?.title ?? track.title} />
+            </div>
           )}
-          <div className={`min-w-0 ${size === "strip" ? "flex-1" : "max-w-full text-center"}`}>
+          <div data-tauri-drag-region="deep" className={`min-w-0 ${size === "strip" ? "flex-1" : "max-w-full text-center"}`}>
             <div className="truncate font-semibold">{track?.title ?? t("player.empty")}</div>
             <div className="truncate text-[12px] text-fg-tertiary">{track?.artists.join(", ")}</div>
           </div>

@@ -92,6 +92,7 @@ fn show(
     } else {
         MediaPlaybackStatus::Paused
     })?;
+    controls.SetPlaybackRate(now.speed)?;
     let display = controls.DisplayUpdater()?;
     display.SetType(MediaPlaybackType::Music)?;
     let music = display.MusicProperties()?;
