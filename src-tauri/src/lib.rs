@@ -100,19 +100,23 @@ pub struct AppState {
 
 /// Kumo's folder: `%LOCALAPPDATA%\Kumo`, independent of the bundle identifier. A file
 /// named `portable` beside the program keeps everything beside it instead.
-fn data_dir() -> std::path::PathBuf {
+/// Returns that folder, and the WebView's own when it is there too.
+fn data_dir() -> (std::path::PathBuf, Option<std::path::PathBuf>) {
     let exe_dir = std::env::current_exe()
         .ok()
         .and_then(|exe| exe.parent().map(std::path::Path::to_path_buf));
     match exe_dir {
         Some(dir) if dir.join("portable").is_file() => {
             let data = dir.join("data");
-            std::env::set_var("WEBVIEW2_USER_DATA_FOLDER", data.join("webview"));
-            data
+            // Not through WEBVIEW2_USER_DATA_FOLDER: that moves the sign-in windows into the
+            // same folder, and WebView2 opens no window there with other browser options.
+            let webview = data.join("webview");
+            (data, Some(webview))
         }
-        _ => dirs::data_local_dir()
-            .unwrap_or_else(std::env::temp_dir)
-            .join("Kumo"),
+        _ => {
+            let local = dirs::data_local_dir().unwrap_or_else(std::env::temp_dir);
+            (local.join("Kumo"), None)
+        }
     }
 }
 
@@ -182,7 +186,7 @@ pub fn run() {
         )
         .try_init();
 
-    let data_dir = data_dir();
+    let (data_dir, webview_dir) = data_dir();
     // Before any HTTP client exists, and before the other threads start.
     let relay = start_relay(
         &SettingsRepo::new(data_dir.join("settings.json"))
@@ -313,6 +317,9 @@ pub fn run() {
                 .cloned()
                 .ok_or("no window configured")?;
             let mut window = WebviewWindowBuilder::from_config(app.handle(), &config)?;
+            if let Some(dir) = webview_dir {
+                window = window.data_directory(dir);
+            }
             // Setting these drops what wry would add for the proxy, so it is repeated here.
             let mut args = WEBVIEW_ARGS.to_string();
             if let Some(address) = webview_proxy {

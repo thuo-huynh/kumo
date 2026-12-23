@@ -338,6 +338,7 @@ impl<W: Wire> Account<W> {
                 return Ok(hash);
             }
         }
+        tracing::warn!(query, "no hash for it in Spotify's web player");
         // Not `changed`: no query of this name works, whatever it asks for.
         Err(lost(query))
     }

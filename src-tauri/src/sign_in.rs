@@ -105,7 +105,10 @@ impl Page {
         }
         let found = match self.open(app) {
             Ok(()) => Ok(self.wait(app, read).await),
-            Err(e) => Err(e),
+            Err(e) => {
+                tracing::warn!(window = self.window, "the sign-in window did not open: {e}");
+                Err(e)
+            }
         };
         self.close(app);
         self.remove_folder(&app.state::<AppState>().data_dir).await;
