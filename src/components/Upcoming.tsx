@@ -13,6 +13,22 @@ export function daysUntil(date: string, now = new Date()): number {
 
 const pause = () => new Promise((resolve) => setTimeout(resolve, 1100));
 
+/** One artist failing does not lose the others' releases. */
+export async function collect(names: string[], fetch: (name: string) => Promise<Release[]>, wait = pause) {
+  const releases: Release[] = [];
+  let failed: unknown;
+  for (const [i, name] of names.entries()) {
+    // MusicBrainz allows one request a second.
+    if (i > 0) await wait();
+    try {
+      releases.push(...(await fetch(name)));
+    } catch (error) {
+      failed = error;
+    }
+  }
+  return { releases: releases.sort((a, b) => a.date.localeCompare(b.date)), failed };
+}
+
 export function Upcoming({ artists }: { artists: ArtistSummary[] }) {
   const { t } = useTranslation();
   const [found, setFound] = useState<Release[] | null>(null);
@@ -20,19 +36,14 @@ export function Upcoming({ artists }: { artists: ArtistSummary[] }) {
 
   const check = async () => {
     setBusy(true);
-    try {
-      const releases: Release[] = [];
-      for (const [i, artist] of artists.entries()) {
-        // MusicBrainz allows one request a second.
-        if (i > 0) await pause();
-        releases.push(...(await api.upcoming(artist.name)));
-      }
-      setFound(releases.sort((a, b) => a.date.localeCompare(b.date)));
-    } catch (error) {
-      toast(t(`error.${toApiError(error).code}`), "error");
-    } finally {
-      setBusy(false);
-    }
+    const { releases, failed } = await collect(
+      artists.map((artist) => artist.name),
+      api.upcoming,
+    );
+    // With nothing found, a failure must not read as "nothing announced".
+    if (failed) toast(t(`error.${toApiError(failed).code}`), "error");
+    if (releases.length || !failed) setFound(releases);
+    setBusy(false);
   };
 
   return (
