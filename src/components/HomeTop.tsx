@@ -46,7 +46,7 @@ export function NowHero({ track }: { track: Track }) {
       </button>
       <div key={track.videoId} className="arrive min-w-0 flex-1">
         <p className={caps}>{t(playing ? "homePage.now" : "homePage.next")}</p>
-        <h2 className="mt-2 truncate pb-1 font-display text-[clamp(26px,3vw,40px)] leading-tight font-extrabold tracking-[-0.035em]">{track.title}</h2>
+        <h2 className="mt-2 truncate pb-1 font-display text-[clamp(24px,2.5vw,36px)] leading-tight font-extrabold tracking-[-0.035em]">{track.title}</h2>
         <p className="truncate text-fg-secondary">{track.artists.join(", ")}</p>
       </div>
       <Tip label={label}>
@@ -77,10 +77,10 @@ function ShortcutTile({ item }: { item: Shortcut }) {
     <div className="group/tile relative">
       <Link
         to={to}
-        className="flex h-[60px] items-center gap-3.5 overflow-hidden rounded-surface border border-hairline-default bg-bg-raised pr-4 transition-colors group-hover/tile:border-hairline-control group-hover/tile:bg-overlay-hover"
+        className="flex h-14 items-center gap-3.5 overflow-hidden rounded-surface border border-hairline-default bg-bg-raised pr-4 transition-colors group-hover/tile:border-hairline-control group-hover/tile:bg-overlay-hover"
       >
         <span className="-ml-px shrink-0">
-          {item.type === "library" ? <PlaylistArt playlist={item} size={60} /> : <Cover url={item.thumbnailUrl ?? undefined} size={60} alt="" />}
+          {item.type === "library" ? <PlaylistArt playlist={item} size={56} /> : <Cover url={item.thumbnailUrl ?? undefined} size={56} alt="" />}
         </span>
         <span className="line-clamp-2 min-w-0 leading-[1.3] font-semibold">{title}</span>
       </Link>

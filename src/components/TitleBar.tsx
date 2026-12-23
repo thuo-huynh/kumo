@@ -54,7 +54,7 @@ export function TitleBar() {
       {/* pointer-events-none lets drags on the logo reach the drag region. */}
       <div className="pointer-events-none mr-4 flex items-center gap-2.5">
         <Logo />
-        <span className="font-display text-[17px] font-bold tracking-[-0.02em]">Kumo</span>
+        <span className="font-display text-[15px] font-bold tracking-[-0.02em]">Kumo</span>
       </div>
       {/* The router keeps its places in the window's own history. */}
       <BarButton label={t("nav.back")} onClick={() => window.history.back()}>

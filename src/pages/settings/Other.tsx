@@ -126,7 +126,7 @@ function Shortcuts() {
               <span className="font-semibold text-accent">{t("shortcuts.press")}</span>
             ) : (
               printed(bound[action]).map((key) => (
-                <kbd key={key} className="flex h-7 min-w-7 items-center justify-center rounded-[4px] border border-hairline-control px-2 font-mono text-[13px]">
+                <kbd key={key} className="flex h-7 min-w-7 items-center justify-center rounded-[4px] border border-hairline-control px-2 font-mono text-[12px]">
                   {key}
                 </kbd>
               ))

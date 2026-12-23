@@ -6,35 +6,35 @@ import CloseIcon from "../assets/icons/close.svg?react";
 import SearchIcon from "../assets/icons/search.svg?react";
 
 const pill =
-  "inline-flex shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-control text-[15px] font-semibold transition-transform active:scale-[.97] disabled:pointer-events-none disabled:opacity-40";
-export const primaryButton = `${pill} h-11 bg-accent px-[22px] text-accent-on hover:bg-accent-hover active:bg-accent-pressed`;
-export const secondaryButton = `${pill} h-11 border border-hairline-control px-[22px] hover:bg-overlay-hover aria-pressed:border-accent aria-pressed:bg-accent-tint`;
-export const ghostButton = `${pill} h-11 px-4 text-fg-secondary hover:bg-overlay-hover hover:text-fg-primary`;
+  "inline-flex shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-control text-[14px] font-semibold transition-transform active:scale-[.97] disabled:pointer-events-none disabled:opacity-40";
+export const primaryButton = `${pill} h-10 bg-accent px-5 text-accent-on hover:bg-accent-hover active:bg-accent-pressed`;
+export const secondaryButton = `${pill} h-10 border border-hairline-control px-5 hover:bg-overlay-hover aria-pressed:border-accent aria-pressed:bg-accent-tint`;
+export const ghostButton = `${pill} h-10 px-4 text-fg-secondary hover:bg-overlay-hover hover:text-fg-primary`;
 /** For rows, where a full button is too much. */
-export const smallButton = `${pill} h-9 border border-hairline-control px-4 text-[14px] hover:bg-overlay-hover aria-pressed:border-accent aria-pressed:bg-accent-tint`;
-export const chip = `${pill} h-[38px] border border-hairline-control px-[17px] text-[14px] hover:bg-overlay-hover aria-pressed:border-fg-primary aria-pressed:bg-fg-primary aria-pressed:text-fg-inverse`;
+export const smallButton = `${pill} h-8 border border-hairline-control px-3.5 text-[13px] hover:bg-overlay-hover aria-pressed:border-accent aria-pressed:bg-accent-tint`;
+export const chip = `${pill} h-[34px] border border-hairline-control px-4 text-[13px] hover:bg-overlay-hover aria-pressed:border-fg-primary aria-pressed:bg-fg-primary aria-pressed:text-fg-inverse`;
 
 /** The title bar stays above everything, so a menu keeps clear of it. */
 export const menuPadding = { top: 58, right: 8, bottom: 8, left: 8 };
 export const menuContent =
-  "z-50 max-h-[min(70vh,560px,var(--radix-dropdown-menu-content-available-height))] min-w-56 overflow-y-auto rounded-panel border border-hairline-control bg-bg-elevated p-1.5 text-[15px] shadow-[0_20px_50px_rgba(0,0,0,.35)]";
+  "z-50 max-h-[min(70vh,560px,var(--radix-dropdown-menu-content-available-height))] min-w-56 overflow-y-auto rounded-panel border border-hairline-control bg-bg-elevated p-1.5 text-[14px] shadow-[0_20px_50px_rgba(0,0,0,.35)]";
 export const menuItem =
-  "flex h-10 cursor-default items-center gap-3 rounded-[6px] px-3 outline-none data-[disabled]:text-fg-disabled data-[highlighted]:bg-overlay-hover";
+  "flex h-9 cursor-default items-center gap-3 rounded-[6px] px-3 outline-none data-[disabled]:text-fg-disabled data-[highlighted]:bg-overlay-hover";
 export const menuLine = "my-1.5 h-px bg-hairline-subtle";
 
 export const dialogOverlay = "fixed inset-0 z-40 bg-overlay-scrim";
 export const dialogContent =
   "fixed top-1/2 left-1/2 z-50 max-h-[calc(100vh-96px)] w-[520px] max-w-[calc(100vw-48px)] -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-panel border border-hairline-control bg-bg-elevated px-7 py-[26px] shadow-[0_30px_80px_rgba(0,0,0,.5)]";
-export const dialogTitle = "font-display text-[26px] leading-tight font-extrabold tracking-[-0.03em]";
+export const dialogTitle = "font-display text-[22px] leading-tight font-extrabold tracking-[-0.03em]";
 
 export const input =
-  "h-10 min-w-0 rounded-control border border-hairline-control bg-transparent px-[18px] text-[15px] font-medium placeholder:text-fg-secondary";
+  "h-10 min-w-0 rounded-control border border-hairline-control bg-transparent px-[18px] text-[14px] font-medium placeholder:text-fg-secondary";
 export const select =
-  "h-10 max-w-full min-w-0 rounded-control border border-hairline-control bg-transparent px-4 text-[14px] font-semibold hover:bg-overlay-hover disabled:text-fg-disabled";
+  "h-10 max-w-full min-w-0 rounded-control border border-hairline-control bg-transparent px-4 text-[13px] font-semibold hover:bg-overlay-hover disabled:text-fg-disabled";
 
 /** Small capitals over columns and titles. */
-export const caps = "font-mono text-[12px] font-medium tracking-[0.14em] text-fg-secondary uppercase";
-export const mono = "font-mono text-[13px] text-fg-secondary";
+export const caps = "font-mono text-[11px] font-medium tracking-[0.14em] text-fg-secondary uppercase";
+export const mono = "font-mono text-[12px] text-fg-secondary";
 /** A bordered box. */
 export const panel = "rounded-panel border border-hairline-control p-6";
 
@@ -45,7 +45,7 @@ export function Tip({ label, children }: { label: string; children: ReactNode })
       <Tooltip.Portal>
         <Tooltip.Content
           sideOffset={6}
-          className="z-70 max-w-72 rounded-[6px] border border-hairline-control bg-bg-elevated px-2.5 py-1 text-[13px]"
+          className="z-70 max-w-72 rounded-[6px] border border-hairline-control bg-bg-elevated px-2.5 py-1 text-[12px]"
         >
           {label}
         </Tooltip.Content>
@@ -70,7 +70,7 @@ export function IconButton({
         aria-label={label}
         aria-pressed={active}
         className={`flex shrink-0 items-center justify-center rounded-full transition-transform hover:bg-overlay-hover active:scale-[.96] disabled:pointer-events-none disabled:opacity-40 ${
-          ring ? "size-[50px] border border-hairline-control" : "size-[38px]"
+          ring ? "size-[42px] border border-hairline-control" : "size-[38px]"
         } ${active ? "text-accent" : ring ? "" : "text-fg-secondary hover:text-fg-primary"} ${className}`}
         {...props}
       >
@@ -84,7 +84,7 @@ export function PageTitle({ children, meta, actions }: { children: ReactNode; me
   return (
     <div className="flex flex-wrap items-end gap-x-3.5 gap-y-3">
       <div className="min-w-[min(100%,300px)] flex-1">
-        <h1 className="font-display text-[clamp(40px,5vw,64px)] leading-[1.08] font-extrabold tracking-[-0.045em] text-balance">
+        <h1 className="font-display text-[clamp(32px,3.7vw,52px)] leading-[1.08] font-extrabold tracking-[-0.045em] text-balance">
           {children}
         </h1>
         {meta && <p className={`mt-3 ${caps}`}>{meta}</p>}
@@ -98,12 +98,12 @@ export function PageTitle({ children, meta, actions }: { children: ReactNode; me
 export function SectionTitle({ children, more }: { children: ReactNode; more?: ReactNode }) {
   return (
     <div className="mb-[18px] flex items-baseline justify-between gap-4 border-b border-hairline-subtle pb-2.5">
-      <h2 className="min-w-0 truncate font-display text-[24px] leading-tight font-bold tracking-[-0.02em]">{children}</h2>
+      <h2 className="min-w-0 truncate font-display text-[20px] leading-tight font-bold tracking-[-0.02em]">{children}</h2>
       {more}
     </div>
   );
 }
-export const moreLink = "shrink-0 text-[14px] font-semibold text-fg-secondary hover:text-fg-primary";
+export const moreLink = "shrink-0 text-[13px] font-semibold text-fg-secondary hover:text-fg-primary";
 
 export function Switch({
   label,
@@ -156,7 +156,7 @@ export function Segmented<T extends string>({
           key={option}
           value={option}
           aria-label={name}
-          className="flex h-9 items-center gap-2 rounded-full px-4 text-[14px] font-semibold whitespace-nowrap text-fg-secondary hover:text-fg-primary data-[state=checked]:bg-fg-primary data-[state=checked]:text-fg-inverse disabled:opacity-40"
+          className="flex h-9 items-center gap-2 rounded-full px-4 text-[13px] font-semibold whitespace-nowrap text-fg-secondary hover:text-fg-primary data-[state=checked]:bg-fg-primary data-[state=checked]:text-fg-inverse disabled:opacity-40"
         >
           {text}
         </RadioGroup.Item>
@@ -167,7 +167,7 @@ export function Segmented<T extends string>({
 
 export const tabRow = "flex gap-x-[30px] overflow-x-auto border-b border-hairline-subtle";
 export const tabItem =
-  "relative flex h-11 shrink-0 items-center text-[16px] font-semibold whitespace-nowrap text-fg-secondary hover:text-fg-primary aria-[current=page]:text-fg-primary aria-[current=page]:shadow-[inset_0_-3px_0_var(--k-accent-base)] aria-selected:text-fg-primary aria-selected:shadow-[inset_0_-3px_0_var(--k-accent-base)]";
+  "relative flex h-11 shrink-0 items-center text-[14px] font-semibold whitespace-nowrap text-fg-secondary hover:text-fg-primary aria-[current=page]:text-fg-primary aria-[current=page]:shadow-[inset_0_-3px_0_var(--k-accent-base)] aria-selected:text-fg-primary aria-selected:shadow-[inset_0_-3px_0_var(--k-accent-base)]";
 
 /** Tabs that are places, so Back and links reach them. */
 export function LinkTabs({ label, tabs }: { label: string; tabs: (readonly [to: string, text: string])[] }) {
@@ -234,7 +234,7 @@ export function Slider({
 export function Banner({ text, tone = "text-accent", children }: { text: string; tone?: string; children?: ReactNode }) {
   return (
     <div role="status" className="flex min-h-11 items-center gap-3 border-t border-hairline-subtle px-7 py-1.5">
-      <span className={`min-w-0 flex-1 text-[14px] font-semibold ${tone}`}>{text}</span>
+      <span className={`min-w-0 flex-1 text-[13px] font-semibold ${tone}`}>{text}</span>
       {children}
     </div>
   );
@@ -256,7 +256,7 @@ export function Row({
     <div className="flex min-h-[66px] flex-wrap items-center gap-x-6 gap-y-2 border-b border-hairline-subtle py-3">
       <div className={`min-w-60 flex-1 ${disabled ? "text-fg-disabled" : ""}`}>
         <div className="font-semibold">{title}</div>
-        {hint && <div className={`text-[14px] ${disabled ? "" : "text-fg-secondary"}`}>{hint}</div>}
+        {hint && <div className={`text-[13px] ${disabled ? "" : "text-fg-secondary"}`}>{hint}</div>}
       </div>
       {children}
     </div>

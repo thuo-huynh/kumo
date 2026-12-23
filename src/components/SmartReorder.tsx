@@ -57,7 +57,7 @@ function Preview({ tracks, apply, close }: { tracks: Track[]; apply: (ordered: T
   return (
     <>
       {unknown.length > 0 && (
-        <div className="mb-4 flex items-center gap-3 text-[14px] text-fg-secondary">
+        <div className="mb-4 flex items-center gap-3 text-[13px] text-fg-secondary">
           <span className="flex-1">
             {running
               ? t("reorder.analysing", { done: progress.done, total: progress.total })

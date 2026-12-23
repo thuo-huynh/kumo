@@ -156,7 +156,7 @@ function Palette() {
           aria-controls="palette-list"
           aria-activedescendant={all[selected] ? `palette-${selected}` : undefined}
           placeholder={t("shortcuts.search")}
-          className="h-[68px] min-w-0 flex-1 bg-transparent text-[20px] font-semibold outline-none placeholder:text-fg-secondary"
+          className="h-[68px] min-w-0 flex-1 bg-transparent text-[18px] font-semibold outline-none placeholder:text-fg-secondary"
           value={text}
           onChange={(e) => {
             setText(e.target.value);
@@ -170,7 +170,7 @@ function Palette() {
             e.preventDefault();
           }}
         />
-        <kbd className="rounded-surface border border-hairline-control px-2 py-1 font-mono text-[12px] text-fg-secondary">Esc</kbd>
+        <kbd className="rounded-surface border border-hairline-control px-2 py-1 font-mono text-[11px] text-fg-secondary">Esc</kbd>
       </div>
       <ul id="palette-list" role="listbox" aria-label={t("shortcuts.palette")} data-scroll className="max-h-[min(56vh,440px)] overflow-y-auto p-2.5">
         {all.length === 0 && <li className="px-4 py-3 text-fg-secondary">{t("search.empty")}</li>}
@@ -192,12 +192,12 @@ function Palette() {
             >
               {entry.icon}
               <span className="min-w-0 flex-1 truncate font-semibold">{entry.label}</span>
-              <span className="max-w-[45%] shrink-0 truncate text-[13px] text-fg-secondary">{entry.hint}</span>
+              <span className="max-w-[45%] shrink-0 truncate text-[12px] text-fg-secondary">{entry.hint}</span>
             </li>
           </Fragment>
         ))}
       </ul>
-      <p className="border-t border-hairline-subtle px-6 py-3 font-mono text-[12px] text-fg-secondary">{t("palettePage.keys")}</p>
+      <p className="border-t border-hairline-subtle px-6 py-3 font-mono text-[11px] text-fg-secondary">{t("palettePage.keys")}</p>
     </>
   );
 }

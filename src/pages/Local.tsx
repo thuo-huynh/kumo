@@ -43,7 +43,7 @@ function Artists({ files }: { files: LocalFile[] }) {
             className="flex h-14 w-full items-center gap-4 rounded-surface px-3 text-left hover:bg-overlay-hover"
             onClick={() => setParams((p) => ({ ...Object.fromEntries(p), name }))}
           >
-            <span className="min-w-0 flex-1 truncate text-[16px] font-semibold">{name}</span>
+            <span className="min-w-0 flex-1 truncate text-[14px] font-semibold">{name}</span>
             <span className={mono}>{t("track.count", { count: theirs.length })}</span>
           </button>
         </li>
@@ -56,7 +56,7 @@ function Listed({ title, files }: { title?: string; files: LocalFile[] }) {
   const tracks = tracksOf(files);
   return (
     <div className="flex flex-col gap-4">
-      {title && <h2 className="font-display text-[26px] font-bold tracking-[-0.02em]">{title}</h2>}
+      {title && <h2 className="font-display text-[22px] font-bold tracking-[-0.02em]">{title}</h2>}
       <div className="flex items-center gap-3">
         <PlayButtons tracks={tracks} />
       </div>
@@ -113,8 +113,8 @@ function Folders({ data }: { data: LocalData }) {
         {data.folders.map((folder) => (
           <li key={folder.path} className="flex h-[42px] max-w-full items-center gap-2.5 rounded-control border border-hairline-control pr-0.5 pl-4">
             <FolderIcon aria-hidden className="size-4 shrink-0 text-fg-secondary" />
-            <span className="truncate font-mono text-[13px]">{folder.path}</span>
-            {folder.missing && <span className="shrink-0 text-[14px] font-semibold text-status-error">{t("local.missing")}</span>}
+            <span className="truncate font-mono text-[12px]">{folder.path}</span>
+            {folder.missing && <span className="shrink-0 text-[13px] font-semibold text-status-error">{t("local.missing")}</span>}
             <IconButton label={t("local.removeFolder", { path: folder.path })} onClick={() => remove.mutate(folder.path)}>
               <CloseIcon className="size-4" />
             </IconButton>
@@ -122,12 +122,12 @@ function Folders({ data }: { data: LocalData }) {
         ))}
       </ul>
       {broken.length > 0 && (
-        <details className="mt-3 text-[14px]">
+        <details className="mt-3 text-[13px]">
           <summary className="font-semibold text-status-error">{t("local.broken", { count: broken.length })}</summary>
           <ul className="mt-2 max-h-48 overflow-y-auto text-fg-secondary select-text">
             {broken.map((f) => (
               <li key={f.path}>
-                <span className="font-mono text-[13px]">{f.path}</span> <span>{f.error}</span>
+                <span className="font-mono text-[12px]">{f.path}</span> <span>{f.error}</span>
               </li>
             ))}
           </ul>

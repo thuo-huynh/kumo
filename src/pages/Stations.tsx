@@ -37,9 +37,9 @@ function Row({ station, saved, place }: { station: Station; saved: boolean; plac
         <Cover url={station.coverUrl ?? undefined} size={52} alt="" />
         <span className="min-w-0 flex-1">
           <span className={`block truncate font-semibold ${playing ? "text-accent" : ""}`}>{station.name}</span>
-          <span className="block truncate text-[14px] text-fg-secondary">{about.filter(Boolean).join(" · ")}</span>
+          <span className="block truncate text-[13px] text-fg-secondary">{about.filter(Boolean).join(" · ")}</span>
         </span>
-        {codec && <span className="shrink-0 rounded-surface border border-hairline-control px-2 py-0.5 font-mono text-[12px] text-fg-secondary uppercase">{codec}</span>}
+        {codec && <span className="shrink-0 rounded-surface border border-hairline-control px-2 py-0.5 font-mono text-[11px] text-fg-secondary uppercase">{codec}</span>}
         <PlayIcon aria-hidden className="mx-1.5 size-4 shrink-0 text-fg-secondary group-hover:text-fg-primary" />
       </button>
       <IconButton

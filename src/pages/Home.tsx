@@ -34,7 +34,7 @@ function Customize() {
       <Link
         to="/home"
         aria-label={t("home.customize")}
-        className="flex size-[50px] shrink-0 items-center justify-center rounded-full border border-hairline-control hover:bg-overlay-hover"
+        className="flex size-[42px] shrink-0 items-center justify-center rounded-full border border-hairline-control hover:bg-overlay-hover"
       >
         <SlidersIcon className="size-[18px]" />
       </Link>
@@ -53,9 +53,9 @@ function Daylist({ list }: { list: SmartList }) {
     (_, title) => toast(t("smartLists.saved", { name: title })),
   );
   return (
-    <section aria-label={t("homePage.daylist")} className="relative flex min-h-[270px] flex-col justify-end">
+    <section aria-label={t("homePage.daylist")} className="relative flex min-h-[230px] flex-col justify-end">
       <Backdrop url={cover} />
-      <h1 className="max-w-[60%] font-display text-[clamp(44px,6.4vw,92px)] leading-[1.02] font-extrabold tracking-[-0.055em] text-balance">
+      <h1 className="max-w-[60%] font-display text-[clamp(38px,4.8vw,68px)] leading-[1.02] font-extrabold tracking-[-0.055em] text-balance">
         {t(`homePage.${list.part ?? "morning"}`, { weekday })}
       </h1>
       <p className={`mt-4 ${caps}`}>
@@ -75,7 +75,7 @@ function Daylist({ list }: { list: SmartList }) {
           <Link
             to="/smart-lists/daylist"
             aria-label={t("homePage.whole")}
-            className="flex size-[50px] shrink-0 items-center justify-center rounded-full border border-hairline-control hover:bg-overlay-hover"
+            className="flex size-[42px] shrink-0 items-center justify-center rounded-full border border-hairline-control hover:bg-overlay-hover"
           >
             <MoreIcon className="size-[18px]" />
           </Link>
@@ -107,10 +107,10 @@ function Quick({ name, tracks }: { name: string; tracks: Track[] }) {
           <li key={track.videoId} {...trackContext(track)}>
             <button
               type="button"
-              className="group flex h-16 w-full items-center gap-3.5 rounded-surface px-2 text-left hover:bg-overlay-hover"
+              className="group flex h-14 w-full items-center gap-3.5 rounded-surface px-2 text-left hover:bg-overlay-hover"
               onClick={() => playFrom(track, tracks)}
             >
-              <span className="w-6 shrink-0 font-mono text-[13px] text-fg-secondary">
+              <span className="w-6 shrink-0 font-mono text-[12px] text-fg-secondary">
                 {track.videoId === playingId ? (
                   <PlayingMark />
                 ) : (
@@ -120,12 +120,12 @@ function Quick({ name, tracks }: { name: string; tracks: Track[] }) {
                   </>
                 )}
               </span>
-              <Cover url={track.thumbnailUrl} size={46} alt="" />
+              <Cover url={track.thumbnailUrl} size={40} alt="" />
               <span className="min-w-0 flex-1">
                 <span className={`block truncate leading-[1.35] font-semibold ${track.videoId === playingId ? "text-accent" : ""}`}>{track.title}</span>
-                <span className="block truncate text-[14px] leading-[1.35] text-fg-secondary">{track.artists.join(", ")}</span>
+                <span className="block truncate text-[13px] leading-[1.35] text-fg-secondary">{track.artists.join(", ")}</span>
               </span>
-              {!!track.durationSec && <span className="font-mono text-[13px] text-fg-secondary">{formatTime(track.durationSec)}</span>}
+              {!!track.durationSec && <span className="font-mono text-[12px] text-fg-secondary">{formatTime(track.durationSec)}</span>}
             </button>
           </li>
         ))}
@@ -137,13 +137,13 @@ function Quick({ name, tracks }: { name: string; tracks: Track[] }) {
 function GoingCard({ going }: { going: Going }) {
   const { t } = useTranslation();
   const heard = useHeard((s) => (going.kind === "part" ? s[going.part.track.videoId] : undefined));
-  const box = "flex h-[74px] w-full items-center gap-4 overflow-hidden rounded-surface border border-hairline-control pr-4 text-left hover:bg-overlay-hover";
+  const box = "flex h-16 w-full items-center gap-4 overflow-hidden rounded-surface border border-hairline-control pr-4 text-left hover:bg-overlay-hover";
   const body = (title: string, sub: string, cover?: string, artist?: boolean) => (
     <>
-      <Cover url={cover} size={artist ? 54 : 72} alt="" kind={artist ? "artist" : "album"} className={artist ? "ml-2.5" : "!rounded-none"} />
+      <Cover url={cover} size={artist ? 46 : 62} alt="" kind={artist ? "artist" : "album"} className={artist ? "ml-2.5" : "!rounded-none"} />
       <span className="min-w-0">
         <span className="block truncate font-semibold">{title}</span>
-        <span className="block truncate text-[14px] text-fg-secondary">{sub}</span>
+        <span className="block truncate text-[13px] text-fg-secondary">{sub}</span>
       </span>
     </>
   );

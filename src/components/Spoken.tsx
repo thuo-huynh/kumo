@@ -53,7 +53,7 @@ export function PartRow({ part, play }: { part: Part; play: () => void }) {
             {track.title}
           </Link>
         </div>
-        <div className="truncate text-[14px] text-fg-secondary">{facts.filter(Boolean).join(" · ")}</div>
+        <div className="truncate text-[13px] text-fg-secondary">{facts.filter(Boolean).join(" · ")}</div>
       </div>
       <DownloadMark track={track} />
       <IconButton
@@ -125,7 +125,7 @@ export function Notes({ lines, seek }: { lines: NotePiece[][]; seek?: (sec: numb
     );
   };
   return (
-    <div className="flex max-w-[70ch] flex-col gap-2 text-[16px] leading-relaxed wrap-anywhere text-fg-secondary select-text">
+    <div className="flex max-w-[70ch] flex-col gap-2 text-[14px] leading-relaxed wrap-anywhere text-fg-secondary select-text">
       {lines.map((line, i) => (
         <p key={i}>{line.map(words)}</p>
       ))}
@@ -156,17 +156,17 @@ export function Timed({
       {lines.map((line, i) => (
         <li key={i}>
           {line.head && line.head !== lines[i - 1]?.head && (
-            <span className="mt-3 block px-3 text-[14px] font-semibold text-fg-primary">{line.head}</span>
+            <span className="mt-3 block px-3 text-[13px] font-semibold text-fg-primary">{line.head}</span>
           )}
           <button
             type="button"
             aria-current={i === active ? "true" : undefined}
-            className={`flex w-full gap-4 rounded-surface px-3 py-2 text-left text-[17px] hover:bg-overlay-hover ${
+            className={`flex w-full gap-4 rounded-surface px-3 py-2 text-left text-[15px] hover:bg-overlay-hover ${
               i === active ? "bg-accent-tint font-semibold text-fg-primary" : "text-fg-secondary"
             }`}
             onClick={() => seek(line.startSec)}
           >
-            <span className="w-14 shrink-0 font-mono text-[13px] leading-6 text-fg-secondary">
+            <span className="w-14 shrink-0 font-mono text-[12px] leading-6 text-fg-secondary">
               {formatTime(line.startSec)}
             </span>
             <span>{line.text}</span>
@@ -277,7 +277,7 @@ export function SpokenPanel({ track }: { track: Track }) {
         {data && tab === "notes" && (
           <>
             {data.people.length > 0 && (
-              <p className="mb-3 text-[14px] text-fg-secondary">
+              <p className="mb-3 text-[13px] text-fg-secondary">
                 {t("shows.people", { names: data.people.join(", ") })}
               </p>
             )}

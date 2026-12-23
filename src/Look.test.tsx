@@ -41,7 +41,10 @@ beforeEach(async () => {
   useSettings.setState({ ...DEFAULT_SETTINGS, language: "en", welcomed: true });
   await i18n.changeLanguage("en");
 });
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
 
 function open(path = "/") {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -71,6 +74,23 @@ describe("the light around the window", () => {
     // It goes on along one side for its own length after the head has left it.
     for (const { to, share } of sides) expect(share * 3200).toBeCloseTo(to);
     expect(legs(300, 200).beam).toBe(160);
+  });
+});
+
+describe("the size of the interface", () => {
+  it("follows the handle in words, and changes only once it is let go", async () => {
+    open("/settings/appearance");
+    const slider = await screen.findByRole("slider", { name: i18n.t("settings.scale") });
+    const root = slider.parentElement!.parentElement!;
+    for (const name of ["setPointerCapture", "releasePointerCapture"] as const) vi.spyOn(HTMLElement.prototype, name).mockImplementation(() => {});
+    vi.spyOn(HTMLElement.prototype, "hasPointerCapture").mockReturnValue(true);
+    root.getBoundingClientRect = () => new DOMRect(0, 0, 700, 18);
+    fireEvent.pointerDown(slider, { clientX: 200, button: 0 });
+    fireEvent.pointerMove(slider, { clientX: 500 });
+    expect(slider).toHaveAttribute("aria-valuenow", "130");
+    expect(useSettings.getState().uiScale).toBe(100);
+    fireEvent.pointerUp(slider, { clientX: 500 });
+    await vi.waitFor(() => expect(useSettings.getState().uiScale).toBe(130));
   });
 });
 

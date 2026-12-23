@@ -107,11 +107,11 @@ function Form({ file }: { file: LocalFile }) {
           ))}
         </div>
       </div>
-      <p className="mt-5 truncate font-mono text-[12px] text-fg-secondary" title={file.path}>
+      <p className="mt-5 truncate font-mono text-[11px] text-fg-secondary" title={file.path}>
         {file.path}
       </p>
       <div className="mt-4 flex flex-wrap items-center justify-end gap-2.5">
-        <p className="mr-auto text-[14px] text-fg-secondary">{t("tagEditor.note")}</p>
+        <p className="mr-auto text-[13px] text-fg-secondary">{t("tagEditor.note")}</p>
         <button type="button" className={secondaryButton} onClick={close}>
           {t("local.cancel")}
         </button>

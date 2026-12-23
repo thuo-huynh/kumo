@@ -84,7 +84,7 @@ export function KeepButton({ owner, name, tracks }: { owner: string; name: strin
       {kept ? <DownloadedIcon className="size-[18px] text-accent" /> : <DownloadIcon className="size-[18px]" />}
       {t(kept ? "downloads.kept" : "downloads.keep")}
       {kept && done < wanted.length && (
-        <span className="font-mono text-[13px] font-normal text-fg-secondary">{t("downloads.progress", { done, total: wanted.length })}</span>
+        <span className="font-mono text-[12px] font-normal text-fg-secondary">{t("downloads.progress", { done, total: wanted.length })}</span>
       )}
     </button>
   );
@@ -95,7 +95,7 @@ export function OfflineNotice() {
   const offline = useDownloads((s) => s.offline);
   if (!offline) return null;
   return (
-    <p role="status" className="flex min-h-11 items-center gap-3 border-t border-hairline-subtle px-7 py-1.5 text-[14px] font-semibold text-fg-secondary">
+    <p role="status" className="flex min-h-11 items-center gap-3 border-t border-hairline-subtle px-7 py-1.5 text-[13px] font-semibold text-fg-secondary">
       <OfflineIcon className="size-[18px]" />
       {t("downloads.offline")}
     </p>
@@ -113,10 +113,10 @@ function Unfinished({ download }: { download: Download }) {
       <Cover url={track.thumbnailUrl} size={44} alt="" />
       <div className="min-w-0 flex-1">
         <div className="truncate leading-[1.35] font-semibold">{track.title}</div>
-        <div className="truncate text-[14px] leading-[1.35] text-fg-secondary">{track.artists.join(", ")}</div>
+        <div className="truncate text-[13px] leading-[1.35] text-fg-secondary">{track.artists.join(", ")}</div>
       </div>
       {failed ? (
-        <span className="text-[14px] font-semibold text-status-error" title={download.error ?? undefined}>
+        <span className="text-[13px] font-semibold text-status-error" title={download.error ?? undefined}>
           {t("downloads.failed")}
         </span>
       ) : download.bytes ? (
@@ -256,16 +256,16 @@ function Storage({ usage }: { usage: Usage }) {
   const total = parts.reduce((sum, [, size]) => sum + size, 0);
   return (
     <div className="py-4">
-      <p className="font-display text-[32px] leading-none font-extrabold tracking-[-0.03em]">{t("settings.total", { size: formatBytes(total) })}</p>
+      <p className="font-display text-[28px] leading-none font-extrabold tracking-[-0.03em]">{t("settings.total", { size: formatBytes(total) })}</p>
       <div aria-hidden className="mt-4 flex h-3.5 gap-0.5 overflow-hidden rounded-full bg-overlay-hover">
         {parts.map(([name, size, tone]) => size > 0 && <span key={name} className={tone} style={{ width: `${(size / total) * 100}%`, minWidth: 3 }} />)}
       </div>
-      <dl className="mt-3 flex flex-wrap gap-x-6 gap-y-1.5 text-[14px]">
+      <dl className="mt-3 flex flex-wrap gap-x-6 gap-y-1.5 text-[13px]">
         {parts.map(([name, size, tone]) => (
           <div key={name} className="flex items-center gap-2">
             <span aria-hidden className={`size-2.5 rounded-full ${tone}`} />
             <dt className="text-fg-secondary">{name}</dt>
-            <dd className="font-mono text-[13px]">{formatBytes(size)}</dd>
+            <dd className="font-mono text-[12px]">{formatBytes(size)}</dd>
           </div>
         ))}
       </dl>
@@ -293,7 +293,7 @@ export function DownloadSettings() {
         title={t("downloads.folder")}
         hint={
           <>
-            <span className="block font-mono text-[13px] break-all">{usage?.dir ?? dir}</span>
+            <span className="block font-mono text-[12px] break-all">{usage?.dir ?? dir}</span>
             {t("downloads.folderHint")}
           </>
         }

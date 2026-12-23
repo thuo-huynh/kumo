@@ -135,8 +135,8 @@ export function LyricsTiming({
       <header className="flex items-center gap-4 border-b border-hairline-subtle px-7 py-4">
         <Cover url={track.thumbnailUrl} size={52} alt="" />
         <div className="min-w-0 flex-1">
-          <h2 className="truncate font-display text-[22px] leading-tight font-bold tracking-[-0.02em]">{t("timing.title")}</h2>
-          <p className="truncate text-[14px] text-fg-secondary">{[track.title, ...track.artists].join(", ")}</p>
+          <h2 className="truncate font-display text-[18px] leading-tight font-bold tracking-[-0.02em]">{t("timing.title")}</h2>
+          <p className="truncate text-[13px] text-fg-secondary">{[track.title, ...track.artists].join(", ")}</p>
         </div>
         <Segmented
           label={t("timing.modes")}
@@ -166,7 +166,7 @@ export function LyricsTiming({
                 rows={12}
                 value={text}
                 onChange={(e) => setText(e.target.value)}
-                className="w-full rounded-panel border border-hairline-control bg-transparent p-5 text-[17px] leading-relaxed select-text"
+                className="w-full rounded-panel border border-hairline-control bg-transparent p-5 text-[15px] leading-relaxed select-text"
               />
               <button type="button" className={primaryButton} disabled={!text.trim()} onClick={() => change("tap")}>
                 {t("timing.start")}
@@ -188,17 +188,17 @@ export function LyricsTiming({
                     value={line.time}
                     placeholder="--:--.--"
                     onChange={(e) => setTime(i, e.target.value)}
-                    className="h-9 w-28 shrink-0 rounded-surface border border-transparent bg-transparent px-2 font-mono text-[14px] text-accent placeholder:text-fg-secondary hover:border-hairline-control focus:border-hairline-control"
+                    className="h-9 w-28 shrink-0 rounded-surface border border-transparent bg-transparent px-2 font-mono text-[13px] text-accent placeholder:text-fg-secondary hover:border-hairline-control focus:border-hairline-control"
                   />
                   <span
                     className={`min-w-0 flex-1 font-display font-bold tracking-[-0.02em] ${
-                      i === at ? "text-[30px] leading-tight" : `text-[21px] ${i > at ? "text-fg-secondary" : ""}`
+                      i === at ? "text-[26px] leading-tight" : `text-[18px] ${i > at ? "text-fg-secondary" : ""}`
                     }`}
                   >
                     {line.text}
                   </span>
                   {i === at && mode === "tap" ? (
-                    <kbd aria-hidden className="rounded-surface border border-hairline-control px-2 py-1 font-mono text-[12px]">
+                    <kbd aria-hidden className="rounded-surface border border-hairline-control px-2 py-1 font-mono text-[11px]">
                       {t("timing.space")}
                     </kbd>
                   ) : (

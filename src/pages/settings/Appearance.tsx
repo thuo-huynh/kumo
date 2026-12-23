@@ -1,4 +1,5 @@
 import { RadioGroup } from "radix-ui";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ThemeFileRow, ThemeGrid } from "../../components/ThemeStudio";
 import { Row, SectionTitle, Segmented, select, Slider, SwitchRow } from "../../components/ui";
@@ -45,11 +46,36 @@ function OwnAccent() {
   );
 }
 
+/** The size changes once the handle is let go: while it moves, the page growing under the pointer would move it again. */
+function ScaleRow() {
+  const { t } = useTranslation();
+  const save = useSave();
+  const scale = clampScale(useSettings((s) => s.uiScale));
+  const [shown, setShown] = useState(scale);
+  useEffect(() => setShown(scale), [scale]);
+  return (
+    <Row title={t("settings.scale")}>
+      <div className="flex items-center gap-4">
+        <Slider
+          label={t("settings.scale")}
+          min={80}
+          max={150}
+          step={10}
+          value={shown}
+          text={`${shown}%`}
+          onChange={setShown}
+          onCommit={(uiScale) => save({ uiScale })}
+        />
+        <span className="w-12 text-right font-mono text-[12px] text-fg-secondary">{shown}%</span>
+      </div>
+    </Row>
+  );
+}
+
 export function Appearance() {
   const { t } = useTranslation();
   const s = useSettings();
   const save = useSave();
-  const scale = clampScale(s.uiScale);
   const pick = <T extends string>(keys: readonly T[], name: (key: T) => string) => keys.map((key) => [key, name(key)] as const);
   return (
     <>
@@ -126,12 +152,7 @@ export function Appearance() {
           </select>
         </Row>
         <ThemeFileRow />
-        <Row title={t("settings.scale")}>
-          <div className="flex items-center gap-4">
-            <Slider label={t("settings.scale")} min={80} max={150} step={10} value={scale} text={`${scale}%`} onChange={(uiScale) => save({ uiScale })} />
-            <span className="w-12 text-right font-mono text-[13px] text-fg-secondary">{scale}%</span>
-          </div>
-        </Row>
+        <ScaleRow />
       </div>
     </>
   );

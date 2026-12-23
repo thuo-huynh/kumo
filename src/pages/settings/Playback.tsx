@@ -30,7 +30,7 @@ export function Playback() {
               text={fade}
               onChange={(crossfadeSec) => save({ crossfadeSec })}
             />
-            <span className="w-14 text-right font-mono text-[13px] text-fg-secondary">{fade}</span>
+            <span className="w-14 text-right font-mono text-[12px] text-fg-secondary">{fade}</span>
           </div>
         </Row>
         <Toggle name="autoMix" label={t("settings.autoMix")} hint={needsNative} disabled={!native} />

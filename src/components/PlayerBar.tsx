@@ -82,14 +82,14 @@ export function Progress({ bare }: { /** The bar alone, for small windows: `end`
   // Without an end there is nothing to move along.
   if (isStation(live?.videoId)) {
     return (
-      <div className="flex h-[18px] w-full items-center gap-3.5 font-mono text-[12px] tracking-[0.14em] text-accent uppercase">
+      <div className="flex h-[18px] w-full items-center gap-3.5 font-mono text-[11px] tracking-[0.14em] text-accent uppercase">
         <Track percent={100} look={look} />
         {t("stations.live")}
       </div>
     );
   }
   const seek = (sec: number) => usePlayer.getState().seek(Math.min(Math.max(sec, 0), durationSec));
-  const time = "font-mono text-[12px] text-fg-secondary";
+  const time = "font-mono text-[11px] text-fg-secondary";
   return (
     <div
       className="flex w-full items-center gap-3.5"
@@ -134,7 +134,7 @@ export function PlayPause({ size = "bar" }: { size?: Size }) {
         type="button"
         aria-label={t(name)}
         className={`flex shrink-0 items-center justify-center rounded-full border-[1.5px] border-fg-primary transition-[transform,color,border-color] hover:border-accent hover:bg-accent-tint hover:text-accent active:scale-[.96] disabled:opacity-40 ${
-          { large: "size-[72px]", bar: "size-[46px]", small: "size-[42px]" }[size]
+          { large: "size-[72px]", bar: "size-[42px]", small: "size-[42px]" }[size]
         }`}
         disabled={!track}
         onClick={usePlayer.getState().toggle}
@@ -302,27 +302,27 @@ export function PlayerBar() {
   return (
     <footer
       aria-label={t("bar.player")}
-      className="grid h-[92px] shrink-0 grid-cols-[minmax(0,1fr)_minmax(0,560px)_minmax(0,1fr)] items-center gap-5 border-t border-hairline-subtle px-5 max-[1199px]:grid-cols-[minmax(0,1fr)_minmax(280px,1.3fr)_auto] max-[1199px]:gap-4 max-[819px]:grid-cols-[auto_minmax(0,1fr)_auto]"
+      className="grid h-[84px] shrink-0 grid-cols-[minmax(0,1fr)_minmax(0,560px)_minmax(0,1fr)] items-center gap-5 border-t border-hairline-subtle px-5 max-[1199px]:grid-cols-[minmax(0,1fr)_minmax(280px,1.3fr)_auto] max-[1199px]:gap-4 max-[819px]:grid-cols-[auto_minmax(0,1fr)_auto]"
     >
       <div className="flex min-w-0 items-center gap-3.5" {...(track && trackContext(track))}>
         {track ? (
           <Tip label={t("nowPlaying.open")}>
             <button type="button" aria-label={t("nowPlaying.open")} className="shrink-0 rounded-surface hover:opacity-85" onClick={open}>
-              <Cover key={track.videoId} className="arrive" url={track.thumbnailUrl} size={58} alt={track.album?.title ?? track.title} />
+              <Cover key={track.videoId} className="arrive" url={track.thumbnailUrl} size={52} alt={track.album?.title ?? track.title} />
             </button>
           </Tip>
         ) : (
-          <div className="size-[58px] shrink-0 rounded-surface bg-overlay-hover" />
+          <div className="size-[52px] shrink-0 rounded-surface bg-overlay-hover" />
         )}
         {/* Under 820 px (a large UI scale on a small window) the cover alone says what plays. */}
         <div key={track?.videoId} className={`arrive min-w-0 ${status === "error" ? "max-[819px]:max-w-32" : "max-[819px]:hidden"}`}>
-          <div className="truncate text-[16px] leading-[1.35] font-semibold">{track?.title ?? t("player.empty")}</div>
+          <div className="truncate text-[14px] leading-[1.35] font-semibold">{track?.title ?? t("player.empty")}</div>
           {status === "error" && error ? (
-            <div role="alert" className="truncate text-[14px] text-status-error">
+            <div role="alert" className="truncate text-[13px] text-status-error">
               {failureText(error, track)}
             </div>
           ) : (
-            <div className="truncate text-[14px] leading-[1.35] text-fg-secondary">
+            <div className="truncate text-[13px] leading-[1.35] text-fg-secondary">
               {status === "loading" ? (
                 t("player.loading")
               ) : track?.artistId ? (

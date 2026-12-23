@@ -57,7 +57,7 @@ export function Backdrop({ url }: { url?: string | null }) {
 
 /** Long titles get smaller type, so they stay on two lines. */
 const titleSize = (title: string) =>
-  title.length > 40 ? "clamp(28px,3.4vw,46px)" : title.length > 22 ? "clamp(34px,4.4vw,62px)" : "clamp(40px,6vw,84px)";
+  title.length > 40 ? "clamp(24px,2.6vw,36px)" : title.length > 22 ? "clamp(28px,3.4vw,46px)" : "clamp(34px,4.6vw,62px)";
 
 export function CollectionHeader({
   kind,
@@ -102,7 +102,7 @@ export function CollectionHeader({
             >
               {title}
             </h1>
-            {meta && <p className="mt-3 text-[16px] text-fg-secondary">{meta}</p>}
+            {meta && <p className="mt-3 text-[14px] text-fg-secondary">{meta}</p>}
             {about}
           </div>
         </div>
@@ -117,7 +117,7 @@ export function CollectionHeader({
           style={{ marginInline: "calc(-1 * var(--page-x))", paddingInline: "var(--page-x)" }}
         >
           {art ? <span className="size-9 overflow-hidden [&>*]:!size-full">{art(36)}</span> : <Cover url={cover} size={36} alt="" kind={kind} />}
-          <span className="truncate font-display text-[18px] font-bold">{title}</span>
+          <span className="truncate font-display text-[16px] font-bold">{title}</span>
         </div>
       </div>
     </>

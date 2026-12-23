@@ -169,7 +169,7 @@ export function LastFm() {
           <button type="submit" className={`${smallButton} !h-10`} disabled={busy || !key.trim() || !secret.trim()}>
             {t("scrobble.connect")}
           </button>
-          <button type="button" className="text-[14px] font-semibold text-accent hover:underline" onClick={() => void showsApi.openLink(KEY_PAGE)}>
+          <button type="button" className="text-[13px] font-semibold text-accent hover:underline" onClick={() => void showsApi.openLink(KEY_PAGE)}>
             {t("scrobble.makeKey")}
           </button>
         </form>

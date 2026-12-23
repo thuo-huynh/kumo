@@ -58,7 +58,7 @@ function Report({ year, stats }: { year: number; stats: Stats }) {
   return (
     <>
       {top && (
-        <p className="-mt-3 max-w-2xl text-[20px] font-semibold text-balance">
+        <p className="-mt-3 max-w-2xl text-[18px] font-semibold text-balance">
           {t("yearPage.most", { title: top.track.title, artist: top.track.artists.join(", "), times: t("stats.times", { count: top.plays }) })}
         </p>
       )}

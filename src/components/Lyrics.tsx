@@ -85,7 +85,7 @@ function Words({ words, offsetMs }: { words: NonNullable<LyricLine["words"]>; of
 const SIZES = {
   panel: "text-[clamp(22px,2.6vw,38px)] pr-[12%] py-[28vh]",
   karaoke: "text-[clamp(24px,3vw,42px)] text-center px-[6%] py-[36vh]",
-  mini: "text-[21px] pr-2 py-[120px]",
+  mini: "text-[18px] pr-2 py-[120px]",
 } as const;
 
 /** Re-renders only when the sung line changes, not every tick. */
@@ -218,10 +218,10 @@ export function LyricsPanel({
             </div>
           )}
           {(data?.status === "none" || data?.status === "instrumental" || data?.status === "disabled") && (
-            <p className={`text-fg-secondary ${compact ? "" : "font-display text-[24px] font-bold"}`}>{t(`lyrics.${data.status}`)}</p>
+            <p className={`text-fg-secondary ${compact ? "" : "font-display text-[19px] font-bold"}`}>{t(`lyrics.${data.status}`)}</p>
           )}
           {data?.status === "plain" && (
-            <p className={`py-12 leading-relaxed font-semibold whitespace-pre-line select-text ${compact ? "text-[16px]" : "text-[21px]"}`}>
+            <p className={`py-12 leading-relaxed font-semibold whitespace-pre-line select-text ${compact ? "text-[14px]" : "text-[18px]"}`}>
               {shownLatin ? lines.map((line, i) => (shownLatin[i] ? `${line}\n${shownLatin[i]}` : line)).join("\n") : data.plain}
             </p>
           )}
@@ -289,7 +289,7 @@ export function LyricsPanel({
                   >
                     <MinusIcon className="size-4" />
                   </IconButton>
-                  <span className="min-w-12 text-center font-mono text-[13px]">{seconds(data.offsetMs)}s</span>
+                  <span className="min-w-12 text-center font-mono text-[12px]">{seconds(data.offsetMs)}s</span>
                   <IconButton
                     label={t("lyrics.later")}
                     className="!size-8"

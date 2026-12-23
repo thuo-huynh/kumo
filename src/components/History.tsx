@@ -30,7 +30,7 @@ export function PrivateBadge() {
       type="button"
       aria-label={t("history.privateOn")}
       title={t("history.privateOn")}
-      className="absolute top-2 left-1/2 z-80 flex h-7 -translate-x-1/2 items-center gap-2 rounded-full border border-accent bg-bg-elevated px-3 text-[12px] text-accent"
+      className="absolute top-2 left-1/2 z-80 flex h-7 -translate-x-1/2 items-center gap-2 rounded-full border border-accent bg-bg-elevated px-3 text-[11px] text-accent"
       onClick={() => set(false)}
     >
       <LockIcon className="size-3.5" />
@@ -96,13 +96,13 @@ export function ClearHistory() {
     }
   };
   const date = (label: string, value: string, change: (v: string) => void) => (
-    <label className="flex items-center gap-2 text-[14px] text-fg-secondary">
+    <label className="flex items-center gap-2 text-[13px] text-fg-secondary">
       {label}
       <input
         type="date"
         value={value}
         onChange={(e) => change(e.target.value)}
-        className={`${input} !px-3.5 text-[14px] text-fg-primary`}
+        className={`${input} !px-3.5 text-[13px] text-fg-primary`}
       />
     </label>
   );

@@ -21,7 +21,7 @@ export function BlendPanel() {
         {t("blend.ask")}
       </button>
       {asked && <p role="status">{t("blend.waiting")}</p>}
-      <p className="text-[14px] text-fg-secondary">{two ? t("blend.hint") : t("blend.two")}</p>
+      <p className="text-[13px] text-fg-secondary">{two ? t("blend.hint") : t("blend.two")}</p>
     </div>
   );
 }

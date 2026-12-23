@@ -150,7 +150,7 @@ export function RuleEditor({ initial, done, cancel }: { initial?: RulePlaylist; 
               placeholder={t("rulesPage.unnamed")}
               maxLength={100}
               autoFocus={!initial}
-              className="w-full border-b border-hairline-control bg-transparent pb-1 font-display text-[clamp(34px,4.4vw,56px)] leading-[1.15] font-extrabold tracking-[-0.04em] placeholder:text-fg-secondary focus:border-accent focus:outline-none"
+              className="w-full border-b border-hairline-control bg-transparent pb-1 font-display text-[clamp(30px,3.6vw,46px)] leading-[1.15] font-extrabold tracking-[-0.04em] placeholder:text-fg-secondary focus:border-accent focus:outline-none"
               value={name}
               onChange={(e) => setName(e.target.value)}
             />
@@ -219,7 +219,7 @@ export function RulePlaylists() {
                 className="flex h-16 items-center gap-4 border-b border-hairline-subtle px-3 hover:bg-overlay-hover"
               >
                 <FilterIcon aria-hidden className="size-5 text-accent" />
-                <span className="min-w-0 flex-1 truncate text-[17px] font-semibold">{p.name}</span>
+                <span className="min-w-0 flex-1 truncate text-[15px] font-semibold">{p.name}</span>
               </Link>
             </li>
           ))}

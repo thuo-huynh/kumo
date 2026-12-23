@@ -29,13 +29,13 @@ export function Welcome() {
           />
           <div className="relative flex flex-col gap-8 p-[clamp(28px,5vw,80px)]">
             <Logo className="h-14 self-start" />
-            <Dialog.Title className="max-w-[10em] font-display text-[clamp(46px,7.6vw,108px)] leading-[1.02] font-extrabold tracking-[-0.055em] text-balance">
+            <Dialog.Title className="max-w-[10em] font-display text-[clamp(40px,6vw,84px)] leading-[1.02] font-extrabold tracking-[-0.055em] text-balance">
               {t("welcomePage.title")}
             </Dialog.Title>
             <div className="flex flex-wrap items-center gap-x-6 gap-y-5 border-t border-hairline-control pt-6">
               <Dialog.Description asChild>
                 <div className="min-w-60 flex-1">
-                  <p className="text-[17px] font-semibold">{t("welcomePage.body")}</p>
+                  <p className="text-[15px] font-semibold">{t("welcomePage.body")}</p>
                   <p className="text-fg-secondary">{t("welcomePage.local")}</p>
                 </div>
               </Dialog.Description>

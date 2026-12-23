@@ -54,7 +54,7 @@ function PlaceLink({ place: [to, name, Icon], rail }: { place: Place; rail: bool
       end={to === "/"}
       aria-label={t(name)}
       className={({ isActive }) =>
-        `flex h-11 shrink-0 items-center gap-4 rounded-full text-[16px] font-semibold ${rail ? "justify-center" : "px-4"} ${
+        `flex h-9 shrink-0 items-center gap-4 rounded-full text-[14px] font-semibold ${rail ? "justify-center" : "px-4"} ${
           isActive ? "bg-overlay-selected [&>svg]:text-accent" : "text-fg-secondary hover:bg-overlay-hover hover:text-fg-primary"
         }`
       }
@@ -78,7 +78,7 @@ function PlaylistLink({ playlist, rail }: { playlist: Playlist; rail: boolean })
       to={playlist.isLiked ? "/liked" : `/library/playlist/${playlist.id}`}
       aria-label={name}
       className={({ isActive }) =>
-        `flex h-[38px] shrink-0 items-center gap-3 rounded-full ${rail ? "justify-center" : "px-4"} ${
+        `flex h-[31px] shrink-0 items-center gap-3 rounded-full ${rail ? "justify-center" : "px-4"} ${
           isActive ? "bg-overlay-selected font-semibold" : "font-medium text-fg-secondary hover:bg-overlay-hover hover:text-fg-primary"
         } ${over ? "outline-2 -outline-offset-2 outline-accent" : ""}`
       }
@@ -89,7 +89,7 @@ function PlaylistLink({ playlist, rail }: { playlist: Playlist; rail: boolean })
       ) : (
         <>
           <span className="min-w-0 flex-1 truncate">{name}</span>
-          <span className="font-mono text-[12px]">{playlist.trackCount}</span>
+          <span className="font-mono text-[11px]">{playlist.trackCount}</span>
         </>
       )}
     </NavLink>
@@ -131,8 +131,8 @@ export function Sidebar() {
 
   return (
     <aside ref={aside} style={{ width }} className="relative flex shrink-0 flex-col border-r border-hairline-subtle px-3.5 pt-4 pb-3.5">
-      <div className="-mx-1 flex min-h-0 flex-1 flex-col gap-[3px] overflow-y-auto px-1 pb-2">
-        <nav aria-label={t("sidebar.main")} className="flex flex-col gap-[3px]">
+      <div className="-mx-1 flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto px-1 pb-2">
+        <nav aria-label={t("sidebar.main")} className="flex flex-col gap-0.5">
           {MAIN.map((place) => (
             <PlaceLink key={place[0]} place={place} rail={rail} />
           ))}
@@ -140,7 +140,7 @@ export function Sidebar() {
             type="button"
             aria-expanded={more}
             aria-label={t("sidebar.more")}
-            className={`flex h-[38px] shrink-0 items-center gap-2 rounded-full hover:bg-overlay-hover ${rail ? "justify-center" : "px-4"}`}
+            className={`flex h-[31px] shrink-0 items-center gap-2 rounded-full hover:bg-overlay-hover ${rail ? "justify-center" : "px-4"}`}
             onClick={toggleMore}
           >
             {!rail && <span className={caps}>{t("sidebar.more")}</span>}
@@ -154,7 +154,7 @@ export function Sidebar() {
             <PlusIcon className="size-[18px]" />
           </IconButton>
         </div>
-        <nav aria-label={t("tab.playlists")} className="flex flex-col gap-[3px]">
+        <nav aria-label={t("tab.playlists")} className="flex flex-col gap-0.5">
           {playlists.map((p) => (
             <PlaylistLink key={p.id} playlist={p} rail={rail} />
           ))}

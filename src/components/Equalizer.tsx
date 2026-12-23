@@ -90,7 +90,7 @@ export function Equalizer() {
             </Slider.Root>
           ))}
         </div>
-        <div aria-hidden className="mt-2 grid grid-cols-10 text-center font-mono text-[12px] text-fg-secondary">
+        <div aria-hidden className="mt-2 grid grid-cols-10 text-center font-mono text-[11px] text-fg-secondary">
           {BANDS.map((band, i) => (
             <span key={band}>
               <span className="block text-fg-primary">{now[i] > 0 ? `+${now[i]}` : now[i]}</span>

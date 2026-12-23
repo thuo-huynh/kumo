@@ -82,7 +82,7 @@ function Row({ line: { day, at }, liked, playing }: { line: Line; liked: boolean
       <button
         type="button"
         aria-label={t("track.play", { title: track.title })}
-        className="flex h-9 w-9 items-center font-mono text-[13px] text-fg-secondary"
+        className="flex h-9 w-9 items-center font-mono text-[12px] text-fg-secondary"
         onClick={(e) => {
           e.stopPropagation();
           play();
@@ -95,16 +95,16 @@ function Row({ line: { day, at }, liked, playing }: { line: Line; liked: boolean
         <Cover url={track.thumbnailUrl} size={44} alt="" />
         <div className="min-w-0">
           <div className={`truncate leading-[1.35] font-semibold ${playing ? "text-accent" : ""}`}>{track.title}</div>
-          <div className="truncate text-[14px] leading-[1.35] text-fg-secondary">{track.artists.join(", ")}</div>
+          <div className="truncate text-[13px] leading-[1.35] text-fg-secondary">{track.artists.join(", ")}</div>
         </div>
       </div>
-      <div className="history-album truncate text-[14px] text-fg-secondary">{track.album?.title}</div>
-      <time dateTime={new Date(startedAt).toISOString()} className="font-mono text-[13px] text-fg-secondary">
+      <div className="history-album truncate text-[13px] text-fg-secondary">{track.album?.title}</div>
+      <time dateTime={new Date(startedAt).toISOString()} className="font-mono text-[12px] text-fg-secondary">
         {new Date(startedAt).toLocaleTimeString(i18n.language, { hour: "2-digit", minute: "2-digit" })}
       </time>
       <div className="flex items-center justify-end" onClick={(e) => e.stopPropagation()}>
         {isMusic(track.videoId) && <LikeButton track={track} liked={liked} />}
-        <span className="w-14 text-right font-mono text-[13px] text-fg-secondary">{track.durationSec ? formatTime(track.durationSec) : ""}</span>
+        <span className="w-14 text-right font-mono text-[12px] text-fg-secondary">{track.durationSec ? formatTime(track.durationSec) : ""}</span>
         <TrackMenu track={track} />
       </div>
     </div>
@@ -116,7 +116,7 @@ function Heading({ day }: { day: Day }) {
   const name = useDayName();
   return (
     <div className="flex h-full items-end gap-3 border-b border-hairline-subtle pb-2.5">
-      <h2 className="truncate font-display text-[22px] leading-tight font-bold tracking-[-0.02em]">{name(day.at)}</h2>
+      <h2 className="truncate font-display text-[18px] leading-tight font-bold tracking-[-0.02em]">{name(day.at)}</h2>
       <span className={`mb-0.5 shrink-0 ${caps}`}>{lengthOf(day.heard.map((h) => h.track), t)}</span>
     </div>
   );

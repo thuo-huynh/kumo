@@ -63,7 +63,7 @@ export function ThemeTile({
       </button>
       <div className="mt-2.5 flex min-h-6 items-center gap-2">
         <span className="truncate font-semibold">{name}</span>
-        <span className="font-mono text-[12px] text-fg-secondary">{kind}</span>
+        <span className="font-mono text-[11px] text-fg-secondary">{kind}</span>
         {children}
       </div>
     </div>

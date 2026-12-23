@@ -83,7 +83,7 @@
     background: var(--glowing);
     color: var(--k-fg-primary);
     font-family: var(--k-font-ui);
-    font-size: 15px;
+    font-size: 14px;
     line-height: 1.45;
     -webkit-font-smoothing: antialiased;
     overflow: hidden;

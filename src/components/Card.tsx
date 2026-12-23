@@ -60,8 +60,8 @@ export function CardBody({
   return (
     <span className={`block transition-opacity group-hover/card:opacity-85 ${kind === "artist" ? "text-center" : ""}`}>
       {art ?? <Cover url={url ?? undefined} size={220} alt="" kind={kind} fluid />}
-      <span className="mt-3 block truncate text-[16px] leading-[1.4] font-semibold">{title}</span>
-      <span className="block truncate text-[14px] text-fg-secondary">{sub}</span>
+      <span className="mt-3 block truncate text-[14px] leading-[1.4] font-semibold">{title}</span>
+      <span className="block truncate text-[13px] text-fg-secondary">{sub}</span>
     </span>
   );
 }

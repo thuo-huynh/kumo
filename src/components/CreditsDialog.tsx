@@ -31,7 +31,7 @@ function Details({ track }: { track: Track }) {
           </div>
         ))}
       </dl>
-      {data.copyright && <p className="mt-4 text-[14px] text-fg-secondary">{data.copyright}</p>}
+      {data.copyright && <p className="mt-4 text-[13px] text-fg-secondary">{data.copyright}</p>}
       <p className={`mt-4 ${caps}`}>{t("creditsPage.source")}</p>
     </div>
   );

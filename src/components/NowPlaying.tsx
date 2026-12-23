@@ -38,10 +38,10 @@ function choose(tab: string, track: Track) {
 function Names({ track, large }: { track: Track; large?: boolean }) {
   return (
     <div key={track.videoId} className="arrive min-w-0 flex-1">
-      <h2 className={`truncate pb-1 font-display leading-tight font-extrabold tracking-[-0.03em] ${large ? "text-[clamp(24px,2.6vw,38px)]" : "text-[24px]"}`}>
+      <h2 className={`truncate pb-1 font-display leading-tight font-extrabold tracking-[-0.03em] ${large ? "text-[clamp(22px,2.2vw,32px)]" : "text-[19px]"}`}>
         {track.title}
       </h2>
-      <p className="truncate text-[17px] text-fg-secondary">
+      <p className="truncate text-[15px] text-fg-secondary">
         {track.artistId ? (
           <Link to={`/artist/${track.artistId}`} className="hover:underline" onClick={close}>
             {track.artists.join(", ")}
@@ -115,8 +115,8 @@ export function NowPlaying() {
             <header className="flex items-center gap-3.5 px-7 py-4">
               <Cover url={track.thumbnailUrl} size={56} alt="" />
               <div className="min-w-0 flex-1">
-                <p className="truncate text-[17px] font-semibold">{track.title}</p>
-                <p className="truncate text-[14px] text-fg-secondary">{track.artists.join(", ")}</p>
+                <p className="truncate text-[15px] font-semibold">{track.title}</p>
+                <p className="truncate text-[13px] text-fg-secondary">{track.artists.join(", ")}</p>
               </div>
               <IconButton label={t("lyrics.leaveKaraoke")} onClick={() => setKaraoke(false)}>
                 <CloseIcon className="size-5" />
@@ -176,7 +176,7 @@ export function NowPlaying() {
                 <div className="flex min-h-0 flex-col justify-center gap-4">
                   <div className="w-full max-w-[max(150px,calc(100vh-400px))] self-start [@media(max-height:499px)]:hidden shadow-[0_24px_60px_rgba(0,0,0,.35)]">{cover}</div>
                   <div className="flex items-center gap-1">
-                    {track ? <Names track={track} large /> : <p className="font-display text-[28px] font-extrabold">{t("player.empty")}</p>}
+                    {track ? <Names track={track} large /> : <p className="font-display text-[24px] font-extrabold">{t("player.empty")}</p>}
                     {track && music && <LikeButton track={track} liked={liked} />}
                     {track && <TrackMenu track={track} />}
                   </div>

@@ -42,7 +42,7 @@ function Top({ item }: { item: CatalogItem }) {
     <>
       <Cover url={item.thumbnailUrl ?? undefined} size={132} alt="" kind={item.type === "track" ? "album" : item.type} />
       <span className="min-w-0">
-        <span className="line-clamp-2 font-display text-[34px] leading-[1.1] font-extrabold tracking-[-0.035em]">{title}</span>
+        <span className="line-clamp-2 font-display text-[28px] leading-[1.1] font-extrabold tracking-[-0.035em]">{title}</span>
         <span className={`mt-2 block ${caps}`}>{[item.type === "track" && t("kind.track"), sub].filter(Boolean).join(" · ")}</span>
       </span>
     </>
@@ -133,14 +133,14 @@ function Recent({ search }: { search: (query: string) => void }) {
     <section aria-label={t("searchPage.recent")}>
       <div className="mb-3 flex items-center justify-between">
         <h2 className={caps}>{t("searchPage.recent")}</h2>
-        <button type="button" className={`${ghostButton} !h-9 !text-[14px]`} onClick={() => void forget()}>
+        <button type="button" className={`${ghostButton} !h-9 !text-[13px]`} onClick={() => void forget()}>
           {t("searchPage.forgetAll")}
         </button>
       </div>
       <ul className="flex flex-wrap gap-2">
         {recent.map((query) => (
           <li key={query} className="flex max-w-full items-center rounded-full border border-hairline-control hover:bg-overlay-hover">
-            <button type="button" className="h-9 min-w-0 truncate rounded-full pr-1 pl-4 text-[14px] font-semibold" onClick={() => search(query)}>
+            <button type="button" className="h-9 min-w-0 truncate rounded-full pr-1 pl-4 text-[13px] font-semibold" onClick={() => search(query)}>
               {query}
             </button>
             <button
@@ -172,10 +172,10 @@ function Tile({ category, index }: { category: Category; index: number }) {
         backgroundImage: `linear-gradient(135deg, color-mix(in srgb, ${colour} 22%, transparent), transparent)`,
       }}
     >
-      <span aria-hidden className="font-mono text-[12px] text-fg-secondary">
+      <span aria-hidden className="font-mono text-[11px] text-fg-secondary">
         {String(index + 1).padStart(2, "0")}
       </span>
-      <span className="truncate font-display text-[18px] font-bold">{category.title}</span>
+      <span className="truncate font-display text-[16px] font-bold">{category.title}</span>
     </Link>
   );
 }
@@ -289,7 +289,7 @@ function Find() {
             value={text}
             autoFocus
             onChange={(e) => setText(e.target.value)}
-            className="h-14 w-full rounded-full border border-hairline-control bg-transparent pr-6 pl-[58px] text-[18px] font-semibold placeholder:text-fg-secondary focus-visible:border-accent"
+            className="h-14 w-full rounded-full border border-hairline-control bg-transparent pr-6 pl-[58px] text-[16px] font-semibold placeholder:text-fg-secondary focus-visible:border-accent"
           />
         </span>
         <Recognize onFind={(song) => setParams({ q: song })} />

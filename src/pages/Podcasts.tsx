@@ -31,14 +31,14 @@ function GoOn({ part, kind }: { part: Part; kind: ShowKind }) {
       <Cover url={track.thumbnailUrl} size={148} alt="" />
       <div className="min-w-0 flex-1">
         <p className={`truncate ${caps}`}>{[t("showsPage.goingOn"), track.album?.title].filter(Boolean).join(" · ")}</p>
-        <h2 className="mt-2 line-clamp-2 font-display text-[clamp(24px,2.7vw,38px)] leading-[1.1] font-extrabold tracking-[-0.035em]">{track.title}</h2>
+        <h2 className="mt-2 line-clamp-2 font-display text-[clamp(22px,2.2vw,32px)] leading-[1.1] font-extrabold tracking-[-0.035em]">{track.title}</h2>
         <div className="mt-4 flex items-center gap-5">
           {/* A chapter goes on into the rest of its book, which its own page knows. */}
           <PlayCircle size={54} label={t("showsPage.goOn", { title: track.title })} onClick={() => usePlayer.getState().playQueue([track])} />
           <span aria-hidden className="h-0.5 min-w-0 flex-1 bg-hairline-control">
             <span className="block h-full bg-accent" style={{ width: `${share * 100}%` }} />
           </span>
-          {left && <span className="text-[14px] whitespace-nowrap">{left}</span>}
+          {left && <span className="text-[13px] whitespace-nowrap">{left}</span>}
           {track.album?.browseId && (
             <Link to={`/album/${track.album.browseId}`} className={smallButton}>
               {t(kind === "book" ? "showsPage.chapters" : "showsPage.episodes")}

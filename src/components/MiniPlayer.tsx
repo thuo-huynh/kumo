@@ -114,7 +114,7 @@ export function MiniPlayer({ size }: { size: MiniSize }) {
   const title = (
     <div data-tauri-drag-region="deep" className="min-w-0 flex-1">
       <div className="truncate leading-[1.35] font-semibold">{track?.title ?? t("player.empty")}</div>
-      <div className="truncate text-[14px] leading-[1.35] text-fg-secondary">{track?.artists.join(", ")}</div>
+      <div className="truncate text-[13px] leading-[1.35] text-fg-secondary">{track?.artists.join(", ")}</div>
     </div>
   );
   const like = track && isMusic(track.videoId) && <LikeButton track={track} liked={liked} />;

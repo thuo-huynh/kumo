@@ -35,8 +35,8 @@ function Hero({ to, over, name, sub, tracks }: { to: string; over: string; name:
       </span>
       <span className="min-w-0">
         <span className={caps}>{over}</span>
-        <span className="mt-1.5 block font-display text-[clamp(24px,2.6vw,36px)] leading-[1.1] font-extrabold tracking-[-0.035em] text-balance">{name}</span>
-        {sub && <span className="mt-2 block text-[15px] text-fg-secondary">{sub}</span>}
+        <span className="mt-1.5 block font-display text-[clamp(22px,2.2vw,30px)] leading-[1.1] font-extrabold tracking-[-0.035em] text-balance">{name}</span>
+        {sub && <span className="mt-2 block text-[14px] text-fg-secondary">{sub}</span>}
       </span>
     </Link>
   );
