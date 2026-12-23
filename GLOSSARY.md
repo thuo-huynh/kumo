@@ -141,7 +141,7 @@ _Avoid_: Mix chung
 ### Giao diện
 
 **Accent**:
-Màu nhấn của giao diện, lấy từ ảnh bìa của Track đang phát hoặc do người dùng chọn cố định.
+Màu nhấn của giao diện, lấy từ Theme, từ ảnh bìa của Track đang phát, hoặc do người dùng tự chọn.
 _Avoid_: Màu chính, primary color, highlight
 
 **Mini player**:
@@ -153,8 +153,12 @@ _Avoid_: Widget, popup player
 _Avoid_: Quick search, launcher
 
 **Theme**:
-Bộ màu và phong cách giao diện: dark, light hoặc system (theo Windows).
+Một bộ màu có tên cho cả giao diện, thuộc loại tối hoặc sáng, có sẵn hoặc do người dùng tạo. Khi theo Windows, Kumo chuyển giữa một Theme tối và một Theme sáng người dùng đã chọn.
 _Avoid_: Chế độ tối, skin, palette
+
+**Glow** (Ánh màu nền):
+Hai mảng màu mờ của Theme pha vào nền; người dùng chỉnh được độ đậm hoặc tắt.
+_Avoid_: Edge light (viền sáng quanh cửa sổ khi đang phát), blur
 
 ### Thiết bị khác
 
