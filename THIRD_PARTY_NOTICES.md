@@ -4,6 +4,7 @@ Kumo tái sử dụng các thành phần thiết kế và fixtures kiểm thử 
 
 - `assets/tokens/*.json`, `assets/themes/*.json`, `assets/icons/**`, `assets/fonts/**`, `assets/placeholders/**` (khi được thêm vào repo)
 - fixtures kiểm thử trong `src-tauri/tests/fixtures/` (chép từ `tests/` của ShadeTube)
+- cách đọc file dữ liệu tài khoản của Spotify (`src-tauri/src/spotify.rs`, viết lại bằng Rust theo `SpotifyExport.cpp` của ShadeTube)
 - cách lấy bản 256 kbps bằng phiên đăng nhập (`src-tauri/src/premium/`, viết lại bằng Rust theo `PremiumSession` và mô tả của ShadeTube)
 
 This product includes software developed by shadesofdeath.

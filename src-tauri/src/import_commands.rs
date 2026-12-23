@@ -2,11 +2,13 @@
 
 use std::time::Duration;
 
-use tauri::State;
+use tauri::{Manager, State};
+use tauri_plugin_dialog::DialogExt;
 
 use crate::error::{AppError, Code, Result};
 use crate::import::{self, Item, Job, Step};
 use crate::library::Playlist;
+use crate::spotify::{self, Saved};
 use crate::AppState;
 
 /// Between two searches, so an import does not hammer the Catalog.
@@ -65,4 +67,47 @@ pub fn import_save(
 #[tauri::command]
 pub fn import_discard(state: State<AppState>) -> Result<()> {
     state.library.discard_import()
+}
+
+/// Asks for the zip Spotify sends, or files out of it. Nothing when the user picks none.
+#[tauri::command]
+pub async fn import_spotify(app: tauri::AppHandle) -> Result<Option<Job>> {
+    let (send, receive) = tokio::sync::oneshot::channel();
+    app.dialog()
+        .file()
+        .add_filter("Spotify", &["zip", "json"])
+        .pick_files(move |files| {
+            let _ = send.send(files);
+        });
+    let Some(files) = receive.await.ok().flatten() else {
+        return Ok(None);
+    };
+    let files: Vec<_> = files
+        .into_iter()
+        .filter_map(|f| f.into_path().ok())
+        .collect();
+    tauri::async_runtime::spawn_blocking(move || {
+        let (lists, items) = spotify::read(&files)?;
+        let library = &app.state::<AppState>().library;
+        library.start_lists("Spotify", lists, items).map(Some)
+    })
+    .await
+    .map_err(|e| AppError::new(Code::Internal, e.to_string()))?
+}
+
+/// Which lists to bring in, in their order.
+#[tauri::command]
+pub fn import_lists(state: State<AppState>, id: String, on: Vec<bool>) -> Result<()> {
+    state.library.choose_lists(&id, &on)
+}
+
+#[tauri::command]
+pub fn import_save_lists(
+    app: tauri::AppHandle,
+    state: State<AppState>,
+    id: String,
+) -> Result<Saved> {
+    let saved = state.library.save_lists(&id)?;
+    crate::download_commands::library_changed(&app);
+    Ok(saved)
 }

@@ -383,3 +383,35 @@ async fn the_official_video_of_a_song() {
         }
     }
 }
+
+#[tokio::test]
+#[ignore = "needs network access to YouTube"]
+async fn a_spotify_library_is_matched() {
+    let catalog = CatalogService::new(YtMusicSource::new().unwrap());
+    let zip = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/tests/fixtures/spotify/my_spotify_data.zip"
+    );
+    let (lists, items) = kumo_lib::spotify::read(&[zip.into()]).unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let library = kumo_lib::library::LibraryRepo::open(&dir.path().join("a.db")).unwrap();
+    let job = library.start_lists("Spotify", lists, items).unwrap();
+    let mut missing = 0;
+    while let Some(step) = kumo_lib::import::step(&library, &catalog, &job.id)
+        .await
+        .unwrap()
+    {
+        let first = step.item.candidates.first();
+        println!(
+            "{} {:?}: {:?} {:?}",
+            step.item.title,
+            step.item.artists,
+            step.item.status,
+            first.map(|t| (&t.title, &t.artists, &t.video_id))
+        );
+        missing += usize::from(step.item.status == kumo_lib::import::Status::Missing);
+    }
+    println!("{:?}", library.save_lists(&job.id).unwrap());
+    // The file of the listener's own in it is made up.
+    assert!(missing <= 1);
+}

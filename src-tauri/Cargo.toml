@@ -41,6 +41,7 @@ tauri-plugin-global-shortcut = "2"
 tokio-socks = "0.5.3"
 dirs = "7.0.0"
 base64 = "0.23.1"
+unicode-normalization = "0.1.26"
 percent-encoding = "2.3.2"
 tauri-plugin-updater = "2"
 symphonia = { version = "0.6.1", default-features = false, features = ["mkv", "isomp4", "aac", "alac", "mp3", "flac", "wav", "pcm"] }

@@ -5,12 +5,14 @@
 use async_trait::async_trait;
 use rusqlite::{params, OptionalExtension};
 use serde::{Deserialize, Serialize};
+use unicode_normalization::UnicodeNormalization;
 
 use crate::catalog::{CatalogService, CatalogSource, Filter};
 use crate::error::{AppError, Code, Result};
 use crate::library::{now, LibraryRepo, Playlist};
 use crate::model::Track;
 use crate::origin::is_youtube;
+use crate::spotify::{Kind, List};
 
 /// Schema step: a playlist being brought in.
 pub const SCHEMA: &str = "
@@ -37,6 +39,13 @@ pub enum Status {
     Missing,
 }
 
+/// Where an entry stands in one of the lists of an import.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct Place {
+    pub list: usize,
+    pub at: usize,
+}
+
 /// One entry of the file, and what the Catalog has for it.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
@@ -50,6 +59,8 @@ pub struct Item {
     pub candidates: Vec<Track>,
     /// The candidate to save; none leaves the entry out.
     pub choice: Option<usize>,
+    /// Only in an import of several lists.
+    pub places: Vec<Place>,
 }
 
 impl Item {
@@ -62,6 +73,7 @@ impl Item {
             status: Status::Sure,
             candidates: vec![track],
             choice: Some(0),
+            places: Vec::new(),
         }
     }
 }
@@ -71,6 +83,8 @@ impl Item {
 pub struct Job {
     pub id: String,
     pub name: String,
+    /// Several only when a whole library comes in.
+    pub lists: Vec<List>,
     pub items: Vec<Item>,
 }
 
@@ -85,6 +99,27 @@ pub struct Step {
 pub trait Songs: Send + Sync {
     async fn songs(&self, query: &str) -> Result<Vec<Track>>;
     async fn by_id(&self, video_id: &str) -> Result<Track>;
+    /// Albums in the shape of a Track, with their own ids, to be matched and shown alike.
+    async fn albums(&self, _query: &str) -> Result<Vec<Track>> {
+        Ok(Vec::new())
+    }
+    /// Artists in the shape of a Track: the name is its title.
+    async fn artists(&self, _query: &str) -> Result<Vec<Track>> {
+        Ok(Vec::new())
+    }
+}
+
+fn shaped(id: String, title: String, artists: Vec<String>, cover: Option<String>) -> Track {
+    Track {
+        video_id: id,
+        title,
+        artists,
+        artist_id: None,
+        album: None,
+        duration_sec: 0,
+        thumbnail_url: cover,
+        explicit: false,
+    }
 }
 
 #[async_trait]
@@ -95,6 +130,22 @@ impl<S: CatalogSource> Songs for CatalogService<S> {
 
     async fn by_id(&self, video_id: &str) -> Result<Track> {
         self.track(video_id).await
+    }
+
+    async fn albums(&self, query: &str) -> Result<Vec<Track>> {
+        let found = self.search(query, Some(Filter::Albums)).await?.albums;
+        Ok(found
+            .into_iter()
+            .map(|a| shaped(a.browse_id, a.title, a.artists, a.thumbnail_url))
+            .collect())
+    }
+
+    async fn artists(&self, query: &str) -> Result<Vec<Track>> {
+        let found = self.search(query, Some(Filter::Artists)).await?.artists;
+        Ok(found
+            .into_iter()
+            .map(|a| shaped(a.channel_id, a.name, Vec::new(), a.thumbnail_url))
+            .collect())
     }
 }
 
@@ -342,29 +393,106 @@ pub(crate) fn plain(value: &str) -> String {
     out.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
+/// Words that make it another recording of the song.
+const VERSIONS: [&str; 14] = [
+    "live",
+    "remix",
+    "mix",
+    "edit",
+    "acoustic",
+    "instrumental",
+    "karaoke",
+    "cover",
+    "demo",
+    "sped",
+    "slowed",
+    "reverb",
+    "extended",
+    "session",
+];
+
+fn words(value: &str) -> impl Iterator<Item = String> + '_ {
+    value
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|w| !w.is_empty())
+        .map(str::to_lowercase)
+}
+
+/// Without accents: catalogs do not agree on them ("Şımarık", "Simarik").
+fn bare(value: &str) -> String {
+    value
+        .nfd()
+        .filter(|c| !('\u{300}'..='\u{36f}').contains(c))
+        .map(|c| match c {
+            'ı' => 'i',
+            'đ' => 'd',
+            'ł' => 'l',
+            'ø' => 'o',
+            c => c,
+        })
+        .collect()
+}
+
+/// The title without what only names the version, and the words that name it: in brackets,
+/// or after a dash as Spotify writes them ("Song - Radio Edit").
+fn versioned(title: &str) -> (String, Vec<String>) {
+    let is_version = |w: &String| VERSIONS.contains(&w.as_str());
+    let (title, note) = match title.rsplit_once(" - ") {
+        Some((song, note)) if words(note).any(|w| is_version(&w)) => (song, note),
+        _ => (title, ""),
+    };
+    let mut notes = note.to_string();
+    let mut depth = 0_u32;
+    for c in title.chars() {
+        match c {
+            '(' | '[' => depth += 1,
+            ')' | ']' => depth = depth.saturating_sub(1),
+            c if depth > 0 => {
+                notes.push(c);
+                continue;
+            }
+            _ => {}
+        }
+        notes.push(' ');
+    }
+    let mut version: Vec<String> = words(&notes).filter(is_version).collect();
+    version.sort();
+    version.dedup();
+    (plain(title), version)
+}
+
 /// How well `track` answers `item`: whether it is surely it, or at least plausibly, and a
 /// score to sort by.
 pub(crate) fn judge(item: &Item, track: &Track) -> (bool, bool, u32) {
-    let (wanted, found) = (plain(&item.title), plain(&track.title));
+    let ((wanted, wanted_version), (found, version)) =
+        (versioned(&item.title), versioned(&track.title));
+    let same_version = wanted_version == version;
+    let spelled = wanted == found;
+    let (wanted, found) = (bare(&wanted), bare(&found));
     let title = match () {
         _ if wanted.is_empty() => 0,
         _ if wanted == found => 2,
         _ if !found.is_empty() && (wanted.contains(&found) || found.contains(&wanted)) => 1,
         _ => 0,
     };
-    let artist = item.artists.iter().map(|a| plain(a)).any(|a| {
+    let artist = item.artists.iter().map(|a| bare(&plain(a))).any(|a| {
         !a.is_empty()
             && track
                 .artists
                 .iter()
-                .map(|b| plain(b))
+                .map(|b| bare(&plain(b)))
                 .any(|b| !b.is_empty() && (a.contains(&b) || b.contains(&a)))
     });
     let known = item.duration_sec > 0 && track.duration_sec > 0;
     let close = known && item.duration_sec.abs_diff(track.duration_sec) <= CLOSE_SEC;
-    let sure = title == 2 && artist && (close || !known);
+    // Where the lengths cannot tell, the names have to.
+    let sure = title == 2 && artist && (close || (!known && same_version));
     let plausible = title > 0 && (artist || close || item.artists.is_empty());
-    let score = title * 4 + u32::from(artist) * 3 + u32::from(close) * 2;
+    let score = title * 8
+        + u32::from(artist) * 6
+        + u32::from(close) * 4
+        + u32::from(same_version) * 2
+        + u32::from(spelled);
     (sure, plausible, score)
 }
 
@@ -390,6 +518,29 @@ pub async fn settle(songs: &dyn Songs, item: &mut Item) -> Result<()> {
     } else {
         songs.songs(query.trim()).await?
     };
+    pick(item, found);
+    Ok(())
+}
+
+/// The same for an Album or an Artist.
+async fn settle_named(songs: &dyn Songs, item: &mut Item, kind: Kind) -> Result<()> {
+    let query = format!("{} {}", item.title, item.artists.join(" "));
+    let found = match kind {
+        Kind::Albums => songs.albums(query.trim()).await?,
+        _ => songs.artists(query.trim()).await?,
+    };
+    pick(item, found);
+    // An Artist is known by the name alone.
+    if kind == Kind::Artists {
+        let same = |t: &Track| plain(&t.title) == plain(&item.title);
+        if item.candidates.first().is_some_and(same) {
+            item.status = Status::Sure;
+        }
+    }
+    Ok(())
+}
+
+fn pick(item: &mut Item, found: Vec<Track>) {
     let mut judged: Vec<_> = found.into_iter().map(|t| (judge(item, &t), t)).collect();
     // Stable, so the Catalog's own order settles a tie.
     judged.sort_by_key(|((_, _, score), _)| std::cmp::Reverse(*score));
@@ -405,7 +556,6 @@ pub async fn settle(songs: &dyn Songs, item: &mut Item) -> Result<()> {
         .take(CANDIDATES)
         .map(|(_, t)| t)
         .collect();
-    Ok(())
 }
 
 fn stored(item: &Item) -> Result<String> {
@@ -419,13 +569,19 @@ fn loaded(json: &str) -> Result<Item> {
 impl LibraryRepo {
     /// Starts over: one import is worked on at a time.
     pub fn start_import(&self, name: &str, items: Vec<Item>) -> Result<Job> {
+        self.start_lists(name, Vec::new(), items)
+    }
+
+    pub fn start_lists(&self, name: &str, lists: Vec<List>, items: Vec<Item>) -> Result<Job> {
+        let lists_json = serde_json::to_string(&lists)
+            .map_err(|e| AppError::new(Code::Internal, e.to_string()))?;
         let mut db = self.db();
         let tx = db.transaction()?;
         tx.execute("DELETE FROM imports", [])?;
         let id: String = tx.query_row("SELECT lower(hex(randomblob(16)))", [], |r| r.get(0))?;
         tx.execute(
-            "INSERT INTO imports VALUES (?1, ?2, ?3)",
-            params![id, name, now()],
+            "INSERT INTO imports (id, name, created_at, lists_json) VALUES (?1, ?2, ?3, ?4)",
+            params![id, name, now(), lists_json],
         )?;
         for (position, item) in items.iter().enumerate() {
             tx.execute(
@@ -437,15 +593,20 @@ impl LibraryRepo {
         Ok(Job {
             id,
             name: name.to_string(),
+            lists,
             items,
         })
     }
 
     pub fn current_import(&self) -> Result<Option<Job>> {
         let db = self.db();
-        let Some((id, name)) = db
-            .query_row("SELECT id, name FROM imports", [], |r| {
-                Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))
+        let Some((id, name, lists)) = db
+            .query_row("SELECT id, name, lists_json FROM imports", [], |r| {
+                Ok((
+                    r.get::<_, String>(0)?,
+                    r.get::<_, String>(1)?,
+                    r.get::<_, String>(2)?,
+                ))
             })
             .optional()?
         else {
@@ -457,7 +618,14 @@ impl LibraryRepo {
             .query_map([&id], |r| r.get::<_, String>(0))?
             .map(|json| loaded(&json?))
             .collect::<Result<_>>()?;
-        Ok(Some(Job { id, name, items }))
+        let lists =
+            serde_json::from_str(&lists).map_err(|e| AppError::new(Code::Parse, e.to_string()))?;
+        Ok(Some(Job {
+            id,
+            name,
+            lists,
+            items,
+        }))
     }
 
     fn import_item(&self, id: &str, index: usize) -> Result<Item> {
@@ -516,19 +684,13 @@ impl LibraryRepo {
 
 /// Matches the next entry still waiting; `None` once all are done.
 pub async fn step(library: &LibraryRepo, songs: &dyn Songs, id: &str) -> Result<Option<Step>> {
-    let waiting = library
-        .current_import()?
-        .filter(|job| job.id == id)
-        .and_then(|job| {
-            job.items
-                .into_iter()
-                .enumerate()
-                .find(|(_, item)| item.status == Status::Pending)
-        });
-    let Some((index, mut item)) = waiting else {
+    let Some((index, mut item, kind)) = library.waiting_import(id)? else {
         return Ok(None);
     };
-    settle(songs, &mut item).await?;
+    match kind {
+        Some(kind @ (Kind::Albums | Kind::Artists)) => settle_named(songs, &mut item, kind).await?,
+        _ => settle(songs, &mut item).await?,
+    }
     library.keep_import_item(id, index, &item)?;
     Ok(Some(Step { index, item }))
 }
@@ -648,6 +810,32 @@ mod tests {
 
         // The right words by the right Artist, but another length.
         let mut item = wanted("Hello", "Adele", 200);
+        settle(&found, &mut item).await.unwrap();
+        assert_eq!(item.status, Status::Unsure);
+
+        // Without a length, the plain song goes before its versions, and one is no other.
+        let found = Fake(Ok(vec![
+            song("edit", "Hello (Radio Edit)", "Adele", 200),
+            song("real", "Hello", "Adele", 296),
+        ]));
+        for (title, id) in [("Hello", "real"), ("Hello - Radio Edit", "edit")] {
+            let mut item = wanted(title, "Adele", 0);
+            settle(&found, &mut item).await.unwrap();
+            assert_eq!(item.status, Status::Sure);
+            assert_eq!(item.candidates[0].video_id, id);
+        }
+        // Accents may be missing, but the one spelled the same goes first.
+        let spelled = Fake(Ok(vec![
+            song("other", "Simarik", "Tarkan", 0),
+            song("same", "Şımarık", "Tarkan", 0),
+        ]));
+        let mut item = wanted("Şımarık", "Tarkan", 0);
+        settle(&spelled, &mut item).await.unwrap();
+        assert_eq!(item.status, Status::Sure);
+        assert_eq!(item.candidates[0].video_id, "same");
+        assert!(judge(&item, &item.candidates[1]).0);
+
+        let mut item = wanted("Hello - Live", "Adele", 0);
         settle(&found, &mut item).await.unwrap();
         assert_eq!(item.status, Status::Unsure);
 

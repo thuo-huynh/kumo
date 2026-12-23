@@ -52,6 +52,7 @@ pub mod song_cache;
 pub mod spoken;
 mod spoken_commands;
 pub mod sponsor;
+pub mod spotify;
 mod station_commands;
 pub mod stations;
 pub mod stats;

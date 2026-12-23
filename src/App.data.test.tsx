@@ -412,6 +412,31 @@ describe("Import", () => {
     expect(called("import_save")).toEqual([{ id: "j", name: "Road" }]);
   });
 
+  it("brings in a Spotify library, without the lists left out", async () => {
+    const at = (item: object, ...places: [number, number][]) => ({ ...item, places: places.map(([list, at]) => ({ list, at })) });
+    const list = (kind: string, name = "") => ({ kind, name, on: true });
+    replies.import_spotify = {
+      id: "s",
+      name: "Spotify",
+      lists: [list("liked"), list("playlist", "Road"), list("artists")],
+      items: [at(waiting("One"), [0, 0], [1, 1]), at(waiting("Two"), [1, 0]), at(waiting("Ana"), [2, 0])],
+    };
+    const found = [{ index: 0, item: at({ ...waiting("One"), status: "sure", candidates: [song("a", "One")], choice: 0 }, [0, 0], [1, 1]) }];
+    replies.import_step = () => found.shift() ?? null;
+    replies.import_save_lists = { tracks: 1, playlists: 0, albums: 0, artists: 0 };
+    const router = open("/library/import");
+    fireEvent.click(await button("Spotify library"));
+    await screen.findByText("Matched 0 of 3");
+    fireEvent.click(await screen.findByRole("checkbox", { name: "Road (2)" }));
+    fireEvent.click(await screen.findByRole("checkbox", { name: "Artists (1)" }));
+    expect(called("import_lists").at(-1)).toEqual({ id: "s", on: [true, false, false] });
+    await screen.findByText("Matched 0 of 1");
+    fireEvent.click(await button("Match Tracks"));
+    fireEvent.click(await button("Add 1 item to the Library"));
+    await vi.waitFor(() => expect(router.state.location.pathname).toBe("/library"));
+    expect(called("import_save_lists")).toEqual([{ id: "s" }]);
+  });
+
   it("picks up an import left earlier", async () => {
     replies.import_current = { id: "j", name: "Old", items: [waiting("One")] };
     open("/library/import");

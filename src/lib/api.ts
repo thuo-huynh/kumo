@@ -38,13 +38,24 @@ export interface ImportItem {
   title: string;
   artists: string[];
   status: "pending" | "sure" | "unsure" | "missing";
+  /** Albums and Artists come in the shape of a Track too. */
   candidates: Track[];
   choice: number | null;
+  /** Which of the job's lists have it. */
+  places?: { list: number; at: number }[];
+}
+
+export interface ImportList {
+  kind: "liked" | "playlist" | "albums" | "artists";
+  name: string;
+  on: boolean;
 }
 
 export interface ImportJob {
   id: string;
   name: string;
+  /** Several only when a whole Spotify library comes in. */
+  lists?: ImportList[];
   items: ImportItem[];
 }
 
@@ -475,6 +486,10 @@ export const api = {
   importStep: (id: string) => call<{ index: number; item: ImportItem } | null>("import_step", { id }),
   chooseImport: (id: string, index: number, choice: number | null) => call<void>("import_choose", { id, index, choice }),
   saveImport: (id: string, name: string) => call<Playlist>("import_save", { id, name }),
+  importSpotify: () => call<ImportJob | null>("import_spotify"),
+  chooseImportLists: (id: string, on: boolean[]) => call<void>("import_lists", { id, on }),
+  saveImportLists: (id: string) =>
+    call<{ tracks: number; playlists: number; albums: number; artists: number }>("import_save_lists", { id }),
   discardImport: () => call<void>("import_discard"),
   scrobbleStatus: (service: ScrobbleService) => call<ScrobbleStatus>("scrobble_status", { service }),
   scrobbleSignIn: (token: string) => call<ScrobbleStatus>("scrobble_sign_in", { token }),

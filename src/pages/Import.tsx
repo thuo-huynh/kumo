@@ -36,14 +36,18 @@ export default function Import() {
   };
 
   useEffect(() => {
-    api.currentImport().then((left) => left && show(left), () => {});
+    api.currentImport().then(
+      (left) => left && show(left),
+      () => {},
+    );
     return () => void (running.current = false);
   }, []);
 
-  const bringIn = async (start: () => Promise<ImportJob>) => {
+  const bringIn = async (start: () => Promise<ImportJob | null>) => {
     setBusy(true);
     try {
-      show(await start());
+      const next = await start();
+      if (next) show(next);
     } catch (error) {
       fail(error);
     } finally {
@@ -51,7 +55,8 @@ export default function Import() {
     }
   };
 
-  const fromFile = (file: File | undefined) => file && void bringIn(async () => api.importFile(file.name, await file.text()));
+  const fromFile = (file: File | undefined) =>
+    file && void bringIn(async () => api.importFile(file.name, await file.text()));
 
   const fromLink = () => {
     const found = parseLink(link);
@@ -94,15 +99,43 @@ export default function Import() {
     }
   };
 
-  const items = job?.items ?? [];
+  const saveLists = async () => {
+    if (!job) return;
+    try {
+      const added = await api.saveImportLists(job.id);
+      await client.invalidateQueries({ queryKey: ["library"] });
+      toast(t("import.savedAll", added));
+      navigate("/library");
+    } catch (error) {
+      fail(error);
+    }
+  };
+
+  const lists = job?.lists ?? [];
+  const setList = (at: number, on: boolean) => {
+    if (!job) return;
+    const next = lists.map((list, i) => (i === at ? { ...list, on } : list));
+    setJob({ ...job, lists: next });
+    api
+      .chooseImportLists(
+        job.id,
+        next.map((list) => list.on),
+      )
+      .catch(fail);
+  };
+
+  const wanted = (item: ImportItem) => !lists.length || !!item.places?.some((place) => lists[place.list]?.on);
+  const all = job?.items ?? [];
+  const items = all.filter(wanted);
   const done = items.filter((x) => x.status !== "pending").length;
   const chosen = items.filter((x) => x.choice !== null).length;
-  const shown = items.flatMap((item, index) => (item.status === group ? [{ item, index }] : []));
+  const shown = all.flatMap((item, index) => (item.status === group && wanted(item) ? [{ item, index }] : []));
 
   return (
     <>
       <PageTitle>{t("import.title")}</PageTitle>
       <p className="mt-1 max-w-xl text-[13px] text-fg-tertiary">{t("import.hint")}</p>
+      <p className="mt-1 max-w-xl text-[13px] text-fg-tertiary">{t("import.spotifyHint")}</p>
       <div className="my-4 flex flex-wrap items-center gap-2">
         <label className={`${secondaryButton} cursor-pointer`}>
           {t("import.file")}
@@ -117,6 +150,14 @@ export default function Import() {
             }}
           />
         </label>
+        <button
+          type="button"
+          className={secondaryButton}
+          disabled={busy}
+          onClick={() => void bringIn(api.importSpotify)}
+        >
+          {t("import.spotify")}
+        </button>
         <form
           className="flex gap-2"
           onSubmit={(e) => {
@@ -138,6 +179,22 @@ export default function Import() {
       </div>
       {job && (
         <>
+          {lists.length > 0 && (
+            <fieldset disabled={matching} className="mb-3 max-h-56 max-w-xl overflow-y-auto">
+              <legend className="mb-1 text-[13px] text-fg-secondary">{t("import.lists")}</legend>
+              {lists.map((list, at) => (
+                <label key={at} className="flex items-center gap-2 py-1 text-[13px]">
+                  <input type="checkbox" checked={list.on} onChange={(e) => setList(at, e.target.checked)} />
+                  <span className="truncate">
+                    {t("import.listSize", {
+                      name: list.kind === "playlist" ? list.name : t(`import.${list.kind}`),
+                      count: all.filter((x) => x.places?.some((place) => place.list === at)).length,
+                    })}
+                  </span>
+                </label>
+              ))}
+            </fieldset>
+          )}
           <div className="mb-3 flex flex-wrap items-center gap-2">
             <span aria-live="polite" className="text-[13px] text-fg-secondary">
               {t("import.progress", { done, total: items.length })}
@@ -153,9 +210,21 @@ export default function Import() {
             )}
           </div>
           <div className="mb-3 flex flex-wrap items-center gap-2">
-            <input aria-label={t("import.name")} className={control} value={name} onChange={(e) => setName(e.target.value)} />
-            <button type="button" className={primaryButton} disabled={!chosen || !name.trim() || matching} onClick={() => void save()}>
-              {t("import.save", { count: chosen })}
+            {!lists.length && (
+              <input
+                aria-label={t("import.name")}
+                className={control}
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+              />
+            )}
+            <button
+              type="button"
+              className={primaryButton}
+              disabled={!chosen || (!lists.length && !name.trim()) || matching}
+              onClick={() => void (lists.length ? saveLists() : save())}
+            >
+              {t(lists.length ? "import.saveAll" : "import.save", { count: chosen })}
             </button>
             <button
               type="button"
@@ -181,11 +250,7 @@ export default function Import() {
           {shown.length === 0 ? (
             <Empty text={t("import.none")} />
           ) : (
-            <VirtualList
-              count={shown.length}
-              rowHeight={56}
-              row={(i) => <Row {...shown[i]} choose={choose} />}
-            />
+            <VirtualList count={shown.length} rowHeight={56} row={(i) => <Row {...shown[i]} choose={choose} />} />
           )}
         </>
       )}
@@ -193,7 +258,15 @@ export default function Import() {
   );
 }
 
-function Row({ item, index, choose }: { item: ImportItem; index: number; choose: (index: number, choice: number | null) => void }) {
+function Row({
+  item,
+  index,
+  choose,
+}: {
+  item: ImportItem;
+  index: number;
+  choose: (index: number, choice: number | null) => void;
+}) {
   const { t } = useTranslation();
   const picked = item.choice === null ? undefined : item.candidates[item.choice];
   return (

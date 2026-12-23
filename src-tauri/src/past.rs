@@ -221,7 +221,7 @@ fn readable(name: &str) -> bool {
         .any(|e| name.ends_with(e))
 }
 
-fn content(source: impl Read, name: &str) -> Result<String> {
+pub(crate) fn content(source: impl Read, name: &str) -> Result<String> {
     let mut bytes = Vec::new();
     source.take(MAX_BYTES + 1).read_to_end(&mut bytes)?;
     if bytes.len() as u64 > MAX_BYTES {

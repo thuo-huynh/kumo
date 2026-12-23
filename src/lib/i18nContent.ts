@@ -10,6 +10,10 @@ const vi = {
     unsure: "Không chắc ({{count}})", missing: "Không tìm thấy ({{count}})", sure: "Khớp ({{count}})", none: "Không có bài nào trong nhóm này.",
     choice: "Bài thay cho {{title}}", skip: "Bỏ qua", name: "Tên playlist", save_one: "Lưu {{count}} bài", save_other: "Lưu {{count}} bài",
     discard: "Huỷ lần nhập này", saved: "Đã lưu {{name}}",
+    spotify: "Thư viện Spotify", spotifyHint: "Từ Spotify: xin dữ liệu ở trang quyền riêng tư của họ (gói Dữ liệu tài khoản), rồi chọn file zip họ gửi. Kumo không gửi gì cho Spotify.",
+    lists: "Nhập những gì", liked: "Bài hát đã thích", albums: "Album", artists: "Nghệ sĩ", listSize: "{{name}} ({{count}})",
+    saveAll_one: "Thêm {{count}} mục vào Library", saveAll_other: "Thêm {{count}} mục vào Library",
+    savedAll: "Đã thêm {{tracks}} bài, {{playlists}} playlist, {{albums}} album, {{artists}} nghệ sĩ. Phần đã có được giữ nguyên.",
   },
   lyricsOrder: {
     title: "Nguồn lời bài hát", about: "Bản có lời theo từng từ được ưu tiên, sau đó tới thứ tự này. NetEase là dịch vụ ở Trung Quốc; bật lên thì nó thấy tên bài và nghệ sĩ bạn mở lời.",
@@ -60,6 +64,10 @@ const en: typeof vi = {
     unsure: "Not sure ({{count}})", missing: "Not found ({{count}})", sure: "Matched ({{count}})", none: "No Tracks in this group.",
     choice: "Track for {{title}}", skip: "Leave out", name: "Playlist name", save_one: "Save {{count}} Track", save_other: "Save {{count}} Tracks",
     discard: "Discard this import", saved: "Saved {{name}}",
+    spotify: "Spotify library", spotifyHint: "From Spotify: ask for your data on their privacy page (the Account data package), then choose the zip they send. Kumo sends nothing to Spotify.",
+    lists: "What to import", liked: "Liked songs", albums: "Albums", artists: "Artists", listSize: "{{name}} ({{count}})",
+    saveAll_one: "Add {{count}} item to the Library", saveAll_other: "Add {{count}} items to the Library",
+    savedAll: "Added {{tracks}} Tracks, {{playlists}} playlists, {{albums}} albums and {{artists}} Artists. What was there stays as it was.",
   },
   lyricsOrder: {
     title: "Lyrics sources", about: "Lyrics timed word by word come first, then this order. NetEase is a service in China; when on, it sees the title and Artist of songs whose lyrics you open.",

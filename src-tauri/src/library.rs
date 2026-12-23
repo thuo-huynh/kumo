@@ -10,7 +10,7 @@ use serde::Serialize;
 use crate::error::{AppError, Code, Result};
 use crate::model::{AlbumRef, AlbumSummary, ArtistSummary, Track};
 
-const LIKED_ID: &str = "liked";
+pub(crate) const LIKED_ID: &str = "liked";
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -58,7 +58,7 @@ pub(crate) fn now() -> i64 {
         .unwrap_or(0)
 }
 
-fn artists_json(artists: &[String]) -> String {
+pub(crate) fn artists_json(artists: &[String]) -> String {
     serde_json::to_string(artists).unwrap_or_else(|_| "[]".into())
 }
 
@@ -84,7 +84,7 @@ pub(crate) fn track_from(row: &Row) -> rusqlite::Result<Track> {
     })
 }
 
-fn save_track(db: &Connection, t: &Track) -> Result<()> {
+pub(crate) fn save_track(db: &Connection, t: &Track) -> Result<()> {
     if t.video_id.is_empty() {
         return Err(AppError::new(Code::InvalidInput, "Track has no videoId"));
     }
@@ -116,7 +116,7 @@ fn save_track(db: &Connection, t: &Track) -> Result<()> {
 }
 
 /// Appends a Track unless the playlist already has it.
-fn append(db: &Connection, playlist_id: &str, video_id: &str) -> Result<bool> {
+pub(crate) fn append(db: &Connection, playlist_id: &str, video_id: &str) -> Result<bool> {
     let added = db.execute(
         "INSERT OR IGNORE INTO playlist_tracks (playlist_id, video_id, position, added_at)
          SELECT ?1, ?2, COALESCE(MAX(position) + 1, 0), ?3
@@ -237,6 +237,7 @@ const MIGRATIONS: &[&str] = &[
     crate::spoken::SCHEMA,
     crate::stations::SCHEMA,
     crate::scrobble::SERVICES,
+    crate::spotify::SCHEMA,
 ];
 
 /// A database as an older Kumo left it, with only the first `steps` of the schema.
