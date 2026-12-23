@@ -7,6 +7,7 @@ Cột **Kumo** ghi mốc dự kiến:
 - **M2** — trải nghiệm nghe & giao diện: lyrics, Now Playing, mini player, theme studio, phím tắt, cá nhân hoá.
 - **M3** — âm thanh nâng cao & thông minh: engine Rust native, EQ/crossfade/AutoMix, radio, thống kê, Blend, remote, cast, visualizer.
 - **M4** — nội dung mở rộng: tải offline, local files, podcast, audiobook, video, nhập từ dịch vụ khác, scrobble.
+- **M5** — giao diện mới toàn app (ADR-0029), kèm Lịch sử nghe, Duyệt thể loại và vài tính năng nhỏ.
 - **Sau** — nền tảng khác (Linux, macOS, Android) và tính năng phụ.
 - **Không làm** — không nằm trong kế hoạch.
 
@@ -157,7 +158,8 @@ Cột **Kumo** ghi mốc dự kiến:
 | Player bar đầy đủ (progress, volume, nút lặp / shuffle, codec badge) | **M1** | |
 | Now Playing full-screen | **M2** | |
 | Mini player (3 cỡ: strip, bìa vuông, rộng có lyrics) | **M2** | |
-| Edge light (viền sáng theo accent khi phát), Mica Windows 11 | **Sau** | |
+| Edge light (viền sáng theo accent khi phát) | **M5** | |
+| Mica Windows 11 | **Sau** | |
 | Song-change notification | **M2** | |
 | Command palette (Ctrl+K), điều hướng bàn phím toàn app, phím tắt tuỳ chỉnh, global hotkeys | **M2** | |
 | Media keys, lock-screen controls, taskbar buttons & progress | **M2** | |
@@ -191,4 +193,4 @@ Cột **Kumo** ghi mốc dự kiến:
 - ShadeTube là C++20 + Direct2D (Windows) / GTK4 (Linux); Kumo là Rust + Tauri 2 + React/WebView2 (ADR-0001).
 - Engine audio: WebView2 trước, Rust native sau (ADR-0003); do đó EQ / crossfade / AutoMix / WASAPI exclusive thuộc M3, không có ở M1.
 - Quy tắc hiệu năng riêng (ADR-0004): virtualize list, ảnh đúng kích thước, gradient thay blur lớn, không chạy nền khi ẩn.
-- Thiết kế Night-sky riêng, logo mây + sóng âm riêng (ADR-0002).
+- Giao diện gần đen nhiều theme (ADR-0029, thay Night-sky từ M5), logo mây + sóng âm riêng (ADR-0002).
