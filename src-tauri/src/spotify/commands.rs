@@ -135,6 +135,7 @@ pub async fn keep_up(app: AppHandle) {
         progress.running = false;
         match ended {
             Ok(skipped) => {
+                tracing::info!(skipped = skipped.len(), "Spotify synced");
                 progress.skipped = skipped;
                 progress.synced_at = Some(now());
             }
