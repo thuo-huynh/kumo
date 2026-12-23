@@ -6,6 +6,7 @@ import { CastBanner } from "./components/Cast";
 import { AddToPlaylistDialog } from "./components/dialogs";
 import { CommandPalette } from "./components/CommandPalette";
 import { CreditsDialog } from "./components/CreditsDialog";
+import { OfflineNotice } from "./components/Downloads";
 import { PrivateBadge } from "./components/History";
 import { MiniPlayer, useMiniWindow } from "./components/MiniPlayer";
 import { NowPlaying } from "./components/NowPlaying";
@@ -21,6 +22,7 @@ import i18n from "./lib/i18n";
 import "./lib/i18nCast";
 import "./lib/i18nContent";
 import "./lib/i18nData";
+import "./lib/i18nDownloads";
 import "./lib/i18nSound";
 import "./lib/i18nPremium";
 import "./lib/i18nRadio";
@@ -82,6 +84,7 @@ export function Shell() {
       <div inert={nowPlaying || mini !== null}>
         <RemoteBanner />
         <CastBanner />
+        <OfflineNotice />
         <PlayerBar />
       </div>
       <AddToPlaylistDialog />

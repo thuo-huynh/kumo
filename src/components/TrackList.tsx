@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { Link, useNavigate } from "react-router";
 import { toApiError, type Track } from "../lib/api";
 import { isYoutube } from "../lib/origin";
+import { canDownload, downloadsApi, needsNetwork, useDownloads } from "../lib/downloads";
 import { addBlock, artistKey } from "../lib/blocks";
 import { useLiked, useToggleLiked } from "../lib/queries";
 import { dragTrack } from "../lib/dnd";
@@ -22,6 +23,7 @@ import DownIcon from "../assets/icons/chevron-down.svg?react";
 import CloseIcon from "../assets/icons/close.svg?react";
 import SuggestedIcon from "../assets/icons/sparkle.svg?react";
 import { Cover } from "./Cover";
+import { DownloadMark, useDownloadAction } from "./Downloads";
 import { IconButton, menuContent, menuItem, primaryButton, secondaryButton, Tip } from "./ui";
 import { VirtualList } from "./VirtualList";
 
@@ -36,6 +38,8 @@ export function TrackMenu({ track }: { track: Track }) {
   const liked = useLiked().data?.some((x) => x.videoId === track.videoId);
   const toggle = useToggleLiked();
   const { playNext, addToQueue } = usePlayer.getState();
+  const act = useDownloadAction();
+  const downloaded = useDownloads((s) => track.videoId in s.downloads);
   const block = (kind: "track" | "artist", id: string, name: string, days?: number) =>
     addBlock(kind, id, name, days).then(
       () => toast(t(days ? "track.snoozed" : "track.blocked", { name })),
@@ -85,6 +89,16 @@ export function TrackMenu({ track }: { track: Track }) {
           <DropdownMenu.Item className={menuItem} onSelect={() => toggle.mutate(track)}>
             {t(liked ? "track.unlike" : "track.like")}
           </DropdownMenu.Item>
+          {canDownload(track) && (
+            <DropdownMenu.Item
+              className={menuItem}
+              onSelect={() =>
+                void act(downloaded ? downloadsApi.remove([track.videoId]) : downloadsApi.add([track]))
+              }
+            >
+              {t(downloaded ? "downloads.remove" : "downloads.get")}
+            </DropdownMenu.Item>
+          )}
           {isYoutube(track.videoId) && (
             <DropdownMenu.Item className={menuItem} onSelect={() => useUi.setState({ sourceTrack: track })}>
               {t("track.wrongAudio")}
@@ -213,6 +227,7 @@ export function TrackList({
   const playingId = usePlayer((s) => currentTrack(s.queue)?.videoId);
   const liked = new Set(useLiked().data?.map((x) => x.videoId));
   const compact = useSettings((s) => s.compact);
+  const kept = useDownloads();
   const height = compact ? 44 : 56;
   return (
     <VirtualList
@@ -223,6 +238,7 @@ export function TrackList({
       row={(index) => {
         const track = tracks[index];
         const playing = track.videoId === playingId;
+        const stuck = needsNetwork(track, kept);
         const play = () => usePlayer.getState().playQueue(tracks, index);
         return (
           <div
@@ -233,7 +249,7 @@ export function TrackList({
             style={{ height }}
             className={`group flex items-center gap-3 rounded-control px-2 hover:bg-overlay-hover ${
               playing ? "bg-overlay-selected" : ""
-            }`}
+            } ${stuck ? "opacity-50" : ""}`}
           >
             <button
               type="button"
@@ -253,6 +269,7 @@ export function TrackList({
               <div className="truncate text-[13px] text-fg-tertiary">{track.artists.join(", ")}</div>
             </div>
             {track.suggested && <SuggestedMark />}
+            <DownloadMark track={track} />
             {/* Clicks on row controls must not also start playback. */}
             <div className="flex min-w-0 flex-1 items-center justify-end gap-1" onClick={(e) => e.stopPropagation()}>
               <div className="min-w-0 flex-1 truncate text-[13px] text-fg-tertiary">

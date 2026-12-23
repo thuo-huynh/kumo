@@ -232,6 +232,7 @@ const MIGRATIONS: &[&str] = &[
     crate::radio::taste::UNTAUGHT_SCHEMA,
     crate::import::SCHEMA,
     crate::scrobble::SCHEMA,
+    crate::downloads::SCHEMA,
 ];
 
 /// A database as an older Kumo left it, with only the first `steps` of the schema.

@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import { api, toApiError, type ApiError, type StreamInfo, type Track, type Transition } from "../lib/api";
 import { isSkipped } from "../lib/blocks";
+import { needsNetwork, watchNetwork } from "../lib/downloads";
 import * as q from "../lib/queue";
 import { useSettings } from "../stores/settings";
 import { speedOf } from "../lib/speed";
@@ -108,7 +109,8 @@ export function createPlayer(
       });
     };
 
-    const load = async (fresh = false, { at = 0 } = {}) => {
+    /** `onward` when the Queue got here by itself, and may pass over what cannot play. */
+    const load = async (fresh = false, { at = 0, onward = false } = {}) => {
       const track = q.currentTrack(get().queue);
       const mine = ++generation;
       loaded = false;
@@ -138,7 +140,13 @@ export function createPlayer(
         if (wantPlay) start();
         else set({ status: "paused" });
       } catch (error) {
-        if (mine === generation) fail(error);
+        if (mine !== generation) return;
+        const { queue } = get();
+        // The network went just now: on to what can play without it.
+        const next = onward && skip(track) && !q.isAtEnd(queue) ? passing(queue, q.advance) : queue;
+        if (next === queue) return fail(error);
+        set({ queue: next });
+        void load(false, { onward });
       }
     };
 
@@ -275,7 +283,7 @@ export function createPlayer(
         const next = added ? passing(get().queue, q.advance) : get().queue;
         if (next === get().queue) return stop();
         set({ queue: next });
-        void load();
+        void load(false, { onward: true });
       });
     };
 
@@ -345,7 +353,7 @@ export function createPlayer(
         const next = q.isAtEnd(queue) ? queue : passing(queue, q.advance);
         if (next === queue) return finish();
         set({ queue: next });
-        void load();
+        void load(false, { onward: true });
       }
     });
     onQueue = prepare;
@@ -526,9 +534,9 @@ useJam.subscribe(applySpeed);
 
 export const { usePlayer, useProgress } = createPlayer(
   output,
-  api.resolveStream,
+  watchNetwork(api.resolveStream),
   api.playbackFailed,
-  isSkipped,
+  (track) => isSkipped(track) || needsNetwork(track),
   (play) => void dataApi.recordPlay(play),
   () => {
     const { crossfadeSec, autoMix } = useSettings.getState();

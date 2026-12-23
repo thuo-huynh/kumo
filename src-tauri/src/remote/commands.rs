@@ -40,15 +40,15 @@ impl Assets for Bundle {
     }
 }
 
-pub(crate) struct Media(reqwest::Client);
+pub(crate) struct Media(reqwest::Client, AppHandle);
 
 impl Media {
-    pub(crate) fn new() -> Result<Self> {
+    pub(crate) fn new(app: &AppHandle) -> Result<Self> {
         reqwest::Client::builder()
             .connect_timeout(Duration::from_secs(10))
             .redirect(super::media_redirects())
             .build()
-            .map(Self)
+            .map(|client| Self(client, app.clone()))
             .map_err(|e| AppError::new(Code::Internal, e.to_string()))
     }
 }
@@ -56,6 +56,9 @@ impl Media {
 #[async_trait]
 impl Upstream for Media {
     async fn get(&self, url: &str, range: Option<&str>) -> Result<Audio> {
+        if let Some(audio) = crate::playback::local(&self.1, url) {
+            return crate::playback::serve(audio, range).await;
+        }
         let response = self
             .0
             .get(url)
@@ -149,7 +152,7 @@ impl Remote {
         }
         // Another network since it was opened: the old address leads nowhere.
         slot.take();
-        let media = Arc::new(PhoneMedia(Media::new()?, app.clone()));
+        let media = Arc::new(PhoneMedia(Media::new(app)?, app.clone()));
         let open = |port| {
             server::start(
                 self.hub.clone(),

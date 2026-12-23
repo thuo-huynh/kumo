@@ -50,6 +50,22 @@ struct Streams(AppHandle);
 impl Source for Streams {
     async fn stream(&self, url: &str, aac: bool, fresh: bool) -> Result<StreamInfo> {
         let state = self.0.state::<AppState>();
+        if let Some(audio) = crate::playback::local(&self.0, url) {
+            let mime_type = audio.mime();
+            // Only YouTube has the same audio in another format.
+            let source = crate::playback::video_of(&state, url);
+            return match source.filter(|id| crate::origin::is_youtube(id)) {
+                Some(source) if aac && mime_type != "audio/mp4" => {
+                    state.streams.resolve_aac(&source).await
+                }
+                _ => Ok(StreamInfo {
+                    url: url.into(),
+                    mime_type,
+                    bitrate: None,
+                    max: None,
+                }),
+            };
+        }
         // A speaker is never handed a URL from a signed-in request.
         let fresh = fresh || state.max.issued(url);
         pick(&state.streams, url, aac, fresh).await
@@ -191,7 +207,7 @@ pub async fn cast_connect(
         SocketAddr::new(address_towards(ip)?, 0),
         ip,
         renderer.needs_aac(),
-        Arc::new(Media::new()?),
+        Arc::new(Media::new(&app)?),
         Arc::new(Streams(app.clone())),
     )
     .await?;

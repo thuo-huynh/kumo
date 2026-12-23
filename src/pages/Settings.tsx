@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { Equalizer } from "../components/Equalizer";
 import { Backup } from "../components/Backup";
 import { HistorySettings } from "../components/History";
+import { DownloadSettings } from "../components/Downloads";
 import { Blocked, Proxy } from "../components/Network";
 import { Premium } from "../components/Premium";
 import { Scrobbling } from "../components/Scrobbling";
@@ -292,6 +293,8 @@ export default function Settings() {
       </fieldset>
       <Group title={t("settings.keyboard")} />
       <Shortcuts />
+      <Group title={t("downloads.title")} />
+      <DownloadSettings />
       <Group title={t("premium.title")} />
       <Premium />
       <Group title="ListenBrainz" />

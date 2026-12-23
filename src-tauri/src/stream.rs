@@ -1,4 +1,4 @@
-//! Resolves a video id to a playable audio URL. Audio bytes are never stored.
+//! Resolves a video id to a playable audio URL.
 
 use std::collections::{HashMap, VecDeque};
 use std::sync::{Arc, Mutex};

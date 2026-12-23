@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client";
 import { RouterProvider } from "react-router";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { loadBlocks } from "./lib/blocks";
+import { connectDownloads } from "./lib/downloads";
 import "./lib/i18n";
 import "./styles/index.css";
 import { createRouter, Providers } from "./App";
@@ -35,6 +36,7 @@ connectCast({ usePlayer, useProgress }, output);
 connectJam({ usePlayer, useProgress }, () => output.getPosition());
 
 void loadBlocks();
+connectDownloads();
 
 // Settings come first so the first render has the right Theme and language.
 void loadSettings().then(() => {

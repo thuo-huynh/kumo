@@ -1,13 +1,14 @@
 //! Thin IPC wrappers: validate, call a service, return `{ code, message }` errors.
 
 use serde::{de::DeserializeOwned, Serialize};
-use tauri::{Manager, State};
+use tauri::{AppHandle, Manager, State};
 
 use crate::accent::{self, Accent, Mode};
 use crate::backup;
 use crate::catalog::Filter;
 use crate::credits::{self, Credits};
 use crate::discord;
+use crate::download_commands::{library_changed, Wake};
 use crate::error::{AppError, Code, Result};
 use crate::export;
 use crate::library::{Block, Playlist, PlaylistPage};
@@ -105,19 +106,7 @@ async fn stream_resolve(
     fresh: Option<bool>,
 ) -> Result<StreamInfo> {
     let id = required(&video_id, "videoId")?;
-    // The one place an id becomes a stream; other origins bring their own here (ADR-0019).
-    if !is_youtube(id) {
-        return Err(AppError::new(
-            Code::NotFound,
-            "Nothing can play this Track yet",
-        ));
-    }
-    let source = state.library.source_of(id)?;
-    let on = state.settings.get().max_quality;
-    let result = state
-        .max
-        .resolve(&state.streams, on, &source, fresh.unwrap_or(false))
-        .await;
+    let result = crate::playback::resolve(&state, id, fresh.unwrap_or(false)).await;
     if let Err(error) = &result {
         tracing::warn!(video_id = id, "playback failed: {error:?}");
     }
@@ -136,12 +125,13 @@ struct Liked {
 }
 
 #[tauri::command]
-fn library_liked_toggle(state: State<AppState>, track: Track) -> Result<Liked> {
+fn library_liked_toggle(app: AppHandle, state: State<AppState>, track: Track) -> Result<Liked> {
     let liked = state.library.toggle_liked(&track)?;
     // A Like made during a Private session does not teach the taste.
     state
         .library
         .teach_taste("like", &track.video_id, state.history.is_private())?;
+    library_changed(&app);
     Ok(Liked { liked })
 }
 
@@ -171,22 +161,34 @@ fn library_playlist_rename(state: State<AppState>, id: String, name: String) -> 
 }
 
 #[tauri::command]
-fn library_playlist_delete(state: State<AppState>, id: String) -> Result<()> {
-    state.library.delete_playlist(&id)
+fn library_playlist_delete(app: AppHandle, state: State<AppState>, id: String) -> Result<()> {
+    state.library.delete_playlist(&id)?;
+    library_changed(&app);
+    Ok(())
 }
 
 #[tauri::command]
-fn library_playlist_add_track(state: State<AppState>, id: String, track: Track) -> Result<bool> {
-    state.library.add_track(&id, &track)
+fn library_playlist_add_track(
+    app: AppHandle,
+    state: State<AppState>,
+    id: String,
+    track: Track,
+) -> Result<bool> {
+    let added = state.library.add_track(&id, &track)?;
+    library_changed(&app);
+    Ok(added)
 }
 
 #[tauri::command]
 fn library_playlist_remove_track(
+    app: AppHandle,
     state: State<AppState>,
     id: String,
     video_id: String,
 ) -> Result<()> {
-    state.library.remove_track(&id, &video_id)
+    state.library.remove_track(&id, &video_id)?;
+    library_changed(&app);
+    Ok(())
 }
 
 #[tauri::command]
@@ -224,14 +226,24 @@ fn source_get(state: State<AppState>, video_id: String) -> Result<String> {
 }
 
 #[tauri::command]
-fn source_set(state: State<AppState>, video_id: String, source_id: Option<String>) -> Result<()> {
+fn source_set(
+    app: AppHandle,
+    state: State<AppState>,
+    video_id: String,
+    source_id: Option<String>,
+) -> Result<()> {
     let source = match &source_id {
         Some(source) => Some(required(source, "sourceId")?),
         None => None,
     };
-    state
-        .library
-        .set_source(required(&video_id, "videoId")?, source)
+    let id = required(&video_id, "videoId")?;
+    state.library.set_source(id, source)?;
+    // A download of the other audio is fetched again.
+    if let Some(old) = state.library.redo_download(id)? {
+        crate::downloads::delete(&old);
+        app.state::<Wake>().wake();
+    }
+    Ok(())
 }
 
 #[tauri::command]
@@ -274,12 +286,12 @@ async fn upcoming_releases(state: State<'_, AppState>, artist: String) -> Result
 }
 
 #[tauri::command]
-async fn update_check(app: tauri::AppHandle) -> Result<Option<crate::update::Available>> {
+async fn update_check(app: AppHandle) -> Result<Option<crate::update::Available>> {
     crate::update::check(&app).await
 }
 
 #[tauri::command]
-async fn update_install(app: tauri::AppHandle) -> Result<()> {
+async fn update_install(app: AppHandle) -> Result<()> {
     crate::update::install(&app).await
 }
 
@@ -289,7 +301,7 @@ fn settings_get(state: State<AppState>) -> Settings {
 }
 
 #[tauri::command]
-fn settings_set(app: tauri::AppHandle, state: State<AppState>, settings: Settings) -> Result<()> {
+fn settings_set(app: AppHandle, state: State<AppState>, settings: Settings) -> Result<()> {
     let upstream = match settings.proxy.as_str() {
         "" => None,
         value => Some(crate::proxy::parse(value)?),
@@ -300,6 +312,10 @@ fn settings_set(app: tauri::AppHandle, state: State<AppState>, settings: Setting
         relay.set(upstream);
     }
     crate::engine::ipc::apply(&app);
+    app.state::<Wake>().wake();
+    state
+        .library
+        .trim_cache(crate::playback::cache_limit(&settings))?;
     // Saved either way: a tray or autostart problem must not lose the choice.
     let applied = crate::desktop::apply(&app, &settings);
     if let Err(e) = crate::desktop::hotkeys(&app, settings.global_hotkeys) {
@@ -323,7 +339,7 @@ async fn proxy_test(proxy: String) -> Result<()> {
 /// A notification for the Track that just started, with its cover where possible.
 #[tauri::command]
 async fn notify_track(
-    app: tauri::AppHandle,
+    app: AppHandle,
     state: State<'_, AppState>,
     title: String,
     artists: String,
@@ -367,7 +383,7 @@ async fn toast_cover(state: &AppState, url: &str) -> Result<std::path::PathBuf> 
 
 /// What the taskbar buttons should look like.
 #[tauri::command]
-fn playback_state(app: tauri::AppHandle, playing: bool, has_track: bool) {
+fn playback_state(app: AppHandle, playing: bool, has_track: bool) {
     #[cfg(windows)]
     crate::win::taskbar::update(&app, playing, has_track);
     #[cfg(not(windows))]
@@ -376,7 +392,7 @@ fn playback_state(app: tauri::AppHandle, playing: bool, has_track: bool) {
 
 /// Colours the window and tray icons with the Accent.
 #[tauri::command]
-fn icon_accent(app: tauri::AppHandle, color: String) -> Result<()> {
+fn icon_accent(app: AppHandle, color: String) -> Result<()> {
     let color = accent::parse_hex(&color)
         .ok_or_else(|| AppError::new(Code::InvalidInput, "Not a colour"))?;
     crate::desktop::tint_icons(&app, color)
@@ -424,6 +440,13 @@ fn sources(state: &AppState) -> Vec<Box<dyn LyricsSource>> {
 async fn lyrics_get(state: State<'_, AppState>, track: Track) -> Result<Lyrics> {
     required(&track.video_id, "videoId")?;
     lyrics::load(&sources(&state), &state.library, &track).await
+}
+
+/// Puts a download's lyrics where they are found without a network.
+pub(crate) async fn keep_lyrics(state: &AppState, track: &Track) -> Result<()> {
+    lyrics::load(&sources(state), &state.library, track)
+        .await
+        .map(drop)
 }
 
 /// Lines in Latin letters; reading the dictionary is kept off the async threads.
@@ -478,7 +501,7 @@ fn lyrics_set_disabled(state: State<AppState>, video_id: String, disabled: bool)
 }
 
 /// Writes a share card into Pictures\Kumo and returns where it went.
-pub(crate) fn save_card(app: &tauri::AppHandle, png: &[u8], name: &str) -> Result<String> {
+pub(crate) fn save_card(app: &AppHandle, png: &[u8], name: &str) -> Result<String> {
     if png.len() > 8 * 1024 * 1024 || !png.starts_with(b"\x89PNG\r\n\x1a\n") {
         return Err(AppError::new(Code::InvalidInput, "Not a share card image"));
     }
@@ -495,7 +518,7 @@ pub(crate) fn save_card(app: &tauri::AppHandle, png: &[u8], name: &str) -> Resul
 }
 
 #[tauri::command]
-fn lyrics_save_card(app: tauri::AppHandle, png: Vec<u8>) -> Result<String> {
+fn lyrics_save_card(app: AppHandle, png: Vec<u8>) -> Result<String> {
     save_card(&app, &png, "lyrics")
 }
 
@@ -532,7 +555,7 @@ async fn sponsor_segments(state: State<'_, AppState>, video_id: String) -> Resul
 
 /// Saves a backup into Documents\Kumo and returns where it went.
 #[tauri::command]
-fn backup_export(app: tauri::AppHandle, state: State<AppState>) -> Result<String> {
+fn backup_export(app: AppHandle, state: State<AppState>) -> Result<String> {
     let dir = app
         .path()
         .document_dir()
@@ -545,7 +568,7 @@ fn backup_export(app: tauri::AppHandle, state: State<AppState>) -> Result<String
 /// Writes a list of Tracks into Documents\Kumo for another app and returns where it went.
 #[tauri::command]
 fn export_tracks(
-    app: tauri::AppHandle,
+    app: AppHandle,
     name: String,
     format: export::Format,
     tracks: Vec<Track>,
@@ -576,11 +599,12 @@ fn discord_update(
 }
 
 #[tauri::command]
-fn backup_restore(app: tauri::AppHandle, state: State<AppState>, data: Vec<u8>) -> Result<()> {
+fn backup_restore(app: AppHandle, state: State<AppState>, data: Vec<u8>) -> Result<()> {
     let restored = backup::restore(&state.library, &state.settings, &data, &state.data_dir)?;
     // The output, crossfeed and the device's headphone profile, as they now are.
     crate::engine::ipc::apply(&app);
     crate::engine::ipc::retune(&app);
+    library_changed(&app);
     if let Err(e) = crate::desktop::apply(&app, &restored) {
         tracing::warn!("restored, but could not apply Windows settings: {e}");
     }
@@ -646,6 +670,18 @@ pub fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static 
         icon_accent,
         accent_from_cover,
         lyrics_get,
+        crate::download_commands::downloads_list,
+        crate::download_commands::downloads_offline,
+        crate::download_commands::downloads_add,
+        crate::download_commands::downloads_remove,
+        crate::download_commands::downloads_retry,
+        crate::download_commands::downloads_lists,
+        crate::download_commands::downloads_keep_list,
+        crate::download_commands::downloads_release_list,
+        crate::download_commands::downloads_clear,
+        crate::download_commands::downloads_usage,
+        crate::download_commands::song_cache_clear,
+        crate::download_commands::pick_folder,
         lyrics_candidates,
         lyrics_romanize,
         lyrics_publish,

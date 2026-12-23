@@ -237,6 +237,46 @@ describe("skipped Tracks", () => {
   });
 });
 
+describe("when the network goes", () => {
+  const lost = () => {
+    const engine = new FakeAudioEngine();
+    let offline = false;
+    const resolve = vi.fn(async (id: string) => {
+      if (offline && id !== "c") throw new ApiError("network", "offline");
+      return { url: `u:${id}`, mimeType: "audio/webm" };
+    });
+    const { usePlayer } = createPlayer(engine, resolve, undefined, (x) => offline && x.videoId !== "c");
+    return { engine, usePlayer, go: () => (offline = true) };
+  };
+
+  it("goes on to the next Track that can play, also when it only finds out then", async () => {
+    const engine = new FakeAudioEngine();
+    let offline = false;
+    const resolve = async (id: string) => {
+      // The failure itself is how Kumo learns that there is no network.
+      if (id === "b") offline = true;
+      if (offline && id !== "c") throw new ApiError("network", "offline");
+      return { url: `u:${id}`, mimeType: "audio/webm" };
+    };
+    const { usePlayer } = createPlayer(engine, resolve, undefined, (x) => offline && x.videoId !== "c");
+    usePlayer.getState().playQueue(tracks, 0);
+    await flush();
+    engine.emit("ended");
+    await flush();
+    await flush();
+    expect(engine.url).toBe("u:c");
+    expect(usePlayer.getState().status).toBe("playing");
+  });
+
+  it("says so when the listener picked a Track that needs it", async () => {
+    const t = lost();
+    t.go();
+    t.usePlayer.getState().playQueue(tracks, 0);
+    await flush();
+    expect(t.usePlayer.getState()).toMatchObject({ status: "error", error: { code: "network" } });
+  });
+});
+
 describe("listening history", () => {
   const listen = async () => {
     const engine = new FakeAudioEngine();

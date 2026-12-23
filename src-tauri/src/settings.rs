@@ -123,6 +123,11 @@ pub struct Settings {
     pub discord_presence: bool,
     /// The Discord application that status is shown under.
     pub discord_app_id: String,
+    /// Where new downloads go; empty is Kumo's own folder.
+    pub download_dir: String,
+    pub downloads_paused: bool,
+    /// Megabytes of played songs to keep; 0 keeps none.
+    pub song_cache_mb: u32,
 }
 
 /// Applies the stored fields one at a time, so a bad one cannot reset the others.

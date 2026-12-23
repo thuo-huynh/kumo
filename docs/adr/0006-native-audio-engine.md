@@ -8,7 +8,7 @@ Spike của #61 không chạy được trên Windows (môi trường cloud Linux
 
 - **Demux**: `symphonia` 0.6.1, chỉ bật `mkv` (WebM), `isomp4` (M4A) và `aac`.
 - **Opus**: libopus, qua `symphonia-adapter-libopus` 0.3 (`opusic-sys` đóng gói sẵn mã libopus, build bằng **cmake**). AAC-LC dùng decoder của symphonia.
-- **Byte audio**: chỉ nằm trong RAM, tải theo từng khúc HTTP Range, đọc trước một đoạn giới hạn, không ghi đĩa. Được phép đệm trước bài kế (cho gapless / crossfade). Điều này thay quy tắc "không preload byte bài kế tiếp" của ADR-0005. Việc đệm bài kế làm cùng ticket gapless, chưa có ở đây.
+- **Byte audio** (ADR-0023 thêm hai chỗ ghi đĩa): chỉ nằm trong RAM, tải theo từng khúc HTTP Range, đọc trước một đoạn giới hạn, không ghi đĩa. Được phép đệm trước bài kế (cho gapless / crossfade). Điều này thay quy tắc "không preload byte bài kế tiếp" của ADR-0005. Việc đệm bài kế làm cùng ticket gapless, chưa có ở đây.
 - **Đường ra**: `cpal` 0.18 (WASAPI shared trên Windows) sau một interface đầu ra.
 - **WASAPI exclusive**: cpal không mở chế độ exclusive. Dự kiến thêm một đầu ra thứ hai bằng crate `wasapi` 0.28 (có exclusive) sau cùng interface. Chưa viết, chưa kiểm chứng.
 

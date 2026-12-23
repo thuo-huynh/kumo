@@ -205,6 +205,11 @@ export interface Settings {
   autoplayOff: boolean;
   /** Premium's 256 kbps audio when signed in to YouTube. */
   maxQuality: boolean;
+  /** Where new downloads go; empty is Kumo's own folder. */
+  downloadDir: string;
+  downloadsPaused: boolean;
+  /** Megabytes of played songs to keep; 0 keeps none. */
+  songCacheMb: number;
 }
 
 export interface EqPreset {
@@ -265,6 +270,9 @@ export const DEFAULT_SETTINGS: Settings = {
   crossfeed: false,
   autoplayOff: false,
   maxQuality: false,
+  downloadDir: "",
+  downloadsPaused: false,
+  songCacheMb: 0,
 };
 
 export interface Accent {

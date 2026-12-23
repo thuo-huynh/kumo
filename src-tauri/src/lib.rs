@@ -10,9 +10,12 @@ pub mod credits;
 mod data_commands;
 mod desktop;
 pub mod discord;
+mod download_commands;
+pub mod downloads;
 pub mod engine;
 pub mod error;
 pub mod export;
+pub mod files;
 pub mod fingerprint;
 pub mod headphones;
 pub mod history;
@@ -25,6 +28,7 @@ pub mod model;
 pub mod netease;
 pub mod origin;
 pub mod output;
+mod playback;
 pub mod premium;
 pub mod profile;
 pub mod proxy;
@@ -39,6 +43,7 @@ pub mod scrobble;
 mod scrobble_commands;
 pub mod settings;
 pub mod smart_lists;
+pub mod song_cache;
 pub mod sponsor;
 pub mod stats;
 pub mod stream;
@@ -67,6 +72,7 @@ pub struct AppState {
     history: history::History,
     settings: SettingsRepo,
     covers: CoverCache<Http>,
+    cache: song_cache::SongCache,
     lyrics: lyrics::Lrclib,
     web: reqwest::Client,
     accents: std::sync::Mutex<std::collections::HashMap<(String, bool), accent::Accent>>,
@@ -180,6 +186,7 @@ pub fn run() {
             Some(vec![desktop::AUTOSTART_ARG]),
         ))
         .plugin(tauri_plugin_notification::init())
+        .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .setup(move |app| {
@@ -215,6 +222,20 @@ pub fn run() {
                             .build()?,
                     ),
                 ),
+                cache: song_cache::SongCache::new(
+                    data_dir.join("cache").join("songs"),
+                    std::sync::Arc::new(playback::Live::new(app.handle())?),
+                    {
+                        let app = app.handle().clone();
+                        move |source, file, bytes| {
+                            let state = app.state::<AppState>();
+                            let limit = playback::cache_limit(&state.settings.get());
+                            song_cache::keep(&state.library, limit, source, file, bytes)?;
+                            download_commands::changed(&app);
+                            Ok(())
+                        }
+                    },
+                ),
                 lyrics: lyrics::Lrclib(
                     reqwest::Client::builder()
                         .timeout(Duration::from_secs(15))
@@ -237,6 +258,8 @@ pub fn run() {
             ));
             tauri::async_runtime::spawn(scrobble_commands::keep_sending(app.handle().clone()));
             app.manage(discord::Presence::local());
+            app.manage(download_commands::Wake::default());
+            tauri::async_runtime::spawn(download_commands::work(app.handle().clone()));
             app.manage(recognize::Listening::default());
             app.manage(engine::ipc::Handle::default());
             app.manage(data_commands::Analysing::default());
@@ -324,6 +347,7 @@ pub fn run() {
                 responder.respond(cover_response(app, uri).await);
             });
         })
+        .register_asynchronous_uri_scheme_protocol(files::SCHEME, playback::respond)
         .invoke_handler(commands::handler())
         .run(tauri::generate_context!())
         .expect("error while running Kumo");

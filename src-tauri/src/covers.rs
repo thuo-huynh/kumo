@@ -1,5 +1,6 @@
 //! Cover art through a size-limited disk cache.
 
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
@@ -59,13 +60,21 @@ pub fn sized(url: &str, size: u32) -> String {
 
 pub struct CoverCache<F> {
     dir: PathBuf,
+    /// Covers of downloads, which no limit applies to.
+    kept: PathBuf,
     limit: u64,
     fetch: F,
 }
 
 impl<F: Fetch> CoverCache<F> {
     pub fn new(dir: PathBuf, limit: u64, fetch: F) -> Self {
-        Self { dir, limit, fetch }
+        let kept = dir.with_file_name("kept-images");
+        Self {
+            dir,
+            kept,
+            limit,
+            fetch,
+        }
     }
 
     pub async fn get(&self, url: &str, size: u32) -> Result<Vec<u8>> {
@@ -73,15 +82,15 @@ impl<F: Fetch> CoverCache<F> {
             return Err(AppError::new(Code::InvalidInput, "Unsupported cover URL"));
         }
         let wanted = sized(url, size);
-        let name: String = Sha1::digest(wanted.as_bytes())
-            .iter()
-            .map(|byte| format!("{byte:02x}"))
-            .collect();
-        let path = self.dir.join(name);
+        let path = self.dir.join(name(&wanted));
         if let Ok(bytes) = tokio::fs::read(&path).await {
             return Ok(bytes);
         }
-        let bytes = self.fetch.fetch(&wanted).await?;
+        let bytes = match self.fetch.fetch(&wanted).await {
+            Ok(bytes) => bytes,
+            // Without a network, a download still has its cover, in the one size kept.
+            Err(e) => return tokio::fs::read(self.kept(url)).await.map_err(|_| e),
+        };
         if image::guess_format(&bytes).is_err() || bytes.len() > MAX_IMAGE {
             return Err(AppError::new(Code::Parse, "Cover is not an image"));
         }
@@ -93,6 +102,41 @@ impl<F: Fetch> CoverCache<F> {
         }
         Ok(bytes)
     }
+
+    fn kept(&self, url: &str) -> PathBuf {
+        self.kept.join(name(&sized(url, SIZES[3])))
+    }
+
+    /// Keeps a cover until `keep_only` leaves it out.
+    pub async fn keep(&self, url: &str) -> Result<()> {
+        let path = self.kept(url);
+        if !path.is_file() {
+            let bytes = self.get(url, SIZES[3]).await?;
+            tokio::fs::create_dir_all(&self.kept).await?;
+            tokio::fs::write(path, bytes).await?;
+        }
+        Ok(())
+    }
+
+    pub fn keep_only(&self, urls: &HashSet<String>) {
+        let wanted: HashSet<PathBuf> = urls.iter().map(|url| self.kept(url)).collect();
+        for entry in std::fs::read_dir(&self.kept)
+            .into_iter()
+            .flatten()
+            .flatten()
+        {
+            if !wanted.contains(&entry.path()) {
+                let _ = std::fs::remove_file(entry.path());
+            }
+        }
+    }
+}
+
+fn name(url: &str) -> String {
+    Sha1::digest(url.as_bytes())
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect()
 }
 
 /// Removes the oldest files until the folder fits in `limit`.
@@ -161,6 +205,29 @@ pub(crate) mod tests {
         assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 2);
         cache.get(URL, 60).await.unwrap();
         assert_eq!(cache.fetch.0.load(Ordering::SeqCst), 4);
+    }
+
+    #[tokio::test]
+    async fn a_downloads_cover_is_there_without_a_network() {
+        #[derive(Default)]
+        struct Lost(std::sync::atomic::AtomicBool);
+        #[async_trait]
+        impl Fetch for Lost {
+            async fn fetch(&self, _: &str) -> Result<Vec<u8>> {
+                if self.0.load(Ordering::SeqCst) {
+                    return Err(AppError::new(Code::Network, "offline"));
+                }
+                Ok(PNG.to_vec())
+            }
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let cache = CoverCache::new(dir.path().join("images"), 1000, Lost::default());
+        cache.keep(URL).await.unwrap();
+        cache.fetch.0.store(true, Ordering::SeqCst);
+        cache.keep_only(&[URL.to_string()].into());
+        assert_eq!(cache.get(URL, 60).await.unwrap(), PNG);
+        cache.keep_only(&HashSet::new());
+        assert!(cache.get(URL, 60).await.is_err());
     }
 
     #[tokio::test]

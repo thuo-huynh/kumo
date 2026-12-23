@@ -64,6 +64,18 @@ _Avoid_: Album đã lưu, followed album
 Artist của Catalog được người dùng theo dõi trong Library.
 _Avoid_: Artist đã lưu, subscribed artist
 
+**Download** (Bản tải):
+Âm thanh gốc của một Track mà người dùng chủ động tải về máy; chỉ mất khi người dùng xoá hoặc khi không còn danh sách nào giữ nó.
+_Avoid_: Song cache, offline copy
+
+**Keep offline** (Giữ offline):
+Giữ một playlist hay Album trên máy: Track vào danh sách thì được tải, ra khỏi danh sách thì Download bị xoá nếu không gì khác giữ.
+_Avoid_: Sync, pin
+
+**Song cache**:
+Chỗ Kumo tự giữ lại bài vừa phát trong một giới hạn dung lượng; đầy thì bỏ bài lâu chưa nghe nhất. Không bao giờ đụng tới Download.
+_Avoid_: Download, bộ nhớ tạm
+
 ### Phát nhạc
 
 **Player**:

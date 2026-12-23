@@ -7,6 +7,7 @@ import { useFollowedArtists, useLibraryMutation, usePlaylists, useSavedAlbums } 
 import { Grid } from "../components/Card";
 import { Cover } from "../components/Cover";
 import { updateSettings, useSettings } from "../stores/settings";
+import { DownloadsTab } from "../components/Downloads";
 import { DeleteDialog, NameDialog } from "../components/dialogs";
 import { Upcoming } from "../components/Upcoming";
 import { RulePlaylists } from "../components/RuleEditor";
@@ -196,7 +197,7 @@ function Artists() {
   );
 }
 
-const TABS = { playlists: Playlists, albums: Albums, artists: Artists, rules: RulePlaylists };
+const TABS = { playlists: Playlists, albums: Albums, artists: Artists, rules: RulePlaylists, downloads: DownloadsTab };
 
 export default function Library() {
   const { t } = useTranslation();

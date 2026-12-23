@@ -51,8 +51,15 @@ pub fn import_choose(
 }
 
 #[tauri::command]
-pub fn import_save(state: State<AppState>, id: String, name: String) -> Result<Playlist> {
-    state.library.save_import(&id, &name)
+pub fn import_save(
+    app: tauri::AppHandle,
+    state: State<AppState>,
+    id: String,
+    name: String,
+) -> Result<Playlist> {
+    let saved = state.library.save_import(&id, &name)?;
+    crate::download_commands::library_changed(&app);
+    Ok(saved)
 }
 
 #[tauri::command]
