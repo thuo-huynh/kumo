@@ -52,7 +52,7 @@ function Playlists() {
               )}
               <span className="min-w-0">
                 <span className="block truncate font-semibold">{p.isLiked ? t("library.liked") : p.name}</span>
-                <span className="block text-[13px] text-fg-tertiary">{t("track.count", { count: p.trackCount })}</span>
+                <span className="block text-[13px] text-fg-secondary">{t("track.count", { count: p.trackCount })}</span>
               </span>
             </Link>
             {!p.isLiked && (
@@ -162,7 +162,7 @@ function Saved<T extends CatalogItem>({
                 <Cover url={item.thumbnailUrl} size={40} alt="" kind={item.type === "artist" ? "artist" : "album"} />
                 <span className="min-w-0">
                   <span className="block truncate font-semibold">{name(item)}</span>
-                  <span className="block truncate text-[13px] text-fg-tertiary">{creator(item)}</span>
+                  <span className="block truncate text-[13px] text-fg-secondary">{creator(item)}</span>
                 </span>
               </Link>
             </li>

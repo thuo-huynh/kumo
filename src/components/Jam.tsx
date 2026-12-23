@@ -49,7 +49,7 @@ export function JamSettings() {
         </p>
         {jam.invite && (
           <>
-            <p className="text-[13px] text-fg-tertiary">{t("jam.invite")}</p>
+            <p className="text-[13px] text-fg-secondary">{t("jam.invite")}</p>
             <p className="font-mono text-[11px] break-all select-text">{jam.invite.link}</p>
             <button
               type="button"
@@ -83,7 +83,7 @@ export function JamSettings() {
   return (
     <div className="mt-3 flex max-w-xl flex-col items-start gap-3">
       <BlendResult />
-      <p className="text-[13px] text-fg-tertiary">{t("jam.about")}</p>
+      <p className="text-[13px] text-fg-secondary">{t("jam.about")}</p>
       <input
         aria-label={t("jam.name")}
         placeholder={t("jam.name")}

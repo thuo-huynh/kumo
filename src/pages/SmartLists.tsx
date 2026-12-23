@@ -61,7 +61,7 @@ export default function SmartLists() {
                 <span>
                   <span className="block font-semibold">{card.name}</span>
                   {card.count !== null && (
-                    <span className="block text-[13px] text-fg-tertiary">{t("track.count", { count: card.count })}</span>
+                    <span className="block text-[13px] text-fg-secondary">{t("track.count", { count: card.count })}</span>
                   )}
                 </span>
               </Link>

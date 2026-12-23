@@ -69,7 +69,7 @@ export default function Radio() {
           </li>
         ))}
       </ul>
-      {full && <p className="text-[13px] text-fg-tertiary">{t("radio.full", { max: MAX_SEEDS })}</p>}
+      {full && <p className="text-[13px] text-fg-secondary">{t("radio.full", { max: MAX_SEEDS })}</p>}
 
       <form
         className="mt-3 flex max-w-xl flex-wrap gap-2"
@@ -147,7 +147,7 @@ export default function Radio() {
         />
         {t("radio.discover")}
       </label>
-      <p className="text-[13px] text-fg-tertiary">{t("radio.percentNew", { percent })}</p>
+      <p className="text-[13px] text-fg-secondary">{t("radio.percentNew", { percent })}</p>
 
       <button
         type="button"

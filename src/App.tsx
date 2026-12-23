@@ -79,7 +79,7 @@ export function Shell() {
     if (playbackError) toast(failureText(playbackError, currentTrack(usePlayer.getState().queue)), "error");
   }, [playbackError]);
   return (
-    <div className="relative flex h-full flex-col bg-bg-base">
+    <div className="relative flex h-full flex-col">
       {mini && <MiniPlayer size={mini} />}
       {nowPlaying && !mini && <NowPlaying />}
       {/* Covered by Now Playing, so out of the tab order while it is open. */}

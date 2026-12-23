@@ -31,7 +31,7 @@ export function Premium() {
 
   return (
     <div className="max-w-xl">
-      <p className="mt-3 text-[13px] text-fg-tertiary">{t("premium.about")}</p>
+      <p className="mt-3 text-[13px] text-fg-secondary">{t("premium.about")}</p>
       <label className="mt-3 flex items-center gap-2">
         <input
           type="checkbox"
@@ -55,7 +55,7 @@ export function Premium() {
           >
             {t(status.signedIn ? "premium.signOut" : "premium.signIn")}
           </button>
-          {waiting && !status.signedIn && <p className="mt-2 text-[13px] text-fg-tertiary">{t("premium.waiting")}</p>}
+          {waiting && !status.signedIn && <p className="mt-2 text-[13px] text-fg-secondary">{t("premium.waiting")}</p>}
         </>
       )}
     </div>

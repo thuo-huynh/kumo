@@ -75,7 +75,7 @@ export function MiniPlayer({ size }: { size: MiniSize }) {
             key={name}
             type="button"
             aria-pressed={size === name}
-            className={`rounded-control px-2 text-[11px] ${size === name ? "text-accent" : "text-fg-tertiary"}`}
+            className={`rounded-control px-2 text-[11px] ${size === name ? "text-accent" : "text-fg-secondary"}`}
             onClick={() => useUi.setState({ mini: name })}
           >
             {label}
@@ -103,7 +103,7 @@ export function MiniPlayer({ size }: { size: MiniSize }) {
           )}
           <div data-tauri-drag-region="deep" className={`min-w-0 ${size === "strip" ? "flex-1" : "max-w-full text-center"}`}>
             <div className="truncate font-semibold">{track?.title ?? t("player.empty")}</div>
-            <div className="truncate text-[12px] text-fg-tertiary">{track?.artists.join(", ")}</div>
+            <div className="truncate text-[12px] text-fg-secondary">{track?.artists.join(", ")}</div>
           </div>
           <Transport />
           {size !== "strip" && <Progress />}

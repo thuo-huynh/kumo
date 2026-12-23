@@ -38,7 +38,7 @@ export function RemoteSettings() {
         />
         {t("remote.enable")}
       </label>
-      <p className="mt-1 text-[13px] text-fg-tertiary">{t("remote.warning")}</p>
+      <p className="mt-1 text-[13px] text-fg-secondary">{t("remote.warning")}</p>
       {enabled && status && (
         <>
           {pairing ? (
@@ -73,12 +73,12 @@ export function RemoteSettings() {
             </button>
           )}
           <h3 className="mt-4 mb-1 font-semibold">{t("remote.devices")}</h3>
-          {status.devices.length === 0 && <p className="text-[13px] text-fg-tertiary">{t("remote.none")}</p>}
+          {status.devices.length === 0 && <p className="text-[13px] text-fg-secondary">{t("remote.none")}</p>}
           {status.devices.map((device) => (
             <div key={device.id} className="flex h-10 items-center justify-between gap-3">
               <span className="min-w-0 truncate">
                 {device.name}
-                <span className="ml-2 text-[13px] text-fg-tertiary">
+                <span className="ml-2 text-[13px] text-fg-secondary">
                   {device.connected
                     ? t("remote.connected")
                     : t("remote.lastSeen", { date: new Date(device.lastSeen).toLocaleDateString(i18n.language) })}

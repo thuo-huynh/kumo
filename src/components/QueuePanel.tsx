@@ -88,7 +88,7 @@ export function QueuePanel() {
     <aside
       aria-label={t("player.queue")}
       data-scroll
-      className={`w-80 shrink-0 overflow-y-auto border-l border-hairline-subtle bg-bg-raised p-3 ${over ? "outline-2 -outline-offset-2 outline-accent" : ""}`}
+      className={`w-80 shrink-0 overflow-y-auto border-l border-hairline-subtle p-3 ${over ? "outline-2 -outline-offset-2 outline-accent" : ""}`}
       {...drop}
       onKeyDown={(e) => e.key === "Escape" && useUi.setState({ queueOpen: false })}
     >
@@ -133,7 +133,7 @@ export function QueuePanel() {
                 <Cover url={track.thumbnailUrl} size={40} alt="" />
                 <span className="min-w-0">
                   <span className={`block truncate ${current ? "text-accent" : ""}`}>{track.title}</span>
-                  <span className="block truncate text-[12px] text-fg-tertiary">{track.artists.join(", ")}</span>
+                  <span className="block truncate text-[12px] text-fg-secondary">{track.artists.join(", ")}</span>
                 </span>
               </button>
               {track.suggested && <SuggestedMark />}

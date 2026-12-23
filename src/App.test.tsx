@@ -4,11 +4,12 @@ import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Providers, routes } from "./App";
 import { api, ApiError, DEFAULT_SETTINGS, toApiError, type Settings, type Track } from "./lib/api";
+import { contrast } from "./lib/color";
 import i18n from "./lib/i18n";
 import { useJam } from "./player/jam";
 import { useRemoteOutput } from "./player/remote";
 import { usePlayer, useProgress } from "./player/store";
-import { updateSettings, useSettings } from "./stores/settings";
+import { loadSettings, updateSettings, useSettings } from "./stores/settings";
 import { useUi } from "./stores/ui";
 import { emptyQueue } from "./lib/queue";
 
@@ -344,7 +345,7 @@ describe("Settings", () => {
     fireEvent.click(screen.getByRole("radio", { name: "Tiếng Việt" }));
     expect(await screen.findByRole("heading", { name: "Cài đặt" })).toBeInTheDocument();
     expect(called("settings_set").at(-1)).toEqual({
-      settings: { ...DEFAULT_SETTINGS, language: "vi", theme: "system", accentMode: "fixed", welcomed: true },
+      settings: { ...DEFAULT_SETTINGS, language: "vi", theme: "system", accentMode: "fixed", welcomed: true, windowColor: "#0C0B0A" },
     });
   });
 
@@ -366,15 +367,16 @@ describe("Settings", () => {
     expect(toggle).not.toBeChecked();
   });
 
-  it("derives the Accent from the cover and returns to Sky when fixed", async () => {
+  it("derives the Accent from the cover and returns to the Theme's", async () => {
     replies.accent_from_cover = { base: "#ff0000" };
     open("/settings");
     act(() => usePlayer.setState({ queue: { ...emptyQueue(), items: [{ ...track("a"), thumbnailUrl: "c" }], order: [0] } }));
     fireEvent.click(await screen.findByRole("radio", { name: "From cover art" }));
     const accent = () => document.documentElement.style.getPropertyValue("--k-accent-base");
-    await vi.waitFor(() => expect(accent()).toBe("#ff0000"));
-    fireEvent.click(screen.getByRole("radio", { name: "Fixed (Sky)" }));
-    expect(accent()).toBe("");
+    await vi.waitFor(() => expect(accent()).toMatch(/^#f8/));
+    expect(contrast(accent(), "#0C0B0A")).toBeGreaterThan(4.5);
+    fireEvent.click(screen.getByRole("radio", { name: "The Theme's" }));
+    expect(accent()).toBe("#DDFF47");
   });
 });
 
@@ -564,15 +566,42 @@ describe("Keyboard, Command palette and Mini player", () => {
 describe("Themes and personalization", () => {
   it("applies a preset and rejects a broken theme file", async () => {
     open("/settings");
-    fireEvent.click(await button("Kuzey"));
+    fireEvent.click(await button("Nord"));
     expect(document.documentElement.style.getPropertyValue("--k-bg-base")).toBe("#2E3440");
     fireEvent.change(screen.getByLabelText("Import theme", { selector: "input" }), {
       target: { files: [{ text: async () => '{"name":"x","base":"dark","keys":{"accent":"url(x)"}}' }] },
     });
     await vi.waitFor(() => expect(useUi.getState().toasts.at(-1)?.text).toBe("That theme file is not valid."));
     expect(document.documentElement.style.getPropertyValue("--k-bg-base")).toBe("#2E3440");
-    fireEvent.click(await button("Default"));
-    expect(document.documentElement.style.getPropertyValue("--k-bg-base")).toBe("");
+    fireEvent.click(await button("Paper"));
+    expect(document.documentElement.dataset.theme).toBe("light");
+    fireEvent.click(screen.getByRole("radio", { name: "Dark" }));
+    expect(document.documentElement.style.getPropertyValue("--k-bg-base")).toBe("#2E3440");
+  });
+
+  it("wears the chosen dark or light Theme as Windows switches", async () => {
+    let isDark = true;
+    const changed = new Set<() => void>();
+    vi.stubGlobal("matchMedia", () => ({
+      get matches() {
+        return isDark;
+      },
+      addEventListener: (_: string, f: () => void) => changed.add(f),
+      removeEventListener: (_: string, f: () => void) => changed.delete(f),
+    }));
+    replies.settings_get = { ...DEFAULT_SETTINGS, language: "en", theme: "system", darkTheme: "nord", lightTheme: "snow", welcomed: true };
+    await act(loadSettings);
+    const background = () => document.documentElement.style.getPropertyValue("--k-bg-base");
+    expect(background()).toBe("#2E3440");
+    isDark = false;
+    act(() => changed.forEach((f) => f()));
+    expect(background()).toBe("#ECEFF4");
+    // Choosing a dark Theme now fills its place without leaving the light one.
+    open("/settings");
+    fireEvent.click(await button("Dusk"));
+    expect(background()).toBe("#ECEFF4");
+    expect(useSettings.getState()).toMatchObject({ theme: "system", darkTheme: "dusk", lightTheme: "snow" });
+    vi.unstubAllGlobals();
   });
 
   it("hides a Home shelf and pins an Album", async () => {

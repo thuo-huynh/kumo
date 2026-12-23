@@ -28,10 +28,10 @@ function Devices({ close }: { close: () => void }) {
 
   return (
     <>
-      <p className="mt-1 text-[13px] text-fg-tertiary">{t("cast.about")}</p>
+      <p className="mt-1 text-[13px] text-fg-secondary">{t("cast.about")}</p>
       <div className="mt-3 max-h-72 overflow-y-auto" aria-live="polite">
-        {devices === null && <p className="text-[13px] text-fg-tertiary">{t("cast.searching")}</p>}
-        {devices?.length === 0 && <p className="text-[13px] text-fg-tertiary">{t("cast.none")}</p>}
+        {devices === null && <p className="text-[13px] text-fg-secondary">{t("cast.searching")}</p>}
+        {devices?.length === 0 && <p className="text-[13px] text-fg-secondary">{t("cast.none")}</p>}
         {devices?.map((device) => (
           <button
             key={device.id}
@@ -41,7 +41,7 @@ function Devices({ close }: { close: () => void }) {
             onClick={() => void cast.start(device).then(() => useCast.getState().name !== null && close())}
           >
             <span className="min-w-0 truncate">{device.name}</span>
-            <span className="shrink-0 text-[13px] text-fg-tertiary">
+            <span className="shrink-0 text-[13px] text-fg-secondary">
               {connecting === device.id ? t("cast.connecting") : t(`cast.kind.${device.kind}`)}
             </span>
           </button>
@@ -97,7 +97,7 @@ export function CastBanner() {
     >
       {name !== null ? (
         <>
-          {unapplied && <span className="text-[13px] text-fg-tertiary">{t("cast.noSpeed")}</span>}
+          {unapplied && <span className="text-[13px] text-fg-secondary">{t("cast.noSpeed")}</span>}
           <span className="text-[13px] text-accent">{t("cast.playingOn", { name })}</span>
           <button type="button" className={secondaryButton} onClick={cast.stop}>
             {t("cast.stop")}

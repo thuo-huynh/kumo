@@ -52,7 +52,7 @@ function Groups({ groups }: { groups: [string, LocalFile[]][] }) {
             onClick={() => setParams((p) => ({ ...Object.fromEntries(p), name }))}
           >
             <span className="min-w-0 flex-1 truncate font-semibold">{name}</span>
-            <span className="text-[13px] text-fg-tertiary">{t("track.count", { count: files.length })}</span>
+            <span className="text-[13px] text-fg-secondary">{t("track.count", { count: files.length })}</span>
           </button>
         </li>
       ))}
@@ -100,7 +100,7 @@ export default function Local() {
   return (
     <>
       <PageTitle>{t("local.title")}</PageTitle>
-      <p className="mt-1 max-w-xl text-[13px] text-fg-tertiary">{t("local.about")}</p>
+      <p className="mt-1 max-w-xl text-[13px] text-fg-secondary">{t("local.about")}</p>
       <div className="my-4 flex flex-wrap items-center gap-2">
         <button
           type="button"
@@ -138,7 +138,7 @@ export default function Local() {
       {broken.length > 0 && (
         <details className="mt-2 text-[13px]">
           <summary className="text-status-error">{t("local.broken", { count: broken.length })}</summary>
-          <ul className="mt-1 max-h-48 overflow-y-auto text-fg-tertiary select-text">
+          <ul className="mt-1 max-h-48 overflow-y-auto text-fg-secondary select-text">
             {broken.map((f) => (
               <li key={f.path}>
                 <span className="font-mono">{f.path}</span> {f.error}

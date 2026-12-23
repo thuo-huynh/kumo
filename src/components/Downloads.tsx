@@ -37,7 +37,7 @@ export function DownloadMark({ track }: { track: Track }) {
   const { t } = useTranslation();
   const download = useDownloads((s) => s.downloads[track.videoId]);
   const stuck = useDownloads((s) => needsNetwork(track, s));
-  const mark = (label: string, icon: React.ReactNode, tone = "text-fg-tertiary") => (
+  const mark = (label: string, icon: React.ReactNode, tone = "text-fg-secondary") => (
     <span role="img" aria-label={label} title={label} className={`shrink-0 ${tone}`}>
       {icon}
     </span>
@@ -80,7 +80,7 @@ export function KeepButton({ owner, name, tracks }: { owner: string; name: strin
       {kept ? <DownloadedIcon className="size-3.5" /> : <DownloadIcon className="size-3.5" />}
       {t(kept ? "downloads.kept" : "downloads.keep")}
       {kept && done < wanted.length && (
-        <span className="text-fg-tertiary">{t("downloads.progress", { done, total: wanted.length })}</span>
+        <span className="text-fg-secondary">{t("downloads.progress", { done, total: wanted.length })}</span>
       )}
     </button>
   );
@@ -106,10 +106,10 @@ function Unfinished({ download }: { download: Download }) {
   return (
     <li className="flex h-12 items-center gap-3 px-2">
       <span className="min-w-0 flex-1 truncate">
-        {track.title} <span className="text-fg-tertiary">{track.artists.join(", ")}</span>
+        {track.title} <span className="text-fg-secondary">{track.artists.join(", ")}</span>
       </span>
       <span
-        className={`text-[13px] ${failed ? "text-status-error" : "text-fg-tertiary"}`}
+        className={`text-[13px] ${failed ? "text-status-error" : "text-fg-secondary"}`}
         title={download.error ?? undefined}
       >
         {failed
@@ -208,7 +208,7 @@ export function DownloadSettings() {
       <p className="mt-3 text-fg-secondary">
         {t("downloads.folder")}: <span className="font-mono text-[12px]">{usage?.dir ?? dir}</span>
       </p>
-      <p className="text-[13px] text-fg-tertiary">{t("downloads.folderHint")}</p>
+      <p className="text-[13px] text-fg-secondary">{t("downloads.folderHint")}</p>
       <div className="mt-2 flex flex-wrap gap-2">
         <button type="button" className={secondaryButton} onClick={() => void act(choose())}>
           {t("downloads.choose")}
@@ -267,7 +267,7 @@ export function DownloadSettings() {
           {t("downloads.clearCache")}
         </button>
       </label>
-      <p className="mt-1 text-[13px] text-fg-tertiary">{t("downloads.cacheHint")}</p>
+      <p className="mt-1 text-[13px] text-fg-secondary">{t("downloads.cacheHint")}</p>
     </div>
   );
 }

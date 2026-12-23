@@ -201,7 +201,7 @@ export function RulePlaylists() {
   const [creating, setCreating] = useState(false);
   return (
     <>
-      <p className="mt-4 text-[13px] text-fg-tertiary">{t("rules.hint")}</p>
+      <p className="mt-4 text-[13px] text-fg-secondary">{t("rules.hint")}</p>
       <button type="button" className={`${primaryButton} my-4`} onClick={() => setCreating(true)}>
         {t("rules.new")}
       </button>

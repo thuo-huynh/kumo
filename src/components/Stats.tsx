@@ -25,7 +25,7 @@ export function Totals({ stats }: { stats: Stats }) {
     <dl className="my-5 flex flex-wrap gap-3">
       {tiles.map(([label, value]) => (
         <div key={label} className="min-w-48 rounded-surface border border-hairline-subtle bg-bg-raised px-5 py-4">
-          <dt className="text-[12px] text-fg-tertiary">{label}</dt>
+          <dt className="text-[12px] text-fg-secondary">{label}</dt>
           <dd className="font-display text-[28px] font-extrabold">{value}</dd>
         </div>
       ))}
@@ -39,13 +39,13 @@ function Line({ rank, cover, title, sub, plays }: { rank: number; cover?: React.
   const { t } = useTranslation();
   return (
     <>
-      <span className="w-6 shrink-0 text-center font-mono text-[12px] text-fg-tertiary">{rank}</span>
+      <span className="w-6 shrink-0 text-center font-mono text-[12px] text-fg-secondary">{rank}</span>
       {cover}
       <span className="min-w-0 flex-1">
         <span className="block truncate font-semibold">{title}</span>
-        {sub && <span className="block truncate text-[13px] text-fg-tertiary">{sub}</span>}
+        {sub && <span className="block truncate text-[13px] text-fg-secondary">{sub}</span>}
       </span>
-      <span className="shrink-0 font-mono text-[12px] text-fg-tertiary">{t("stats.times", { count: plays })}</span>
+      <span className="shrink-0 font-mono text-[12px] text-fg-secondary">{t("stats.times", { count: plays })}</span>
     </>
   );
 }
@@ -140,7 +140,7 @@ export function Heatmap({ values }: { values: number[][] }) {
           <tr>
             <td className="w-10" />
             {Array.from({ length: 24 }, (_, h) => (
-              <th key={h} scope="col" className="text-left font-mono text-[10px] font-normal text-fg-tertiary">
+              <th key={h} scope="col" className="text-left font-mono text-[10px] font-normal text-fg-secondary">
                 <span className={h % 6 ? "sr-only" : ""}>{h}</span>
               </th>
             ))}
@@ -149,7 +149,7 @@ export function Heatmap({ values }: { values: number[][] }) {
         <tbody>
           {values.map((hours, day) => (
             <tr key={days[day]}>
-              <th scope="row" className="text-left text-[11px] font-normal text-fg-tertiary">
+              <th scope="row" className="text-left text-[11px] font-normal text-fg-secondary">
                 {days[day]}
               </th>
               {hours.map((value, h) => (
@@ -164,7 +164,7 @@ export function Heatmap({ values }: { values: number[][] }) {
           ))}
         </tbody>
       </table>
-      <div className="mt-2 flex items-center justify-end gap-1 text-[11px] text-fg-tertiary" aria-hidden>
+      <div className="mt-2 flex items-center justify-end gap-1 text-[11px] text-fg-secondary" aria-hidden>
         {t("stats.less")}
         {[0.25, 0.5, 0.75, 1].map((part) => (
           <span key={part} className="size-3 rounded-[3px] bg-accent" style={shade(part * max)} />

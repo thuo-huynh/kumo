@@ -93,7 +93,7 @@ export function Visualizer({ onClose }: { onClose: () => void }) {
       const { clientWidth: width, clientHeight: height } = element;
       if (element.width !== width) element.width = width;
       if (element.height !== height) element.height = height;
-      const color = getComputedStyle(element).getPropertyValue("--k-accent-base").trim() || "#7cd4ff";
+      const color = getComputedStyle(element).getPropertyValue("--k-accent-base").trim();
       // Without motion, a still shape.
       const shown = reduced ? Array.from({ length: 48 }, (_, i) => 0.45 - i * 0.006) : bands.current;
       draw(ctx, style, shown, { width, height, color, time: reduced ? 0 : performance.now() / 1000 });
@@ -146,7 +146,7 @@ export function Visualizer({ onClose }: { onClose: () => void }) {
           <CloseIcon className="size-4" />
         </IconButton>
       </div>
-      {note && <p className="px-3 text-center text-[13px] text-fg-tertiary">{t(`visualizer.${note}`)}</p>}
+      {note && <p className="px-3 text-center text-[13px] text-fg-secondary">{t(`visualizer.${note}`)}</p>}
       <canvas ref={canvas} aria-hidden className="min-h-0 w-full flex-1" />
       <p className="truncate p-6 text-center text-fg-secondary">
         {track ? `${track.title} — ${track.artists.join(", ")}` : t("player.empty")}

@@ -82,7 +82,7 @@ export function Scrobbling() {
   const [token, setToken] = useState("");
   return (
     <section aria-label="ListenBrainz" className="mt-3 max-w-xl">
-      <p className="text-[13px] text-fg-tertiary">{t("scrobble.about")}</p>
+      <p className="text-[13px] text-fg-secondary">{t("scrobble.about")}</p>
       {status && !status.supported && <p className="mt-3">{t("scrobble.needsWindows")}</p>}
       {status?.supported && status.userName === null && (
         <form
@@ -115,7 +115,7 @@ export function LastFm() {
   const [asked, setAsked] = useState(false);
   return (
     <section aria-label="Last.fm" className="mt-3 max-w-xl">
-      <p className="text-[13px] text-fg-tertiary">{t("scrobble.lastfmAbout")}</p>
+      <p className="text-[13px] text-fg-secondary">{t("scrobble.lastfmAbout")}</p>
       <button
         type="button"
         className="mt-1 text-[13px] text-accent hover:underline"

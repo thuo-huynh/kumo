@@ -31,5 +31,5 @@ export function Empty({ text }: { text: string }) {
 
 export function StaleNotice() {
   const { t } = useTranslation();
-  return <p className="mb-3 text-[12px] text-fg-tertiary">{t("state.stale")}</p>;
+  return <p className="mb-3 text-[12px] text-fg-secondary">{t("state.stale")}</p>;
 }

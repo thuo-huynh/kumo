@@ -95,14 +95,14 @@ export function Sidebar() {
     <aside
       ref={aside}
       style={{ width }}
-      className={`relative flex shrink-0 flex-col gap-4 border-r border-hairline-subtle bg-bg-raised pt-6 ${rail ? "px-2" : "px-4"}`}
+      className={`relative flex shrink-0 flex-col gap-4 border-r border-hairline-subtle pt-6 ${rail ? "px-2" : "px-4"}`}
     >
       <div className="flex items-center gap-2.5">
         <img src={markUrl} alt="" className="h-9 w-9" />
         {!rail && (
           <div>
             <div className="font-display text-[22px] leading-none font-extrabold tracking-[-0.02em]">Kumo</div>
-            <div className="mt-1 font-mono text-[9px] tracking-[0.14em] text-fg-tertiary uppercase">{t("app.tagline")}</div>
+            <div className="mt-1 font-mono text-[9px] tracking-[0.14em] text-fg-secondary uppercase">{t("app.tagline")}</div>
           </div>
         )}
       </div>

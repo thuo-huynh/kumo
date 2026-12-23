@@ -67,7 +67,7 @@ function ImportHistory() {
       <button type="button" className={secondaryButton} disabled={busy} onClick={() => void bringIn()}>
         {t(busy ? "history.importing" : "history.import")}
       </button>
-      <p className="mt-1 max-w-xl text-[13px] text-fg-tertiary">{t("history.importHint")}</p>
+      <p className="mt-1 max-w-xl text-[13px] text-fg-secondary">{t("history.importHint")}</p>
     </div>
   );
 }
@@ -111,7 +111,7 @@ export function HistorySettings() {
         />
         {t("history.private")}
       </label>
-      <p className="mt-1 max-w-xl text-[13px] text-fg-tertiary">{t("history.privateHint")}</p>
+      <p className="mt-1 max-w-xl text-[13px] text-fg-secondary">{t("history.privateHint")}</p>
       <div className="mt-3 flex flex-wrap items-center gap-3">
         {date(t("history.from"), from, setFrom)}
         {date(t("history.to"), to, setTo)}

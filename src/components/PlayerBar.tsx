@@ -76,7 +76,7 @@ export function Progress() {
     );
   }
   return (
-    <div className="flex w-full items-center gap-2 font-mono text-[11px] text-fg-tertiary">
+    <div className="flex w-full items-center gap-2 font-mono text-[11px] text-fg-secondary">
       <span className="w-10 text-right">{formatTime(shown)}</span>
       <Bar
         label={t("player.seek")}
@@ -149,7 +149,7 @@ export function PlayerBar() {
   const player = usePlayer.getState();
 
   return (
-    <footer className="flex h-[88px] shrink-0 items-center gap-4 border-t border-hairline-subtle bg-bg-raised px-5">
+    <footer className="flex h-[88px] shrink-0 items-center gap-4 border-t border-hairline-subtle px-5">
       <div className="flex min-w-0 flex-1 items-center gap-3">
         {track ? (
           <button
@@ -170,7 +170,7 @@ export function PlayerBar() {
               {failureText(error, track)}
             </div>
           ) : (
-            <div className="truncate text-[13px] text-fg-tertiary">
+            <div className="truncate text-[13px] text-fg-secondary">
               {status === "loading" ? t("player.loading") : track?.artists.join(", ") || "—"}
             </div>
           )}

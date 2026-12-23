@@ -52,7 +52,7 @@ function Words({ words, offsetMs }: { words: NonNullable<LyricLine["words"]>; of
     return () => timers.forEach(clearTimeout);
   }, [words, offsetMs, position, playing]);
   return words.map((word, i) => (
-    <span key={i} className={i <= sung ? "text-accent" : "text-fg-tertiary"}>
+    <span key={i} className={i <= sung ? "text-accent" : "text-fg-secondary"}>
       {word.text}
     </span>
   ));
@@ -99,7 +99,7 @@ function Synced({
               line.voice === "second" ? "text-right" : karaoke ? "text-center" : "text-left"
             } ${line.voice === "background" ? "text-[0.7em]" : ""} ${
               picked?.includes(i) ? "bg-overlay-selected" : ""
-            } ${i === active ? "text-accent" : "text-fg-tertiary"}`}
+            } ${i === active ? "text-accent" : "text-fg-secondary"}`}
             onClick={() =>
               picked ? onPick(i) : usePlayer.getState().seek(Math.max(line.timeMs + lyrics.offsetMs, 0) / 1000)
             }
@@ -262,7 +262,7 @@ export function LyricsPanel({
                 >
                   −0.5s
                 </button>
-                <span className="font-mono text-[12px] text-fg-tertiary">
+                <span className="font-mono text-[12px] text-fg-secondary">
                   {t("lyrics.offset", {
                     value: (data.offsetMs / 1000).toFixed(1),
                   })}

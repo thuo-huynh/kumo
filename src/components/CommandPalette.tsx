@@ -113,7 +113,7 @@ function Palette() {
             onClick={() => choose(entry)}
           >
             <span className="truncate">{entry.label}</span>
-            <span className="shrink-0 text-[12px] text-fg-tertiary">{entry.hint}</span>
+            <span className="shrink-0 text-[12px] text-fg-secondary">{entry.hint}</span>
           </li>
         ))}
       </ul>

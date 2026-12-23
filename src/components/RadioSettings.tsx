@@ -27,7 +27,7 @@ export function RadioSettings() {
       >
         {t("radio.resetTaste")}
       </button>
-      <p className="mt-2 text-[13px] text-fg-tertiary">{t("radio.resetHint")}</p>
+      <p className="mt-2 text-[13px] text-fg-secondary">{t("radio.resetHint")}</p>
     </div>
   );
 }

@@ -24,15 +24,15 @@ export async function yearCard(stats: Stats, labels: CardLabels): Promise<Uint8A
 
   const style = getComputedStyle(document.documentElement);
   const font = style.getPropertyValue("--k-font-ui") || "sans-serif";
-  const accent = style.getPropertyValue("--k-accent-base") || "#7cd4ff";
-  context.fillStyle = "#0b0e12";
+  const accent = style.getPropertyValue("--k-accent-base");
+  context.fillStyle = style.getPropertyValue("--k-bg-base");
   context.fillRect(0, 0, SIZE, SIZE);
   context.globalAlpha = 0.18;
   context.fillStyle = accent;
   context.fillRect(0, 0, SIZE, SIZE);
   context.globalAlpha = 1;
 
-  const text = (value: string, x: number, y: number, size: number, weight: number, color = "#ffffff", width = SIZE - x - PAD) => {
+  const text = (value: string, x: number, y: number, size: number, weight: number, color = style.getPropertyValue("--k-fg-primary"), width = SIZE - x - PAD) => {
     context.font = `${weight} ${size}px ${font}`;
     context.fillStyle = color;
     context.fillText(value, x, y, width);

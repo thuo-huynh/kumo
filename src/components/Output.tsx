@@ -39,7 +39,7 @@ export function OutputSettings() {
   const save = (change: Partial<Settings>) =>
     updateSettings(change).catch((e) => toast(t(`error.${toApiError(e).code}`), "error"));
 
-  if (!native) return <p className="mt-2 max-w-xl text-[13px] text-fg-tertiary">{t("sound.nativeOnly")}</p>;
+  if (!native) return <p className="mt-2 max-w-xl text-[13px] text-fg-secondary">{t("sound.nativeOnly")}</p>;
   return (
     <div className="mt-4 flex max-w-xl flex-col items-start gap-3">
       <label className="flex max-w-full items-center gap-2">

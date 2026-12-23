@@ -1,7 +1,7 @@
 /** The only door to the Rust side. Components never call `invoke` themselves. */
 import { convertFileSrc, invoke, isTauri } from "@tauri-apps/api/core";
 import type { HomeLayout } from "./home";
-import type { Theme } from "./theme";
+import type { Corners, Glow, OwnTheme } from "./theme";
 
 export interface Track {
   videoId: string;
@@ -172,7 +172,24 @@ export interface Upcoming {
 export interface Settings {
   language: "vi" | "en";
   theme: "dark" | "light" | "system";
-  accentMode: "fixed" | "album";
+  /** "fixed" is the Theme's own, "custom" is `accentColor`. */
+  accentMode: "fixed" | "album" | "custom";
+  accentColor: string;
+  /** Ids; empty is the default dark or light Theme. */
+  darkTheme: string;
+  lightTheme: string;
+  /** The Themes the user made. */
+  themes: OwnTheme[];
+  glow: Glow;
+  corners: Corners;
+  /** Empty is Kumo's own. */
+  font: string;
+  seekStyle: "wave" | "line";
+  volumeStyle: "knob" | "bar";
+  edgeLight: boolean;
+  /** What the window is filled with before the page is drawn. */
+  windowColor: string;
+  sidebarMore: boolean;
   closeToTray: boolean;
   autostart: boolean;
   startHidden: boolean;
@@ -185,8 +202,9 @@ export interface Settings {
   globalHotkeys: boolean;
   /** Only the shortcuts changed from their defaults. */
   shortcuts: Partial<Record<string, string>>;
+  /** Both from before M5; `migrateSettings` moves them. */
   themePreset: string;
-  customTheme: Theme | null;
+  customTheme: unknown;
   uiScale: number;
   compact: boolean;
   sidebarCollapsed: boolean;
@@ -258,6 +276,18 @@ export const DEFAULT_SETTINGS: Settings = {
   language: "vi",
   theme: "dark",
   accentMode: "fixed",
+  accentColor: "",
+  darkTheme: "",
+  lightTheme: "",
+  themes: [],
+  glow: "medium",
+  corners: "slight",
+  font: "",
+  seekStyle: "wave",
+  volumeStyle: "knob",
+  edgeLight: false,
+  windowColor: "",
+  sidebarMore: false,
   closeToTray: false,
   autostart: false,
   startHidden: false,

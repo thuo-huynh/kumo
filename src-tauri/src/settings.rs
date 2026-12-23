@@ -25,9 +25,49 @@ pub enum Theme {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "lowercase")]
 pub enum AccentMode {
+    /// The Theme's own.
     #[default]
     Fixed,
     Album,
+    /// `accent_color`.
+    Custom,
+}
+
+/// How strongly the Theme's two glows tint the background.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum Glow {
+    Off,
+    Soft,
+    #[default]
+    Medium,
+    Strong,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum Corners {
+    Square,
+    #[default]
+    Slight,
+    Medium,
+    Round,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum SeekStyle {
+    #[default]
+    Wave,
+    Line,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum VolumeStyle {
+    #[default]
+    Knob,
+    Bar,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
@@ -71,9 +111,28 @@ pub struct Settings {
     pub global_hotkeys: bool,
     /// Keyboard shortcuts changed from their defaults, as the frontend names them.
     pub shortcuts: std::collections::BTreeMap<String, String>,
-    /// Theme preset id; empty for plain dark or light.
+    /// The dark and the light Theme in use, by id; empty is the default of each.
+    pub dark_theme: String,
+    pub light_theme: String,
+    /// The Themes the user made; the frontend validates them.
+    pub themes: Vec<Value>,
+    pub glow: Glow,
+    pub corners: Corners,
+    /// Empty is Kumo's own font.
+    pub font: String,
+    /// `#rrggbb`, for `AccentMode::Custom`.
+    pub accent_color: String,
+    pub seek_style: SeekStyle,
+    pub volume_style: VolumeStyle,
+    /// A glowing frame around the window while something plays.
+    pub edge_light: bool,
+    /// The background of the Theme last shown, for the window before its page is drawn.
+    pub window_color: String,
+    /// The links under "More" in the sidebar are showing.
+    pub sidebar_more: bool,
+    /// Before M5: a preset id and the one Theme of the user's own. Moved into the
+    /// fields above by the frontend, then left empty.
     pub theme_preset: String,
-    /// The user's own Theme; the frontend validates it.
     pub custom_theme: Option<Value>,
     /// Percent; 0 means 100.
     pub ui_scale: u16,

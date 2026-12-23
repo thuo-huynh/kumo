@@ -280,7 +280,7 @@ export function TrackList({
             <button
               type="button"
               aria-label={t("track.play", { title: track.title })}
-              className={`w-8 shrink-0 text-center font-mono text-[12px] ${playing ? "text-accent" : "text-fg-tertiary"}`}
+              className={`w-8 shrink-0 text-center font-mono text-[12px] ${playing ? "text-accent" : "text-fg-secondary"}`}
               onClick={(e) => {
                 e.stopPropagation();
                 play();
@@ -292,13 +292,13 @@ export function TrackList({
             <Cover url={track.thumbnailUrl} size={compact ? 32 : 40} alt={track.album?.title ?? track.title} />
             <div className="min-w-0 flex-[2]">
               <div className={`truncate font-semibold ${playing ? "text-accent" : ""}`}>{track.title}</div>
-              <div className="truncate text-[13px] text-fg-tertiary">{track.artists.join(", ")}</div>
+              <div className="truncate text-[13px] text-fg-secondary">{track.artists.join(", ")}</div>
             </div>
             {track.suggested && <SuggestedMark />}
             <DownloadMark track={track} />
             {/* Clicks on row controls must not also start playback. */}
             <div className="flex min-w-0 flex-1 items-center justify-end gap-1" onClick={(e) => e.stopPropagation()}>
-              <div className="min-w-0 flex-1 truncate text-[13px] text-fg-tertiary">
+              <div className="min-w-0 flex-1 truncate text-[13px] text-fg-secondary">
                 {track.album?.browseId ? (
                   <Link to={`/album/${track.album.browseId}`} className="hover:underline">
                     {track.album.title}
@@ -327,7 +327,7 @@ export function TrackList({
                 </IconButton>
               )}
               {isMusic(track.videoId) && <LikeButton track={track} liked={liked.has(track.videoId)} />}
-              <span className="w-12 text-right font-mono text-[12px] text-fg-tertiary">
+              <span className="w-12 text-right font-mono text-[12px] text-fg-secondary">
                 {track.durationSec ? formatTime(track.durationSec) : ""}
               </span>
               <TrackMenu track={track} />

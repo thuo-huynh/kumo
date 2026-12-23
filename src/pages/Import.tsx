@@ -135,8 +135,8 @@ export default function Import() {
   return (
     <>
       <PageTitle>{t("import.title")}</PageTitle>
-      <p className="mt-1 max-w-xl text-[13px] text-fg-tertiary">{t("import.hint")}</p>
-      <p className="mt-1 max-w-xl text-[13px] text-fg-tertiary">{t("import.spotifyHint")}</p>
+      <p className="mt-1 max-w-xl text-[13px] text-fg-secondary">{t("import.hint")}</p>
+      <p className="mt-1 max-w-xl text-[13px] text-fg-secondary">{t("import.spotifyHint")}</p>
       <div className="my-4 flex flex-wrap items-center gap-2">
         <label className={`${secondaryButton} cursor-pointer`}>
           {t("import.file")}
@@ -279,7 +279,7 @@ function Row({
       <Cover url={picked?.thumbnailUrl} size={40} alt="" />
       <span className="min-w-0 flex-1">
         <span className="block truncate">{item.title}</span>
-        <span className="block truncate text-[12px] text-fg-tertiary">{item.artists.join(", ")}</span>
+        <span className="block truncate text-[12px] text-fg-secondary">{item.artists.join(", ")}</span>
       </span>
       {item.candidates.length > 0 && (
         <select

@@ -79,12 +79,12 @@ export function Blocked() {
   return (
     <fieldset className="mt-4 max-w-md">
       <legend className="mb-1 font-semibold">{t("blocks.title")}</legend>
-      {blocks.length === 0 && <p className="text-[13px] text-fg-tertiary">{t("blocks.empty")}</p>}
+      {blocks.length === 0 && <p className="text-[13px] text-fg-secondary">{t("blocks.empty")}</p>}
       {blocks.map((block) => (
         <div key={`${block.kind}:${block.id}`} className="flex h-10 items-center justify-between gap-3">
           <span className="min-w-0 truncate">
             {block.name}
-            <span className="ml-2 text-[13px] text-fg-tertiary">
+            <span className="ml-2 text-[13px] text-fg-secondary">
               {block.until == null
                 ? t(`blocks.${block.kind}`)
                 : t("blocks.until", { date: new Date(block.until).toLocaleDateString(i18n.language) })}

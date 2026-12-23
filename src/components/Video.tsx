@@ -123,7 +123,7 @@ function MusicVideos({ track }: { track: Track }) {
   useEffect(() => {
     if (asked && sure) playInstead(track, sure);
   }, [asked, sure, track]);
-  if (isPending) return <p className="text-[13px] text-fg-tertiary">{t("video.looking")}</p>;
+  if (isPending) return <p className="text-[13px] text-fg-secondary">{t("video.looking")}</p>;
   if (sure) {
     return (
       <button type="button" className={secondaryButton} onClick={() => playInstead(track, sure)}>
@@ -131,10 +131,10 @@ function MusicVideos({ track }: { track: Track }) {
       </button>
     );
   }
-  if (!data?.others.length) return <p className="text-[13px] text-fg-tertiary">{t("video.none")}</p>;
+  if (!data?.others.length) return <p className="text-[13px] text-fg-secondary">{t("video.none")}</p>;
   return (
     <section aria-label={t("video.choose")} className="w-full text-left">
-      <h3 className="mb-1 text-[13px] text-fg-tertiary">{t("video.choose")}</h3>
+      <h3 className="mb-1 text-[13px] text-fg-secondary">{t("video.choose")}</h3>
       <ul className="max-h-48 overflow-y-auto">
         {data.others.map((other) => (
           <li key={other.videoId}>
@@ -145,9 +145,9 @@ function MusicVideos({ track }: { track: Track }) {
             >
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-[13px]">{other.title}</span>
-                <span className="block truncate text-[12px] text-fg-tertiary">{other.artists.join(", ")}</span>
+                <span className="block truncate text-[12px] text-fg-secondary">{other.artists.join(", ")}</span>
               </span>
-              <span className="font-mono text-[12px] text-fg-tertiary">
+              <span className="font-mono text-[12px] text-fg-secondary">
                 {other.durationSec > 0 && formatTime(other.durationSec)}
               </span>
             </button>
@@ -192,7 +192,7 @@ export function Watch({ track, size, small = false }: { track: Track; size: numb
       ) : (
         <Cover url={track.thumbnailUrl} size={size} alt={track.album?.title ?? track.title} />
       )}
-      {on && failed === id && <p className="text-[13px] text-fg-tertiary">{t("video.failed")}</p>}
+      {on && failed === id && <p className="text-[13px] text-fg-secondary">{t("video.failed")}</p>}
       {on && !small && !instead && moves === false && <MusicVideos key={track.videoId} track={track} />}
       {!small && back}
     </div>

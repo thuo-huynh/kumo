@@ -43,7 +43,7 @@ export function Equalizer() {
   return (
     <fieldset className="mt-6 max-w-xl" disabled={!native}>
       <legend className="mb-2 font-semibold">{t("equalizer.title")}</legend>
-      {!native && <p className="mb-2 text-[13px] text-fg-tertiary">{t("equalizer.unsupported")}</p>}
+      {!native && <p className="mb-2 text-[13px] text-fg-secondary">{t("equalizer.unsupported")}</p>}
       <label className={`flex items-center gap-2 ${native ? "" : "text-fg-disabled"}`}>
         <input
           type="checkbox"
@@ -82,7 +82,7 @@ export function Equalizer() {
       </label>
       <div className="mt-3 flex flex-col gap-1">
         {BANDS.map((band, i) => (
-          <label key={band} className="flex items-center gap-2 font-mono text-[11px] text-fg-tertiary">
+          <label key={band} className="flex items-center gap-2 font-mono text-[11px] text-fg-secondary">
             <span className="w-14 text-right">{hz(band)}</span>
             <input
               type="range"

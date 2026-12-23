@@ -44,7 +44,7 @@ export function ShowGrid({ shows }: { shows: (FoundShow | Show)[] }) {
         >
           <Cover url={show.coverUrl ?? undefined} size={160} alt="" />
           <span className="mt-2 block truncate font-semibold">{show.title}</span>
-          <span className="block truncate text-[13px] text-fg-tertiary">{show.author}</span>
+          <span className="block truncate text-[13px] text-fg-secondary">{show.author}</span>
         </button>
       ))}
     </div>

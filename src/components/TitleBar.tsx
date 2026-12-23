@@ -57,7 +57,7 @@ export function TitleBar() {
     // Above dialog overlays, and still clickable while a modal dialog is open.
     <header
       data-tauri-drag-region
-      className="pointer-events-auto relative z-60 flex h-(--k-size-title-bar-height) shrink-0 items-center justify-between border-b border-hairline-subtle bg-bg-raised pr-1.5 pl-(--k-size-title-bar-drag-area-inset)"
+      className="pointer-events-auto relative z-60 flex h-(--k-size-title-bar-height) shrink-0 items-center justify-between border-b border-hairline-subtle pr-1.5 pl-(--k-size-title-bar-drag-area-inset)"
     >
       {/* pointer-events-none lets drags on the logo reach the drag region. */}
       <div className="pointer-events-none flex items-center gap-2">

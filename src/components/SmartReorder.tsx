@@ -56,7 +56,7 @@ function Preview({ tracks, apply }: { tracks: Track[]; apply: (ordered: Track[])
   return (
     <>
       {unknown.length > 0 && (
-        <div className="mt-3 flex items-center gap-3 text-[13px] text-fg-tertiary">
+        <div className="mt-3 flex items-center gap-3 text-[13px] text-fg-secondary">
           <span className="flex-1">
             {running
               ? t("reorder.analysing", { done: progress.done, total: progress.total })
@@ -73,7 +73,7 @@ function Preview({ tracks, apply }: { tracks: Track[]; apply: (ordered: Track[])
           return (
             <li key={track.videoId} className="flex h-8 items-center gap-3">
               <span className="min-w-0 flex-1 truncate">{track.title}</span>
-              <span className="font-mono text-[11px] text-fg-tertiary">
+              <span className="font-mono text-[11px] text-fg-secondary">
                 {[tone?.bpm != null && `${Math.round(tone.bpm)} BPM`, tone?.key != null && keyName(tone.key)]
                   .filter(Boolean)
                   .join(" · ") || "—"}

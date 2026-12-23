@@ -68,7 +68,7 @@ function LyricsOrder() {
   const order = useSettings((s) => s.lyricsOrder);
   return (
     <div className="mt-3 max-w-xl">
-      <p className="text-[13px] text-fg-tertiary">{t("lyricsOrder.about")}</p>
+      <p className="text-[13px] text-fg-secondary">{t("lyricsOrder.about")}</p>
       <select
         aria-label={t("lyricsOrder.title")}
         className="mt-3 h-9 rounded-control border border-hairline-control bg-bg-base px-2 text-[13px]"
@@ -103,7 +103,7 @@ function DiscordSettings() {
               onChange={(e) => void updateSettings({ discordAppId: e.target.value.replace(/\D/g, "") })}
             />
           </label>
-          <p className="mt-2 text-[13px] text-fg-tertiary">{t("discord.hint")}</p>
+          <p className="mt-2 text-[13px] text-fg-secondary">{t("discord.hint")}</p>
         </>
       )}
     </div>
@@ -248,7 +248,7 @@ export default function Settings() {
           ["native", t("settings.engineNative")],
         ]}
       />
-      <p className="mt-2 max-w-xl text-[13px] text-fg-tertiary">{t("settings.engineHint")}</p>
+      <p className="mt-2 max-w-xl text-[13px] text-fg-secondary">{t("settings.engineHint")}</p>
       <Toggle name="normalize" label={t("settings.normalize")} disabled={engine !== "native"} />
       <label className={`mt-4 flex items-center gap-2 ${engine === "native" ? "" : "text-fg-disabled"}`}>
         {t("settings.crossfade")}
@@ -320,7 +320,7 @@ export default function Settings() {
       <Group title={t("settings.about")} />
       <p className="mt-3 text-fg-secondary">Kumo {version}</p>
       <Updates />
-      <p className="max-w-xl text-[13px] text-fg-tertiary">{t("settings.credits")}</p>
+      <p className="max-w-xl text-[13px] text-fg-secondary">{t("settings.credits")}</p>
     </>
   );
 }

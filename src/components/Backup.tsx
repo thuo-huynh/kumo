@@ -37,7 +37,7 @@ export function Backup() {
 
   return (
     <div className="mt-3">
-      <p className="mb-2 max-w-xl text-[13px] text-fg-tertiary">{t("backup.hint")}</p>
+      <p className="mb-2 max-w-xl text-[13px] text-fg-secondary">{t("backup.hint")}</p>
       <div className="flex gap-2">
         <button
           type="button"

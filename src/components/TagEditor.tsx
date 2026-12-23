@@ -106,7 +106,7 @@ function Form({ file }: { file: LocalFile }) {
           />
         </label>
       ))}
-      <p className="truncate font-mono text-[11px] text-fg-tertiary" title={file.path}>
+      <p className="truncate font-mono text-[11px] text-fg-secondary" title={file.path}>
         {file.path}
       </p>
       <div className="flex justify-end gap-2">

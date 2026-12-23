@@ -54,7 +54,7 @@ export function Card({ item, tracks = [] }: { item: ShelfItem; tracks?: Track[] 
     <>
       {art}
       <span className="mt-2 block truncate font-semibold">{title}</span>
-      <span className="block truncate text-[13px] text-fg-tertiary">{sub}</span>
+      <span className="block truncate text-[13px] text-fg-secondary">{sub}</span>
     </>
   );
   const className = "block w-40 text-left";

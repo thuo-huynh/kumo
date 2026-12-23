@@ -101,7 +101,7 @@ export default function Audiobooks() {
   return (
     <>
       <PageTitle>{t("shows.books")}</PageTitle>
-      <p className="mt-1 text-[13px] text-fg-tertiary">{t("shows.booksAbout")}</p>
+      <p className="mt-1 text-[13px] text-fg-secondary">{t("shows.booksAbout")}</p>
       <form
         className="mt-4 flex flex-wrap gap-2"
         onSubmit={(e) => {

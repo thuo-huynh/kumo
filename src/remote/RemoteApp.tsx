@@ -143,7 +143,7 @@ export function RemoteApp({ connect = open }: { connect?: () => Socket }) {
         onError={report("error")}
       />
       {link !== "open" && (
-        <p role="status" className="text-[13px] text-fg-tertiary">
+        <p role="status" className="text-[13px] text-fg-secondary">
           {t(link === "lost" ? "remote.lost" : "remote.connecting")}
         </p>
       )}
@@ -159,9 +159,9 @@ export function RemoteApp({ connect = open }: { connect?: () => Socket }) {
       )}
       <div className="w-full text-center">
         <h1 className="truncate font-display text-[22px] font-bold">{track?.title ?? t("player.empty")}</h1>
-        <p className="truncate text-fg-tertiary">{track?.artists.join(", ")}</p>
+        <p className="truncate text-fg-secondary">{track?.artists.join(", ")}</p>
       </div>
-      <div className="flex w-full items-center gap-2 font-mono text-[11px] text-fg-tertiary">
+      <div className="flex w-full items-center gap-2 font-mono text-[11px] text-fg-secondary">
         <span className="w-10 text-right">{time(Math.min(position, state?.durationSec ?? 0))}</span>
         <input
           type="range"
@@ -223,7 +223,7 @@ export function RemoteApp({ connect = open }: { connect?: () => Socket }) {
           {t("remote.tapToPlay")}
         </button>
       )}
-      {output.elsewhere && <p className="text-[13px] text-fg-tertiary">{t("remote.elsewhere")}</p>}
+      {output.elsewhere && <p className="text-[13px] text-fg-secondary">{t("remote.elsewhere")}</p>}
       <button
         type="button"
         className={secondaryButton}
@@ -246,7 +246,7 @@ export function RemoteApp({ connect = open }: { connect?: () => Socket }) {
               onClick={() => command({ type: "jump", position: row.position })}
             >
               <span className="w-full truncate">{row.title}</span>
-              <span className="w-full truncate text-[13px] text-fg-tertiary">{row.artists.join(", ")}</span>
+              <span className="w-full truncate text-[13px] text-fg-secondary">{row.artists.join(", ")}</span>
             </button>
           ))}
         </section>

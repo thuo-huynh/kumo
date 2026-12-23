@@ -41,7 +41,7 @@ export function Spotify() {
 
   return (
     <div className="max-w-xl">
-      <p className="mt-3 text-[13px] text-fg-tertiary">{t("spotify.about")}</p>
+      <p className="mt-3 text-[13px] text-fg-secondary">{t("spotify.about")}</p>
       {status && !status.supported && <p className="mt-3">{t("spotify.needsWindows")}</p>}
       {status?.supported && status.signedIn && (
         <>
@@ -64,7 +64,7 @@ export function Spotify() {
               {t("spotify.signOut")}
             </button>
           </div>
-          <p role="status" className="mt-2 text-[13px] text-fg-tertiary">
+          <p role="status" className="mt-2 text-[13px] text-fg-secondary">
             {sync?.running && t("spotify.reading")}
             {!sync?.running &&
               sync?.syncedAt &&
@@ -74,7 +74,7 @@ export function Spotify() {
               })}
           </p>
           {!!sync?.skipped.length && (
-            <p className="mt-2 text-[13px] text-fg-tertiary">
+            <p className="mt-2 text-[13px] text-fg-secondary">
               {t("spotify.skipped", { names: sync.skipped.join(", ") })}
             </p>
           )}
@@ -95,10 +95,10 @@ export function Spotify() {
           >
             {t("spotify.signIn")}
           </button>
-          {busy === "window" && <p className="mt-2 text-[13px] text-fg-tertiary">{t("spotify.waiting")}</p>}
+          {busy === "window" && <p className="mt-2 text-[13px] text-fg-secondary">{t("spotify.waiting")}</p>}
           <details className="mt-3">
             <summary className="cursor-pointer text-[13px]">{t("spotify.orCookie")}</summary>
-            <p className="mt-2 text-[13px] text-fg-tertiary">{t("spotify.cookieHint")}</p>
+            <p className="mt-2 text-[13px] text-fg-secondary">{t("spotify.cookieHint")}</p>
             <form
               className="mt-2 flex gap-2"
               onSubmit={(e) => {

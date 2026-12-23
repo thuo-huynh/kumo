@@ -46,10 +46,10 @@ export function PartRow({ part, play }: { part: Part; play: () => void }) {
         <PlayIcon className="absolute inset-0 m-auto hidden size-4 rounded-full bg-overlay-scrim-heavy group-hover:block" />
       </button>
       <div className="min-w-0 flex-1">
-        <div className={`truncate font-semibold ${playing ? "text-accent" : heard?.played ? "text-fg-tertiary" : ""}`}>
+        <div className={`truncate font-semibold ${playing ? "text-accent" : heard?.played ? "text-fg-secondary" : ""}`}>
           {track.title}
         </div>
-        <div className="truncate text-[13px] text-fg-tertiary">{facts.filter(Boolean).join(" · ")}</div>
+        <div className="truncate text-[13px] text-fg-secondary">{facts.filter(Boolean).join(" · ")}</div>
       </div>
       <DownloadMark track={track} />
       <IconButton
@@ -159,7 +159,7 @@ function Timed({
             }`}
             onClick={() => seek(line.startSec)}
           >
-            <span className="w-12 shrink-0 font-mono text-[12px] leading-6 text-fg-tertiary">
+            <span className="w-12 shrink-0 font-mono text-[12px] leading-6 text-fg-secondary">
               {formatTime(line.startSec)}
             </span>
             <span>{line.text}</span>
@@ -263,7 +263,7 @@ export function SpokenPanel({ track }: { track: Track }) {
         {data && tab === "notes" && (
           <>
             {data.people.length > 0 && (
-              <p className="mb-3 text-[13px] text-fg-tertiary">
+              <p className="mb-3 text-[13px] text-fg-secondary">
                 {t("shows.people", { names: data.people.join(", ") })}
               </p>
             )}

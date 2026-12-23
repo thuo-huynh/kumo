@@ -40,7 +40,7 @@ function Row({ station, saved, place }: { station: Station; saved: boolean; plac
         </span>
         <span className="min-w-0">
           <span className={`block truncate font-semibold ${playing ? "text-accent" : ""}`}>{station.name}</span>
-          <span className="block truncate text-[13px] text-fg-tertiary">{about.filter(Boolean).join(" · ")}</span>
+          <span className="block truncate text-[13px] text-fg-secondary">{about.filter(Boolean).join(" · ")}</span>
         </span>
       </button>
       <IconButton
@@ -83,7 +83,7 @@ export default function Stations() {
   return (
     <>
       <PageTitle>{t("stations.title")}</PageTitle>
-      <p className="mt-1 text-[13px] text-fg-tertiary">{t("stations.about")}</p>
+      <p className="mt-1 text-[13px] text-fg-secondary">{t("stations.about")}</p>
       <form
         className="mt-4 flex flex-wrap gap-2"
         onSubmit={(e) => {

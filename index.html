@@ -5,12 +5,15 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Kumo</title>
     <script>
-      // Last used Theme, applied before the first paint so the window never flashes.
-      var saved = localStorage.getItem("kumo-theme") || "dark";
-      var light = saved === "light" || (saved === "system" && matchMedia("(prefers-color-scheme: light)").matches);
+      // The Theme last shown, painted before the stylesheet and the Settings are there, so the
+      // window never flashes. `paint` in src/stores/settings.ts writes it and takes over.
+      var saved = {};
+      try { saved = JSON.parse(localStorage.getItem("kumo-paint")) || {}; } catch (e) {}
+      var mode = saved.mode || localStorage.getItem("kumo-theme") || "dark";
+      var light = mode === "light" || (mode === "system" && matchMedia("(prefers-color-scheme: light)").matches);
       document.documentElement.dataset.theme = light ? "light" : "dark";
-      document.documentElement.style.background = light ? "#F2F6FA" : "#0B0E12";
-      addEventListener("load", function () { document.documentElement.style.background = ""; });
+      document.documentElement.style.background = light ? saved.light || "#F6F1E9" : saved.dark || "#0C0B0A";
+      document.documentElement.dataset.painting = "";
     </script>
   </head>
   <body>

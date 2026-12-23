@@ -34,17 +34,17 @@ export async function shareCard(track: Track, lines: string[]): Promise<Uint8Arr
 
   const style = getComputedStyle(document.documentElement);
   const font = style.getPropertyValue("--k-font-ui") || "sans-serif";
-  context.fillStyle = "#0b0e12";
+  context.fillStyle = style.getPropertyValue("--k-bg-base");
   context.fillRect(0, 0, SIZE, SIZE);
   context.globalAlpha = 0.3;
-  context.fillStyle = style.getPropertyValue("--k-accent-base") || "#7cd4ff";
+  context.fillStyle = style.getPropertyValue("--k-accent-base");
   context.fillRect(0, 0, SIZE, SIZE);
   context.globalAlpha = 1;
 
   const cover = track.thumbnailUrl ? await image(coverUrl(track.thumbnailUrl, 226)) : null;
   if (cover) context.drawImage(cover, PAD, PAD, 200, 200);
   const textLeft = cover ? PAD + 232 : PAD;
-  context.fillStyle = "#ffffff";
+  context.fillStyle = style.getPropertyValue("--k-fg-primary");
   context.textBaseline = "middle";
   context.font = `700 40px ${font}`;
   context.fillText(track.title, textLeft, PAD + 76, SIZE - textLeft - PAD);

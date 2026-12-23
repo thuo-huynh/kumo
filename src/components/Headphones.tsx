@@ -40,7 +40,7 @@ export function HeadphoneSettings({ devices }: { devices: OutputDevice[] }) {
         {t("sound.crossfeed")}
       </label>
       <h3 className="font-semibold">{t("sound.profiles")}</h3>
-      <p className="text-[13px] text-fg-tertiary">{t("sound.profilesHint")}</p>
+      <p className="text-[13px] text-fg-secondary">{t("sound.profilesHint")}</p>
       <label className={`flex cursor-pointer items-center ${secondaryButton}`}>
         {t("sound.import")}
         <input

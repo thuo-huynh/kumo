@@ -49,7 +49,7 @@ export function Upcoming({ artists }: { artists: ArtistSummary[] }) {
   return (
     <section className="mt-8 max-w-xl">
       <h2 className="font-display text-[22px] font-bold">{t("upcoming.title")}</h2>
-      <p className="mt-1 mb-2 text-[13px] text-fg-tertiary">{t("upcoming.hint")}</p>
+      <p className="mt-1 mb-2 text-[13px] text-fg-secondary">{t("upcoming.hint")}</p>
       <button type="button" className={secondaryButton} disabled={busy} onClick={() => void check()}>
         {t(busy ? "upcoming.checking" : "upcoming.check")}
       </button>
@@ -59,7 +59,7 @@ export function Upcoming({ artists }: { artists: ArtistSummary[] }) {
           <li key={`${release.artist}:${release.title}:${release.date}`} className="flex justify-between gap-3 py-2">
             <span className="min-w-0">
               <span className="block truncate font-semibold">{release.title}</span>
-              <span className="block truncate text-[13px] text-fg-tertiary">
+              <span className="block truncate text-[13px] text-fg-secondary">
                 {release.artist} · {release.date}
               </span>
             </span>

@@ -20,12 +20,12 @@ function Details({ track }: { track: Track }) {
       <dl>
         {data.people.map((person, i) => (
           <div key={i} className="mb-2">
-            <dt className="text-[13px] text-fg-tertiary">{person.role}</dt>
+            <dt className="text-[13px] text-fg-secondary">{person.role}</dt>
             <dd>{person.name}</dd>
           </div>
         ))}
       </dl>
-      <p className="mt-3 text-[13px] text-fg-tertiary">
+      <p className="mt-3 text-[13px] text-fg-secondary">
         {[data.label, data.released, data.copyright].filter(Boolean).join(" · ")}
       </p>
     </div>
