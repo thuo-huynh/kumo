@@ -47,10 +47,9 @@ fn reply(status: u16, body: Value) -> Result<Reply> {
 }
 
 fn take(counter: &AtomicUsize) -> bool {
-    let less = |n: usize| n.checked_sub(1);
-    counter
-        .fetch_update(Ordering::SeqCst, Ordering::SeqCst, less)
-        .is_ok()
+    let left = counter.load(Ordering::SeqCst);
+    counter.store(left.saturating_sub(1), Ordering::SeqCst);
+    left > 0
 }
 
 fn track(n: usize) -> Value {
