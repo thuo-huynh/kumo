@@ -9,7 +9,7 @@ import DownloadedIcon from "../assets/icons/downloaded.svg?react";
 import { CollectionHeader } from "../components/CollectionHeader";
 import { useDownloadAction } from "../components/Downloads";
 import { ErrorState, Skeleton } from "../components/PageState";
-import { Notes, SpeedSelect, Timed } from "../components/Spoken";
+import { mayHaveTranscript, Notes, SpeedSelect, Timed, TranscriptLines } from "../components/Spoken";
 import { PlayCircle } from "../components/TrackList";
 import { formatTime } from "../lib/formatTime";
 import { TrackMenu } from "../components/TrackMenu";
@@ -80,7 +80,7 @@ function Page({ part }: { part: PartDetails }) {
       </CollectionHeader>
       <div className="grid gap-x-11 gap-y-9 min-[1100px]:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)]">
         <section className="min-w-0" aria-label={t(`shows.${tab}`)}>
-          {transcript.length > 0 && (
+          {mayHaveTranscript(part, id) && (
             <div className="mb-5 flex gap-2">
               {(["transcript", "notes"] as const).map((name) => (
                 <button key={name} type="button" aria-pressed={tab === name} className={chip} onClick={() => setTab(name)}>
@@ -91,7 +91,7 @@ function Page({ part }: { part: PartDetails }) {
           )}
           {tab === "transcript" ? (
             <div className="-mx-3 max-h-[70vh] overflow-y-auto">
-              <Timed live={live} seek={seek} lines={transcript.map((s) => ({ startSec: s.startSec, head: s.speaker, text: s.text }))} />
+              <TranscriptLines id={id} details={part} live={live} seek={seek} />
             </div>
           ) : (
             <>

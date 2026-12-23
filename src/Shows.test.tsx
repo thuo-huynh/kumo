@@ -180,6 +180,57 @@ it("shows chapters, transcript and notes in place of lyrics", async () => {
   expect(screen.queryByRole("button", { name: "Like" })).toBeNull();
 });
 
+const listen = (kind: ShowKind) => {
+  open("/podcasts");
+  act(() => {
+    usePlayer.getState().playQueue([part(kind, 2).track]);
+    useProgress.setState({ positionSec: 5, durationSec: 600 });
+    useUi.setState({ nowPlaying: true });
+  });
+};
+
+it("takes the transcript from YouTube when the podcast has none", async () => {
+  Object.assign(replies.spoken_details as object, { chapters: [], transcript: [] });
+  replies.spoken_captions = {
+    transcript: [
+      { startSec: 0, speaker: null, text: "Good evening" },
+      { startSec: 4, speaker: null, text: "Tonight we talk of clocks" },
+    ],
+    captionsOf: "video",
+  };
+  listen("podcast");
+  const line = await button(/Tonight we talk of clocks/);
+  expect(line.getAttribute("aria-current")).toBe("true");
+  expect(called("spoken_captions")).toEqual([{ id: "pod:2" }]);
+  fireEvent.click(await button("Captions from YouTube"));
+  expect(called("open_link")).toEqual([{ url: "https://www.youtube.com/watch?v=video" }]);
+});
+
+it("says that there is no transcript, or that it could not be fetched", async () => {
+  Object.assign(replies.spoken_details as object, { chapters: [], transcript: [] });
+  invoke.mockImplementation(async (command: string) => {
+    if (command === "spoken_captions" && !replies[command]) throw { code: "network", message: "offline" };
+    return replies[command];
+  });
+  listen("podcast");
+  const panel = within(await screen.findByRole("region", { name: "Notes" }));
+  expect(await panel.findByText(/could not be fetched from YouTube/)).toBeTruthy();
+  replies.spoken_captions = { transcript: [], captionsOf: null };
+  fireEvent.click(panel.getByRole("button", { name: "Retry" }));
+  expect(await panel.findByText(/YouTube has no captions of this episode/)).toBeTruthy();
+});
+
+it("looks for captions only when the transcript is opened, and never for a book", async () => {
+  Object.assign(replies.spoken_details as object, { transcript: [] });
+  listen("podcast");
+  await button("Transcript");
+  expect(called("spoken_captions")).toEqual([]);
+  act(() => usePlayer.getState().playQueue([part("book", 2).track]));
+  await button(/Opening/);
+  await waitFor(() => expect(screen.queryByRole("button", { name: "Transcript" })).toBeNull());
+  expect(called("spoken_captions")).toEqual([]);
+});
+
 it("plays spoken words at their own speed, and trims only with the native engine", async () => {
   const speed = vi.spyOn(SwitchableEngine.prototype, "setSpeed");
   open("/podcasts");

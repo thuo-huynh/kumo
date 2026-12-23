@@ -44,11 +44,16 @@ export interface Shelf {
   latest: Part[];
 }
 
-export interface PartDetails extends Part {
+export interface Transcript {
+  transcript: { startSec: number; speaker: string | null; text: string }[];
+  /** The YouTube video whose captions these are, when the feed has no transcript. */
+  captionsOf?: string | null;
+}
+
+export interface PartDetails extends Part, Transcript {
   notes: NotePiece[][];
   people: string[];
   chapters: { startSec: number; title: string }[];
-  transcript: { startSec: number; speaker: string | null; text: string }[];
 }
 
 export interface Heard {
@@ -68,6 +73,8 @@ export const showsApi = {
   heard: () => call<Record<string, Heard> | undefined>("spoken_heard"),
   setHeard: (id: string, heard: Heard) => call<void>("spoken_set_heard", { id, ...heard }),
   details: (id: string) => call<PartDetails>("spoken_details", { id }),
+  /** Looks for them on YouTube when the feed has none, which takes a few seconds. */
+  captions: (id: string) => call<Transcript>("spoken_captions", { id }),
   openLink: (url: string) => call<void>("open_link", { url }),
 };
 
