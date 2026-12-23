@@ -13,7 +13,8 @@ const USER_AGENT: &str = concat!(
     env!("CARGO_PKG_VERSION"),
     " ( https://github.com/thuo-huynh/kumo )"
 );
-const ATTEMPTS: u64 = 3;
+/// When MusicBrainz is busy it refuses most requests at random, so it takes several.
+const ATTEMPTS: u32 = 8;
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Upcoming {
@@ -87,7 +88,7 @@ pub async fn fetch(client: &reqwest::Client, artist: &str) -> Result<Vec<Upcomin
         if response.status() != reqwest::StatusCode::SERVICE_UNAVAILABLE || attempt == ATTEMPTS {
             break response.error_for_status().map_err(network)?;
         }
-        tokio::time::sleep(Duration::from_secs(attempt)).await;
+        tokio::time::sleep(Duration::from_millis(1100)).await;
         attempt += 1;
     };
     parse(&response.bytes().await.map_err(network)?, artist, today)
