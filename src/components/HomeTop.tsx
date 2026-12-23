@@ -89,7 +89,7 @@ export function HeroCard({
       className="flex min-h-[216px] items-center gap-8 overflow-hidden rounded-surface border border-hairline-default bg-bg-raised p-6"
       style={wash ? { backgroundImage: `linear-gradient(90deg, ${wash}, transparent 78%)` } : undefined}
     >
-      <button type="button" aria-label={openLabel} className="size-[168px] shrink-0 rounded-surface hover:opacity-90" onClick={onOpen}>
+      <button type="button" aria-label={openLabel} className="size-[168px] shrink-0 rounded-surface transition-[scale] duration-300 ease-[cubic-bezier(.2,.8,.2,1)] hover:scale-[1.03] motion-reduce:!scale-none" onClick={onOpen}>
         {art ?? <Cover url={url} size={168} alt="" />}
       </button>
       <div key={title} className="arrive min-w-0 flex-1">

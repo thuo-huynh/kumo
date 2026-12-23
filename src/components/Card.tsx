@@ -6,7 +6,7 @@ import { Link } from "react-router";
 import PlayIcon from "../assets/icons/play.svg?react";
 import BackIcon from "../assets/icons/chevron-left.svg?react";
 import ForwardIcon from "../assets/icons/chevron-right.svg?react";
-import type { CatalogItem, ShelfItem, Track } from "../lib/api";
+import { coverUrl, type CatalogItem, type ShelfItem, type Track } from "../lib/api";
 import { canPlay, usePlayItem } from "../lib/playItem";
 import { prefetchItem } from "../lib/queries";
 import { usePlayer } from "../player/store";
@@ -50,6 +50,24 @@ export function playFrom(item: Track, tracks: Track[]) {
   usePlayer.getState().playQueue(at < 0 ? [item] : tracks, Math.max(at, 0));
 }
 
+/** What rises while the pointer or the keyboard is on a card: the cover, and the button over it. Only `translate` and `scale` move (ADR-0004). */
+const lift =
+  "transition-[translate,scale] duration-300 ease-[cubic-bezier(.2,.8,.2,1)] group-focus-within/card:-translate-y-1.5 group-focus-within/card:scale-[1.035] group-hover/card:-translate-y-1.5 group-hover/card:scale-[1.035] motion-reduce:!translate-none motion-reduce:!scale-none motion-reduce:transition-none";
+
+/** A cover that rises over its shadow and a soft light in its own colours. Both only fade in, so a page of covers at rest draws neither. */
+function Lifted({ url, round, children }: { url?: string | null; round: boolean; children: ReactNode }) {
+  const shape = round ? "rounded-full" : "rounded-surface";
+  const fade = "pointer-events-none absolute opacity-0 transition-opacity duration-300 group-focus-within/card:opacity-100 group-hover/card:opacity-100";
+  return (
+    <span className={`relative block ${lift}`}>
+      {url && <img aria-hidden alt="" src={coverUrl(url, 48)} loading="lazy" className={`inset-x-2 top-4 -bottom-3 h-full w-[calc(100%-16px)] object-cover blur-lg saturate-150 ${shape} ${fade} group-focus-within/card:!opacity-60 group-hover/card:!opacity-60`} />}
+      <span aria-hidden className={`inset-0 shadow-[0_18px_36px_-8px_rgba(0,0,0,.6)] ${shape} ${fade}`} />
+      <span className="relative block [&>*]:block">{children}</span>
+      <span aria-hidden className={`inset-0 border border-hairline-strong ${shape} ${fade}`} />
+    </span>
+  );
+}
+
 /** A cover with two lines under it, as wide as its column. */
 export function CardBody({
   title,
@@ -66,10 +84,12 @@ export function CardBody({
   art?: ReactNode;
 }) {
   return (
-    <span className={`block transition-opacity group-hover/card:opacity-85 ${kind === "artist" ? "text-center" : ""}`}>
-      {art ?? <Cover url={url ?? undefined} size={220} alt="" kind={kind} fluid />}
-      <span className="mt-3 block truncate text-[14px] leading-[1.4] font-semibold">{title}</span>
-      <span className="block truncate text-[13px] text-fg-secondary">{sub}</span>
+    <span className={`block ${kind === "artist" ? "text-center" : ""}`}>
+      <Lifted url={url} round={kind === "artist"}>
+        {art ?? <Cover url={url ?? undefined} size={220} alt="" kind={kind} fluid />}
+      </Lifted>
+      <span className="relative mt-3 block truncate text-[14px] leading-[1.4] font-semibold">{title}</span>
+      <span className="relative block truncate text-[13px] text-fg-secondary">{sub}</span>
     </span>
   );
 }
@@ -78,7 +98,7 @@ export function CardBody({
 function PlayOver({ title, onPlay }: { title: string; onPlay: () => void }) {
   const { t } = useTranslation();
   return (
-    <div className="pointer-events-none absolute inset-x-0 top-0 aspect-square">
+    <div className={`pointer-events-none absolute inset-x-0 top-0 aspect-square ${lift}`}>
       <button
         type="button"
         aria-label={t("track.play", { title })}
@@ -104,14 +124,14 @@ export function Card({ item, tracks = [] }: { item: ShelfItem; tracks?: Track[] 
 
   if (item.type === "track") {
     return (
-      <div className="group/card relative min-w-0" {...trackContext(item)}>
+      <div className="group/card relative min-w-0 hover:z-10" {...trackContext(item)}>
         <button type="button" className="block w-full rounded-surface text-left" onClick={() => playFrom(item, tracks)}>
           {body}
         </button>
         <div className="absolute top-1.5 right-1.5 rounded-full bg-bg-base/85 opacity-0 group-focus-within/card:opacity-100 group-hover/card:opacity-100 has-data-[state=open]:opacity-100">
           <TrackMenu track={item} />
         </div>
-        <span aria-hidden className="pointer-events-none absolute inset-x-0 top-0 aspect-square">
+        <span aria-hidden className={`pointer-events-none absolute inset-x-0 top-0 aspect-square ${lift}`}>
           <span className={`absolute right-3 bottom-3 size-12 translate-y-1.5 opacity-0 shadow-[0_6px_18px_rgba(0,0,0,.35)] group-hover/card:translate-y-0 group-hover/card:opacity-100 ${playFill}`}>
             <PlayIcon className="size-5" />
           </span>
@@ -121,7 +141,7 @@ export function Card({ item, tracks = [] }: { item: ShelfItem; tracks?: Track[] 
   }
   return (
     <div
-      className="group/card relative min-w-0"
+      className="group/card relative min-w-0 hover:z-10"
       onMouseEnter={() => {
         timer.current = setTimeout(() => item.type !== "library" && prefetchItem(client, item), HOVER_MS);
       }}
@@ -194,7 +214,7 @@ export function Shelf({ title, items, more }: { title: string; items: ShelfItem[
       </SectionTitle>
       <div
         ref={row}
-        className="grid auto-cols-[max(150px,calc((100%-90px)/6))] grid-flow-col gap-[18px] overflow-x-auto [scrollbar-width:none] max-[1199px]:auto-cols-[max(148px,calc((100%-54px)/4))]"
+        className="grid auto-cols-[max(150px,calc((100%-90px)/6))] grid-flow-col -mx-4 -mt-4 -mb-8 gap-[18px] overflow-x-auto px-4 pt-4 pb-8 [scrollbar-width:none] max-[1199px]:auto-cols-[max(148px,calc((100%-54px)/4))]"
       >
         {items.map((item, i) => (
           <Card key={i} item={item} tracks={tracks} />

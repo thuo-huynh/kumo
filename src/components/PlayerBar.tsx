@@ -227,11 +227,11 @@ function Knob({ volume }: { volume: number }) {
       onLostPointerCapture={() => (from.current = null)}
     >
       <svg aria-hidden viewBox="0 0 44 44" fill="none" className="size-full">
-        <path d={`M${point(0, 19)}A19 19 0 1 1 ${point(1, 19)}`} className="stroke-hairline-control" strokeWidth="1.5" />
+        <circle cx="22" cy="22" r="20" className="stroke-hairline-control" strokeWidth="1.25" />
         {volume > 0 && (
-          <path d={`M${point(0, 19)}A19 19 0 ${volume > 2 / 3 ? 1 : 0} 1 ${point(volume, 19)}`} stroke="currentColor" strokeWidth="2.5" />
+          <path d={`M${point(0, 17)}A17 17 0 ${volume > 2 / 3 ? 1 : 0} 1 ${point(volume, 17)}`} stroke="currentColor" strokeOpacity="0.55" strokeWidth="1.75" />
         )}
-        <path d={`M${point(volume, 11)}L${point(volume, 19)}`} stroke="currentColor" strokeWidth="3" strokeLinecap="round" />
+        <path d={`M${point(volume, 6)}L${point(volume, 18)}`} stroke="currentColor" strokeWidth="2.75" strokeLinecap="round" />
       </svg>
     </div>
   );
@@ -248,7 +248,7 @@ function Volume() {
   const label = t(muted ? "player.unmute" : "player.mute");
   if (knob)
     return (
-      <div className="relative mx-1.5 size-11 shrink-0" onWheel={onWheel}>
+      <div className="relative mx-1.5 size-10 shrink-0" onWheel={onWheel}>
         <Knob volume={volume} />
         <Tip label={label}>
           <button
@@ -257,7 +257,8 @@ function Volume() {
             className="absolute inset-0 m-auto flex size-[22px] items-center justify-center rounded-full text-fg-secondary hover:text-fg-primary"
             onClick={toggleMute}
           >
-            <Icon className="size-3.5" />
+            {/* The pointer says how loud it is; the sign shows only when there is no sound. */}
+            {muted && <Icon className="size-3.5" />}
           </button>
         </Tip>
       </div>
