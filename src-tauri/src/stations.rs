@@ -1,5 +1,6 @@
 //! Stations: live radio of the internet, found in the directory of radio-browser.info.
 
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Mutex;
 use std::time::Duration;
 
@@ -163,11 +164,26 @@ pub async fn count(client: &Client, id: &str) {
 
 /// Where the Station playing now is, for asking what is on air.
 #[derive(Default)]
-pub struct Tuned(Mutex<Option<(String, String)>>);
+pub struct Tuned(Mutex<Option<(String, String)>>, AtomicU64);
 
 impl Tuned {
     pub fn set(&self, id: &str, url: &str) {
         *self.0.lock().unwrap_or_else(|e| e.into_inner()) = Some((id.into(), url.into()));
+    }
+
+    /// The address of the last one.
+    pub fn last(&self) -> Option<String> {
+        let tuned = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        tuned.as_ref().map(|(_, url)| url.clone())
+    }
+
+    /// A number for a new listener; the one before is no longer listening.
+    pub fn listen(&self) -> u64 {
+        self.1.fetch_add(1, Ordering::SeqCst) + 1
+    }
+
+    pub fn is_listening(&self, listener: u64) -> bool {
+        self.1.load(Ordering::SeqCst) == listener
     }
 
     pub fn url(&self, id: &str) -> Option<String> {

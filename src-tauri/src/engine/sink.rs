@@ -187,6 +187,8 @@ pub struct CpalSink {
     device: String,
     /// The one asked for, when it was not there.
     missing: Option<String>,
+    /// Bound to one device where the system's default was meant to be followed.
+    bound: bool,
 }
 
 fn device_id(device: &cpal::Device) -> Option<String> {
@@ -257,19 +259,32 @@ impl CpalSink {
     pub fn open(wanted: Option<&str>) -> Result<Self> {
         let chosen = wanted.and_then(device_named);
         let missing = wanted.filter(|_| chosen.is_none()).map(str::to_string);
-        let device = chosen
-            .or_else(|| cpal::default_host().default_output_device())
+        if let Some(device) = &chosen {
+            return Self::open_on(device, None, false);
+        }
+        let default = cpal::default_host()
+            .default_output_device()
             .ok_or_else(|| unavailable("no device"))?;
+        Self::open_on(&default, missing.clone(), false).or_else(|error| {
+            // Windows at times refuses its "whatever is the default" device for as long as
+            // the app runs (RPC_E_CHANGED_MODE), while the device behind it still opens.
+            tracing::warn!("the default output, opening the device itself: {error}");
+            let device = default_device().and_then(|id| device_named(&id));
+            Self::open_on(&device.ok_or(error)?, missing, true)
+        })
+    }
+
+    fn open_on(device: &cpal::Device, missing: Option<String>, bound: bool) -> Result<Self> {
         let supported = device.default_output_config().map_err(unavailable)?;
         let config = supported.config();
         let rate = config.sample_rate;
         let (feed, consumer) = Feed::new(rate);
         let shared = feed.controls.clone();
         let stream = match supported.sample_format() {
-            SampleFormat::F32 => build::<f32>(&device, config, consumer, shared),
-            SampleFormat::I16 => build::<i16>(&device, config, consumer, shared),
-            SampleFormat::I32 => build::<i32>(&device, config, consumer, shared),
-            SampleFormat::U16 => build::<u16>(&device, config, consumer, shared),
+            SampleFormat::F32 => build::<f32>(device, config, consumer, shared),
+            SampleFormat::I16 => build::<i16>(device, config, consumer, shared),
+            SampleFormat::I32 => build::<i32>(device, config, consumer, shared),
+            SampleFormat::U16 => build::<u16>(device, config, consumer, shared),
             other => Err(unavailable(format!("unsupported format {other}"))),
         }?;
         Ok(Self {
@@ -277,8 +292,9 @@ impl CpalSink {
             feed,
             rate,
             running: false,
-            device: device_id(&device).unwrap_or_default(),
+            device: device_id(device).unwrap_or_default(),
             missing,
+            bound,
         })
     }
 
@@ -343,6 +359,7 @@ impl Sink for CpalSink {
         self.missing
             .as_deref()
             .is_some_and(|id| device_named(id).is_some())
+            || self.bound && default_device().is_some_and(|id| id != self.device)
     }
 }
 

@@ -19,6 +19,8 @@ const TAILED: &[u8] = include_bytes!("fixtures/audio/tail.webm");
 const BEAT122: &[u8] = include_bytes!("fixtures/audio/beat122.webm");
 const BEAT128: &[u8] = include_bytes!("fixtures/audio/beat128.webm");
 const MP3: &[u8] = include_bytes!("fixtures/audio/local.mp3");
+const MP3_44: &[u8] = include_bytes!("fixtures/audio/steps.mp3");
+const MP3_22: &[u8] = include_bytes!("fixtures/audio/steps-22.mp3");
 const FLAC: &[u8] = include_bytes!("fixtures/audio/local.flac");
 const M4A: &[u8] = include_bytes!("fixtures/audio/local.m4a");
 const ALAC: &[u8] = include_bytes!("fixtures/audio/local-alac.m4a");
@@ -48,6 +50,8 @@ impl Network for Files {
             "beat122" => BEAT122,
             "beat128" => BEAT128,
             "mp3" => MP3,
+            "mp3-44" => MP3_44,
+            "mp3-22" => MP3_22,
             "flac" => FLAC,
             "m4a" => M4A,
             "alac" => ALAC,
@@ -209,6 +213,44 @@ fn decodes_and_seeks_the_formats_of_local_files() {
         assert!(joined == [whole(url), whole(url)].concat(), "{url}");
         // Nor does the encoder's delay come first.
         assert!(joined[..96].iter().any(|s| s.abs() > 0.1), "{url}");
+    }
+}
+
+/// A podcast is long: going on in the middle must not read all that comes before.
+#[test]
+fn an_mp3_of_one_bitrate_is_entered_right_where_it_is_wanted() {
+    struct Gap(Files);
+    impl Network for Gap {
+        fn fetch(&self, url: &str, start: u64, len: u64) -> Result<Part, FetchError> {
+            if (12_000..24_000).contains(&start) {
+                return Err(FetchError::Network("not here".into()));
+            }
+            self.0.fetch(url, start, len)
+        }
+        fn refresh(&self, url: &str) -> Result<String, AppError> {
+            self.0.refresh(url)
+        }
+    }
+    for url in ["mp3-44", "mp3-22"] {
+        let mut core = core(Arc::new(Gap(Files::default())));
+        core.load(url.into());
+        core.seek(9.7);
+        core.play();
+        let (frames, events) = render(&mut core, 0.6);
+        assert!(
+            !has(&events, |e| matches!(e, Event::Failed(_))),
+            "{url}: {events:?}"
+        );
+        assert!(
+            (core.duration() - 12.0).abs() < 0.2,
+            "{url}: {}",
+            core.duration()
+        );
+        // The tone changes at 10 s, to within a few hundredths.
+        for (from, expected) in [(0.05, 2000.0), (0.34, 2200.0)] {
+            let heard = hertz(&frames, from);
+            assert!((heard - expected).abs() <= 20.0, "{url} {from}: {heard}");
+        }
     }
 }
 

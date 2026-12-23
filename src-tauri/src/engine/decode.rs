@@ -3,7 +3,7 @@
 
 use std::io::{self, Read, Seek, SeekFrom};
 
-use symphonia::core::codecs::audio::well_known::{CODEC_ID_AAC, CODEC_ID_OPUS};
+use symphonia::core::codecs::audio::well_known::{CODEC_ID_AAC, CODEC_ID_MP3, CODEC_ID_OPUS};
 use symphonia::core::codecs::audio::{AudioCodecParameters, AudioDecoder, AudioDecoderOptions};
 use symphonia::core::codecs::registry::RegisterableAudioDecoder;
 use symphonia::core::errors::Error;
@@ -182,10 +182,127 @@ fn fragment_at(head: &[u8], at: f64) -> Option<Cut> {
     Some(cut)
 }
 
+/// Bytes read to recognise MP3 frames.
+const WINDOW: u64 = 8192;
+/// Frames in a row that must agree.
+const AGREE: usize = 6;
+
+/// A layer 3 frame of a file with one bitrate.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct Mp3 {
+    kbps: u32,
+    rate: u32,
+    /// Samples in each frame.
+    samples: u32,
+    mono: bool,
+}
+
+impl Mp3 {
+    /// The frame that starts here, and its bytes.
+    fn at(bytes: &[u8]) -> Option<(Self, usize)> {
+        let &[0xff, version, rates, mode, ..] = bytes else {
+            return None;
+        };
+        let halved = match version & 0xfe {
+            0xfa => 0,
+            0xf2 => 1,
+            0xe2 => 2,
+            _ => return None,
+        };
+        const FULL: [u32; 14] = [
+            32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320,
+        ];
+        const HALF: [u32; 14] = [8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160];
+        let table = if halved == 0 { FULL } else { HALF };
+        let kbps = *table.get(usize::from(rates >> 4).checked_sub(1)?)?;
+        let rate = [44_100, 48_000, 32_000].get(usize::from(rates >> 2 & 3))? >> halved;
+        let frame = Self {
+            kbps,
+            rate,
+            samples: if halved == 0 { 1152 } else { 576 },
+            mono: mode >> 6 == 3,
+        };
+        Some((frame, frame.bytes() as usize + usize::from(rates >> 1 & 1)))
+    }
+
+    /// Bytes of one frame on average.
+    fn bytes(&self) -> f64 {
+        f64::from(self.samples / 8 * self.kbps * 1000) / f64::from(self.rate)
+    }
+
+    /// Where the first run of frames of one bitrate starts.
+    fn find(bytes: &[u8], like: Option<Self>) -> Option<(Self, usize)> {
+        (0..bytes.len()).find_map(|start| {
+            let (frame, _) = Self::at(&bytes[start..])?;
+            if like.is_some_and(|like| like != frame) {
+                return None;
+            }
+            let mut next = start;
+            for _ in 0..AGREE {
+                let (other, size) = Self::at(bytes.get(next..)?)?;
+                if other != frame {
+                    return None;
+                }
+                next += size;
+            }
+            Some((frame, start))
+        })
+    }
+}
+
+/// The cut to the frame of an MP3 that starts at or before `at` seconds, when all of it has
+/// one bitrate. symphonia would read the whole file up to there.
+fn frame_at(media: &Media, cancel: &Cancel, at: f64) -> io::Result<Option<Cut>> {
+    let mut reader = media.reader(cancel.clone());
+    let mut read = |from: u64, len: u64| -> io::Result<Vec<u8>> {
+        reader.seek(SeekFrom::Start(from))?;
+        let mut bytes = Vec::new();
+        reader.by_ref().take(len).read_to_end(&mut bytes)?;
+        Ok(bytes)
+    };
+    let head = read(0, 10)?;
+    let tags = match head[..] {
+        [b'I', b'D', b'3', _, _, flags, a, b, c, d] => {
+            let size = [a, b, c, d]
+                .iter()
+                .fold(0, |n, &x| n << 7 | u64::from(x & 0x7f));
+            10 + size + if flags & 0x10 != 0 { 10 } else { 0 }
+        }
+        [0xff, ..] => 0,
+        _ => return Ok(None),
+    };
+    let first = read(tags, WINDOW)?;
+    let Some((frame, start)) = Mp3::find(&first, None) else {
+        return Ok(None);
+    };
+    let first = &first[start..];
+    let (_, size) = Mp3::at(first).unwrap_or((frame, 0));
+    let note = &first[..size.min(first.len()).min(200)];
+    let has = |name: &[u8]| note.windows(4).any(|w| w == name);
+    // These say that the bitrate varies.
+    if has(b"Xing") || has(b"VBRI") {
+        return Ok(None);
+    }
+    // This one is not sound, and symphonia does not count it.
+    let from = tags + start as u64 + if has(b"Info") { size as u64 } else { 0 };
+    let count = (at.max(0.0) * f64::from(frame.rate) / f64::from(frame.samples)).floor();
+    // A padded frame is a byte longer, so it may start a byte or so to either side.
+    let near = from + (count * frame.bytes()) as u64;
+    let near = near.saturating_sub(4).max(from);
+    let there = read(near, WINDOW)?;
+    Ok(Mp3::find(&there, Some(frame))
+        .filter(|(_, found)| *found <= 8)
+        .map(|(_, found)| Cut {
+            from,
+            to: near + found as u64,
+            seconds: count * f64::from(frame.samples) / f64::from(frame.rate),
+        }))
+}
+
 impl Decode {
     /// Blocks while the headers, and then the wanted position, are fetched.
     pub fn open(media: &Media, cancel: &Cancel, at: f64) -> Result<Self> {
-        let cut = if at > 0.0 {
+        let mut cut = if at > 0.0 {
             let head = media.head(cancel).map_err(unreadable)?;
             fragment_at(&head, at - PREROLL)
         } else {
@@ -214,6 +331,13 @@ impl Decode {
             let info = format.media_info();
             seconds(info.time_base, info.duration)
         });
+        if at > 0.0 && params.codec == CODEC_ID_MP3 {
+            // Earlier than wanted: a frame may need what the ones before it hold.
+            cut = frame_at(media, cancel, at - MARGINS[0]).map_err(unreadable)?;
+            if cut.is_some() {
+                format = probe(media, cancel, cut.as_ref())?;
+            }
+        }
         if at > 0.0 && cut.is_none() {
             let seeked = MARGINS.iter().any(|margin| {
                 let Some(time) = Time::try_from_secs_f64((at - margin).max(0.0)) else {

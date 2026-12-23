@@ -16,7 +16,12 @@ const invoke = vi.hoisted(() => vi.fn());
 vi.mock("@tauri-apps/api/core", () => ({ invoke, isTauri: () => false, convertFileSrc: (p: string) => p }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: async () => () => {} }));
 
-const track = (videoId: string, durationSec = 200): Track => ({ videoId, title: videoId, artists: ["Ana"], durationSec });
+const track = (videoId: string, durationSec = 200): Track => ({
+  videoId,
+  title: videoId,
+  artists: ["Ana"],
+  durationSec,
+});
 let replies: Record<string, unknown>;
 const called = (command: string) => invoke.mock.calls.filter(([c]) => c === command).map(([, args]) => args);
 const button = (name: string | RegExp) => screen.findByRole("button", { name });
@@ -133,6 +138,30 @@ it("changes to the official music video of a song that is only audio, and back",
   // It does not change again by itself.
   await button("Watch the music video");
   expect(load).toHaveBeenCalledTimes(3);
+});
+
+it("goes back at once after hiding and showing the music video", async () => {
+  replies.video_has_picture = false;
+  replies.video_find = { sure: track("mv", 240), others: [] };
+  await watch();
+  await waitFor(() => expect(load).toHaveBeenLastCalledWith("https://a.example/mv"));
+  fireEvent.click(await button("Hide video"));
+  fireEvent.click(await button("Show video"));
+  fireEvent.click(await button("Back to the audio version"));
+  await waitFor(() => expect(load).toHaveBeenLastCalledWith("https://a.example/a"));
+  await button("Watch the music video");
+  expect(load).toHaveBeenCalledTimes(3);
+});
+
+it("plays the song itself when it is played again without pictures", async () => {
+  replies.video_has_picture = false;
+  replies.video_find = { sure: track("mv", 240), others: [] };
+  await watch();
+  await waitFor(() => expect(load).toHaveBeenLastCalledWith("https://a.example/mv"));
+  fireEvent.click(await button("Hide video"));
+  expect(load).toHaveBeenCalledTimes(2);
+  await act(async () => usePlayer.getState().playQueue([track("a")]));
+  await waitFor(() => expect(load).toHaveBeenLastCalledWith("https://a.example/a"));
 });
 
 it("leaves the choice to the user when it is not sure, and only for this song", async () => {

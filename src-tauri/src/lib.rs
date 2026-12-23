@@ -29,6 +29,7 @@ mod local_commands;
 pub mod lyrics;
 pub mod model;
 pub mod netease;
+pub mod on_air;
 pub mod origin;
 pub mod output;
 mod past;

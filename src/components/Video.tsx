@@ -30,7 +30,8 @@ function playInstead(of: Track, video: Track | null) {
   const before = useVideo.getState().instead?.video ?? of;
   const now = video ?? of;
   const same = Math.abs(before.durationSec - now.durationSec) <= SAME_SEC;
-  useVideo.setState({ instead: video && { of: of.videoId, video } });
+  // It was just chosen, so nothing changes it again by itself.
+  useVideo.setState({ askedFor: null, instead: video && { of: of.videoId, video } });
   usePlayer.getState().reload(same ? useProgress.getState().positionSec : 0);
 }
 
@@ -120,9 +121,7 @@ function MusicVideos({ track }: { track: Track }) {
   const asked = useVideo((s) => s.askedFor === track.videoId);
   const sure = data?.sure;
   useEffect(() => {
-    if (!asked || !sure) return;
-    useVideo.setState({ askedFor: null });
-    playInstead(track, sure);
+    if (asked && sure) playInstead(track, sure);
   }, [asked, sure, track]);
   if (isPending) return <p className="text-[13px] text-fg-tertiary">{t("video.looking")}</p>;
   if (sure) {

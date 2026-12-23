@@ -79,6 +79,8 @@ Còn chưa rõ: một lần trước khi sửa, seek tới 70% thì nhạc đứ
 
 Số duy nhất đo được trên Linux (máy cloud): giải mã Opus chạy 469× thời gian thực, tức khoảng 0,2% một nhân cho riêng phần decode. Không phải số của cả engine và không phải số Windows.
 
+Đo ngày 2026-12-23 trên Windows 11 cùng với video (ADR 0021), cửa sổ hiện, đang phát: WebView2 9,1% và 11,7% CPU, 242 MB; native 14,4% CPU, 197 MB. Thu nhỏ với video đang bật: 4,7% và 5,8%. Mỗi số chỉ đo một hai lần, nên bảng trên vẫn để trống.
+
 ### Smoke checklist engine native
 
 - [ ] Phát, pause, seek gần và xa, volume, mute, Next / Previous, Repeat one, hết Queue. Bài Opus và bài AAC. Không có tiếng nổ / lách cách.

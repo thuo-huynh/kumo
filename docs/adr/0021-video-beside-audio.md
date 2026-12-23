@@ -44,8 +44,19 @@ Chromium trên Linux, VP9 720p30 tự tạo, đồng hồ tiếng **giả lập*
 
 Rớt 2 trên 917 khung hình.
 
-## Chưa đo
+Kumo bản release trên Windows 11 ngày 2026-12-23, luồng thật từ YouTube (1280×676):
 
-Độ lệch với engine thật (có 200 ms đệm và độ trễ của thiết bị), CPU trên Windows, và luồng thật từ googlevideo. Máy phát triển không tới được googlevideo và không có Windows.
+| | Engine WebView | Engine native |
+| --- | --- | --- |
+| Lệch: trung vị / p95 / lớn nhất | 36 / 36 / 37 ms | 29 / 33 / 44 ms |
+| Dưới 80 ms, từ lúc bấm nút Video | 5,5 giây | 5,3 giây |
+| Dưới 80 ms sau khi seek tới 60% | 3,5 giây | 5,3 giây |
+| Dưới 80 ms sau pause rồi phát tiếp | 0,3 giây | 0,3 giây |
+| Khung hình rớt trong 60 giây | 0 / 1506 | 1 / 1543 |
+| CPU không video / có video (% một nhân) | 9–12 / 41 | 14 / 44 |
+| CPU có bật video, cửa sổ thu nhỏ | 5 | 6 |
+| RAM private không video / có video | 242 / 252 MB | 197 / 268 MB |
 
-**Status**: proposed (chờ số đo trên Windows)
+Lệch này là so với vị trí engine báo; độ trễ của loa không nằm trong đó.
+
+**Status**: accepted

@@ -20,8 +20,12 @@ export const useVideo = create(() => ({
 
 export const canWatch = (track: Track) => ["youtube", "heard"].includes(originOf(track.videoId));
 
-/** The video that plays for `id`: its own, unless its music video stands in. */
+/** The video to load for `id`: its own, unless its music video stands in and is watched. */
 export function playedFor(id: string) {
-  const { instead } = useVideo.getState();
-  return instead?.of === id ? instead.video.videoId : id;
+  const { on, instead } = useVideo.getState();
+  if (instead?.of !== id) return id;
+  if (on) return instead.video.videoId;
+  // Played again with the pictures off: the song itself.
+  useVideo.setState({ instead: null });
+  return id;
 }

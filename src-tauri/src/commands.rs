@@ -713,6 +713,8 @@ pub fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static 
         crate::station_commands::station_favourites,
         crate::station_commands::station_save,
         crate::station_commands::station_on_air,
+        crate::station_commands::station_listen,
+        crate::station_commands::station_leave,
         crate::spoken_commands::spoken_search,
         crate::spoken_commands::spoken_books,
         crate::spoken_commands::spoken_open,
