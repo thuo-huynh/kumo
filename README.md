@@ -1,56 +1,78 @@
-# Kumo
+<p align="center"><img src="src-tauri/icons/128x128@2x.png" width="112" alt="Logo Kumo"></p>
 
-Trình phát nhạc desktop cho Windows: nghe catalog YouTube Music không cần tài khoản, thư viện lưu trên máy.
-Backend Rust (Tauri 2), giao diện React 19 + TypeScript.
+<h1 align="center">Kumo</h1>
+
+<p align="center">Trình phát nhạc cho Windows: nghe YouTube Music không cần tài khoản, thư viện nằm trên máy bạn.</p>
+
+<p align="center"><a href="https://github.com/thuo-huynh/kumo/releases/latest"><b>Tải bản mới nhất</b></a></p>
 
 ![Trang chủ của Kumo với theme Volt](docs/screenshots/home-volt.jpg)
-![Trang album với theme Giấy](docs/screenshots/album-paper.jpg)
 
-> **Trạng thái**: M1 đến M4 đã xong. M5 là giao diện mới cho toàn app (#138): 12 theme, tự tạo theme, 7 tab cài đặt, trang Lịch sử nghe, Duyệt thể loại và sắp xếp Trang chủ. Bài hát, nghệ sĩ và bìa trong ảnh là dữ liệu mẫu.
-
-## Phạm vi M1
-
-- **Catalog** (anonymous, không đăng nhập): Home feed, Search (top result + songs / albums / artists / playlists), Artist (top songs, albums, singles), Album, Catalog playlist.
-- **Phát nhạc**: stream audio, play / pause, seek, volume, next / prev, Queue (Play next / Add to queue), Shuffle, Repeat off / all / one.
-- **Library local**: Liked Songs, Library playlist (tạo, đổi tên, xoá, thêm / xoá bài), Saved album, Followed artist.
-- **Settings**: ngôn ngữ vi / en, Theme dark / light / system, Accent (theo bìa hoặc cố định).
-- **Không có ở M1**: đăng nhập YouTube Music, lyrics, import Spotify, radio, EQ, tải offline, local files, podcast / audiobook, video mode, cast, stats, mini player, tray, media keys, phone remote.
-
-Toàn bộ tính năng của ShadeTube và mốc Kumo tương ứng (M1–M4 / Sau / Không làm): [`docs/FEATURES.md`](docs/FEATURES.md).
-
-## Công nghệ
-
-| Tầng | Công nghệ |
+| Đang phát, lời chạy theo nhạc | Trang album, theme Giấy |
 |---|---|
-| Vỏ app | Tauri 2.13 (stable 2.x), WebView2 evergreen |
-| Backend | Rust, tokio, reqwest, serde, rusqlite (bundled), tracing |
-| Catalog / audio | InnerTube crates (`innertube-rs`, `ytmusic-rs` / `ytmusicapi`, `tydle`) → fallback `yt-dlp` sidecar + port parser |
-| Frontend | React 19, TypeScript, Vite, Tailwind CSS 4, Zustand, TanStack Query, React Router, Radix UI, Motion, i18next |
-| Audio M1 | HTML5 `<audio>` + Web Audio API trong WebView2 sau interface `AudioEngine` |
-| Lưu trữ | `%LOCALAPPDATA%\Kumo\kumo.db` (SQLite), `settings.json`, `cache\images\` |
-| Test | cargo test + fixtures ShadeTube, Vitest + Testing Library, clippy, `tsc --noEmit` |
+| ![Màn hình đang phát](docs/screenshots/now-playing.jpg) | ![Trang album với theme Giấy](docs/screenshots/album-paper.jpg) |
 
-Chi tiết quyết định: [`docs/adr/`](docs/adr/). Thuật ngữ domain: [`GLOSSARY.md`](GLOSSARY.md).
+Bài hát, nghệ sĩ và bìa trong ảnh là dữ liệu mẫu.
 
-## Cấu trúc repo (dự kiến)
+## Cài đặt
 
+Cần Windows 10 hoặc 11, 64-bit. Vào [Releases](https://github.com/thuo-huynh/kumo/releases/latest) và chọn một bản:
+
+- **Bộ cài** (`…-setup.exe`): không cần quyền admin, tự báo khi có bản mới.
+- **Portable** (`…-portable.zip`): giải nén rồi chạy `Kumo.exe`. Dữ liệu nằm trong thư mục `data` bên cạnh. Không tự cập nhật.
+
+Kumo chưa có chứng chỉ ký mã của Windows, nên SmartScreen có thể chặn lần mở đầu. Bấm **More info**, rồi **Run anyway**.
+
+## Tính năng
+
+- **Nghe nhạc**: tìm bài hát, album, playlist, nghệ sĩ; nhiều hàng đợi, radio theo bài, video, bỏ qua đoạn quảng cáo bằng SponsorBlock.
+- **Lời bài hát**: chạy theo từng dòng hoặc từng chữ, karaoke toàn màn hình, phiên âm tiếng Nhật, Hàn và Cyrillic.
+- **Podcast, sách nói, radio internet** và file nhạc có sẵn trên máy. Podcast có lời thoại nếu feed hoặc YouTube có phụ đề.
+- **Thư viện**: bài đã thích, playlist, playlist theo luật, tải về nghe offline, nhập và xuất playlist, lấy thư viện từ Spotify.
+- **Hiểu gu của bạn, ngay trên máy**: thống kê nghe, nhìn lại năm, danh sách theo buổi trong ngày.
+- **Nghe chung và điều khiển từ xa**: Jam với bạn bè, dùng điện thoại cùng Wi-Fi làm remote, cast ra loa và TV.
+- **Âm thanh**: equalizer, crossfade, AutoMix, chỉnh theo tai nghe, WASAPI exclusive. Phần lớn cần engine Native (xem dưới).
+- **Giao diện**: 12 theme, tự tạo theme, màu theo bìa, mini player ba cỡ, phím tắt đổi được, tiếng Việt và tiếng Anh.
+
+Danh sách đầy đủ: [`docs/FEATURES.md`](docs/FEATURES.md).
+
+## Nên biết trước khi dùng
+
+- **Engine âm thanh**: mặc định là WebView2. Equalizer, crossfade, AutoMix, visualizer và WASAPI exclusive cần engine **Native (thử nghiệm)**, bật trong Cài đặt. Nếu không ra tiếng, chọn lại WebView2.
+- **Chưa thử với thiết bị hoặc tài khoản thật**: cast, WASAPI exclusive, 256 kbps bằng tài khoản Premium, nhập file zip của Spotify, hiện bài trên Discord.
+- **YouTube Music**: Kumo dùng API không chính thức, nên có thể hỏng khi YouTube thay đổi. Nếu có `yt-dlp` trong PATH, Kumo dùng nó làm đường dự phòng.
+
+## Dữ liệu và quyền riêng tư
+
+Kumo không có tài khoản riêng và không gửi thống kê sử dụng. Thư viện, lịch sử nghe và cài đặt nằm ở `%LOCALAPPDATA%\Kumo`.
+
+Để hoạt động, Kumo gọi thẳng tới YouTube Music và các dịch vụ của tính năng bạn dùng, ví dụ LRCLIB cho lời bài hát hay Apple cho danh mục podcast. Đăng nhập YouTube Music, Spotify, Last.fm và ListenBrainz là tuỳ chọn.
+
+## Phím tắt chính
+
+| Phím | Việc |
+|---|---|
+| `Ctrl+K` | Tìm lệnh, bài hát, trang |
+| `Space` | Phát / dừng |
+| `Ctrl+→` / `Ctrl+←` | Bài sau / bài trước |
+| `N` / `Q` | Màn hình đang phát / hàng đợi |
+| `Ctrl+M` | Mini player |
+
+## Tự build
+
+Cần Node.js, Rust 1.89 trở lên và Visual Studio Build Tools (kèm C++ và CMake).
+
+```powershell
+npm install
+npm run tauri dev
 ```
-kumo/
-├─ src/                  React + TypeScript
-├─ src-tauri/            Rust (Tauri backend)
-├─ assets/               tokens, icons, fonts (từ ShadeTube — xem THIRD_PARTY_NOTICES)
-├─ design/               concept logo, SVG gốc
-├─ docs/adr/             quyết định kiến trúc
-├─ docs/FEATURES.md      đối chiếu tính năng với ShadeTube + lộ trình
-├─ GLOSSARY.md
-└─ THIRD_PARTY_NOTICES.md
-```
 
-## Bản cài và bản portable
-
-`npm.cmd run tauri build` tạo installer per-user. `tools\portable.ps1` tạo bản portable (zip).
+Build bộ cài và phát hành: [`docs/RELEASE.md`](docs/RELEASE.md). Kumo viết bằng Rust (Tauri 2) và React; quyết định kiến trúc ở [`docs/adr/`](docs/adr/), thuật ngữ ở [`GLOSSARY.md`](GLOSSARY.md). Báo lỗi ở [Issues](https://github.com/thuo-huynh/kumo/issues).
 
 ## License
 
-Repo đang ở chế độ private; license cho mã nguồn Kumo chưa được chọn.
-Thành phần tái sử dụng từ ShadeTube theo BSD-4-Clause — xem [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
+Mã nguồn Kumo chưa có license, nên hiện chưa cho phép sao chép hay phát hành lại.
+
+Kumo lấy cảm hứng và dùng lại một số thành phần của [ShadeTube](https://github.com/shadesofdeath/ShadeTube) (BSD-4-Clause). This product includes software developed by shadesofdeath. Các thành phần khác: [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
+
+Kumo là dự án độc lập, không liên kết với Google, YouTube hay Spotify. Bạn tự chịu trách nhiệm tuân thủ điều khoản của các dịch vụ mình dùng.

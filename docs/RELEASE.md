@@ -16,13 +16,18 @@ npm.cmd run tauri signer generate -- -w $env:USERPROFILE\.tauri\kumo.key
 
 ## Mỗi lần phát hành
 
-1. Tăng `version` trong `src-tauri/tauri.conf.json`, commit.
-2. Chạy:
+1. Tăng `version` trong `src-tauri/tauri.conf.json`, viết ghi chú ở `docs/releases/<version>.md`, merge vào `main`.
+2. Trên `main` mới nhất, build bộ cài và bản portable (khoảng 15 phút):
 
 ```powershell
-$env:TAURI_SIGNING_PRIVATE_KEY = "$env:USERPROFILE\.tauri\kumo.key"
-$env:TAURI_SIGNING_PRIVATE_KEY_PASSWORD = Read-Host "Mật khẩu khoá"
-tools\release.ps1
+powershell -ExecutionPolicy Bypass -File tools\build.ps1
+```
+
+3. Mở thử Kumo trong `src-tauri\target\release\publish`.
+4. Ký và đăng lên GitHub Releases. Script hỏi mật khẩu khoá; sai mật khẩu thì dừng, không đăng gì:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File tools\release.ps1
 ```
 
 Bản portable không tự cập nhật.

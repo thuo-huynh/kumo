@@ -57,7 +57,7 @@ Còn chưa rõ: một lần trước khi sửa, seek tới 70% thì nhạc đứ
 - [ ] Rút tai nghe / tắt Bluetooth khi đang phát thì pause. Chọn loa khác bằng tay thì không pause. Máy dùng chung một endpoint cho loa và jack thì Windows không báo được.
 - [ ] Có cuộc gọi: Windows tự giảm âm Kumo (Sound > Communications, mặc định giảm 80%).
 - [x] Proxy HTTP và SOCKS5, có và không password: Home, ảnh bìa, phát nhạc, lyrics. Thử với proxy nội bộ: cả bốn cấu hình đều chạy, mọi kết nối đi qua proxy; sai password thì báo lỗi mạng và không kết nối thẳng.
-- [x] `tools\portable.ps1`; bản portable ghi vào `.\data`.
+- [x] `tools\portable.ps1` (nay là `tools\build.ps1`); bản portable ghi vào `.\data`.
 - [x] Gỡ bản cài không xoá `kumo.db` (thư mục cài per-user trùng `%LOCALAPPDATA%\Kumo`). Cài `/S`, chạy, gỡ `/S`: `kumo.db` còn nguyên.
 - [x] `cargo test --test live -- --ignored upcoming` (MusicBrainz). Đạt ở lần chạy cuối; trước đó MusicBrainz trả 503 (máy chủ bận) nhiều lần.
 - [ ] Nguồn dự phòng: có `yt-dlp.exe` cạnh `kumo.exe` hoặc trên PATH thì bài vẫn phát khi cách đọc chính lỗi. Chưa thử: máy không có `yt-dlp`.
