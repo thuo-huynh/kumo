@@ -4,6 +4,8 @@ Kumo tái sử dụng các thành phần thiết kế và fixtures kiểm thử 
 
 - `assets/tokens/*.json`, `assets/themes/*.json`, `assets/icons/**`, `assets/fonts/**`, `assets/placeholders/**` (khi được thêm vào repo)
 - fixtures kiểm thử trong `src-tauri/tests/fixtures/` (chép từ `tests/` của ShadeTube)
+- cách đọc file dữ liệu tài khoản của Spotify (`src-tauri/src/spotify.rs`, viết lại bằng Rust theo `SpotifyExport.cpp` của ShadeTube)
+- cách đăng nhập và đọc thư viện Spotify (`src-tauri/src/spotify/`, viết lại bằng Rust theo `src/spotify` của ShadeTube 0.17)
 - cách lấy bản 256 kbps bằng phiên đăng nhập (`src-tauri/src/premium/`, viết lại bằng Rust theo `PremiumSession` và mô tả của ShadeTube)
 
 This product includes software developed by shadesofdeath.
@@ -16,3 +18,8 @@ Engine audio native (ADR-0006):
 
 - libopus (mã nguồn đóng gói trong crate `opusic-sys`), giấy phép BSD-3-Clause, Copyright Xiph.Org, Skype, Octasic, Jean-Marc Valin, Timothy B. Terriberry, CSIRO, Gregory Maxwell, Mark Borgerding, Erik de Castro Lopo.
 - Symphonia, giấy phép MPL-2.0: https://github.com/pdeljanov/Symphonia
+
+Phiên âm tiếng Nhật (#128):
+
+- Lindera, giấy phép MIT: https://github.com/lindera/lindera
+- Từ điển mecab-ipadic-2.7.0 (nhúng trong chương trình). Giấy phép đầy đủ: [LICENSES/IPADIC-NOTICE.txt](LICENSES/IPADIC-NOTICE.txt).

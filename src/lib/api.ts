@@ -16,6 +16,49 @@ export interface Track {
   suggested?: boolean;
 }
 
+export type ExportFormat = "m3u8" | "csv" | "xspf" | "json";
+
+export interface DiscordActivity {
+  title: string;
+  artists: string;
+  startedAt: number;
+  durationSec: number;
+}
+
+export type ScrobbleService = "listenbrainz" | "lastfm";
+
+export interface ScrobbleStatus {
+  supported: boolean;
+  userName: string | null;
+  waiting: number;
+  refused: boolean;
+}
+
+export interface ImportItem {
+  title: string;
+  artists: string[];
+  status: "pending" | "sure" | "unsure" | "missing";
+  /** Albums and Artists come in the shape of a Track too. */
+  candidates: Track[];
+  choice: number | null;
+  /** Which of the job's lists have it. */
+  places?: { list: number; at: number }[];
+}
+
+export interface ImportList {
+  kind: "liked" | "playlist" | "albums" | "artists";
+  name: string;
+  on: boolean;
+}
+
+export interface ImportJob {
+  id: string;
+  name: string;
+  /** Several only when a whole Spotify library comes in. */
+  lists?: ImportList[];
+  items: ImportItem[];
+}
+
 export interface AlbumSummary {
   browseId: string;
   title: string;
@@ -45,9 +88,12 @@ export type CatalogItem =
   | ({ type: "artist" } & ArtistSummary)
   | ({ type: "playlist" } & CatalogPlaylistSummary);
 
+/** `library` is a playlist of the user's own. */
+export type ShelfItem = CatalogItem | ({ type: "library" } & Playlist);
+
 export interface HomeShelf {
   title: string;
-  items: CatalogItem[];
+  items: ShelfItem[];
 }
 
 export interface SearchResults {
@@ -94,6 +140,7 @@ export interface Playlist {
   name: string;
   isLiked: boolean;
   trackCount: number;
+  thumbnailUrl?: string | null;
 }
 
 export interface PlaylistPage {
@@ -130,6 +177,10 @@ export interface Settings {
   autostart: boolean;
   startHidden: boolean;
   notifyTrackChange: boolean;
+  discordPresence: boolean;
+  romanizeLyrics: boolean;
+  lyricsOrder: "lrclib" | "lrclibnetease" | "neteaselrclib";
+  discordAppId: string;
   /** Ctrl+Alt+Space, → and ← while another app has focus. */
   globalHotkeys: boolean;
   /** Only the shortcuts changed from their defaults. */
@@ -163,6 +214,11 @@ export interface Settings {
   autoMix: boolean;
   /** Percent of normal speed; 0 means 100. */
   playbackSpeed: number;
+  /** The same for podcasts and audiobooks. */
+  spokenSpeed: number;
+  /** Both only for spoken words, in the native engine. */
+  trimSilence: boolean;
+  voiceBoost: boolean;
   /** The native engine's output device; empty follows Windows. */
   outputDevice: string;
   wasapiExclusive: boolean;
@@ -171,6 +227,11 @@ export interface Settings {
   autoplayOff: boolean;
   /** Premium's 256 kbps audio when signed in to YouTube. */
   maxQuality: boolean;
+  /** Where new downloads go; empty is Kumo's own folder. */
+  downloadDir: string;
+  downloadsPaused: boolean;
+  /** Megabytes of played songs to keep; 0 keeps none. */
+  songCacheMb: number;
 }
 
 export interface EqPreset {
@@ -189,6 +250,8 @@ export interface Transition {
 export interface EngineSound {
   eq: number[];
   normalize: boolean;
+  trimSilence: boolean;
+  voiceBoost: boolean;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -199,6 +262,10 @@ export const DEFAULT_SETTINGS: Settings = {
   autostart: false,
   startHidden: false,
   notifyTrackChange: false,
+  discordPresence: false,
+  romanizeLyrics: false,
+  lyricsOrder: "lrclib",
+  discordAppId: "",
   globalHotkeys: false,
   shortcuts: {},
   themePreset: "",
@@ -222,11 +289,17 @@ export const DEFAULT_SETTINGS: Settings = {
   crossfadeSec: 0,
   autoMix: false,
   playbackSpeed: 100,
+  spokenSpeed: 100,
+  trimSilence: false,
+  voiceBoost: false,
   outputDevice: "",
   wasapiExclusive: false,
   crossfeed: false,
   autoplayOff: false,
   maxQuality: false,
+  downloadDir: "",
+  downloadsPaused: false,
+  songCacheMb: 0,
 };
 
 export interface Accent {
@@ -247,6 +320,9 @@ export interface Accent {
 export interface LyricLine {
   timeMs: number;
   text: string;
+  /** Missing or empty when only the line is timed. */
+  words?: { timeMs: number; text: string }[];
+  voice?: "lead" | "second" | "background";
 }
 
 export interface Lyrics {
@@ -264,6 +340,8 @@ export interface LyricsCandidate {
   album?: string;
   durationSec: number;
   synced: boolean;
+  /** Timed word by word. */
+  words?: boolean;
 }
 
 /** What the media flyout shows. */
@@ -314,7 +392,22 @@ export interface PremiumStatus {
   signedIn: boolean;
 }
 
-export type ErrorCode = "network" | "not_found" | "parse" | "db" | "stream" | "invalid_input" | "hotkey_taken" | "internal";
+export interface SpotifyStatus {
+  supported: boolean;
+  signedIn: boolean;
+  name: string;
+  /** Syncing runs by itself. */
+  sync: {
+    running: boolean;
+    /** When the last one since Kumo started ended well, in ms. */
+    syncedAt: number | null;
+    error: ErrorCode | null;
+    /** Playlists Spotify would not give. */
+    skipped: string[];
+  };
+}
+
+export type ErrorCode = "network" | "not_found" | "parse" | "db" | "stream" | "invalid_input" | "hotkey_taken" | "signed_out" | "internal";
 
 export class ApiError extends Error {
   code: ErrorCode;
@@ -375,6 +468,12 @@ export const api = {
   saveSettings: (settings: Settings) => call<void>("settings_set", { settings }),
   lyrics: (track: Track) => call<Lyrics>("lyrics_get", { track }),
   lyricsCandidates: (track: Track) => call<LyricsCandidate[]>("lyrics_candidates", { track }),
+  publishLyrics: (track: Track) => call<void>("lyrics_publish", { track }),
+  /** Records until the song is known or `stopRecognizing`; null when it is not known. */
+  recognize: (source: "microphone" | "computer") =>
+    call<{ title: string; artist: string } | null>("recognize_start", { source }),
+  stopRecognizing: () => call<void>("recognize_stop"),
+  romanize: (lines: string[]) => call<(string | null)[]>("lyrics_romanize", { lines }),
   chooseLyrics: (videoId: string, id: number) => call<void>("lyrics_choose", { videoId, id }),
   importLyrics: (videoId: string, text: string) => call<void>("lyrics_import", { videoId, text }),
   setLyricsOffset: (videoId: string, offsetMs: number) => call<void>("lyrics_set_offset", { videoId, offsetMs }),
@@ -400,6 +499,35 @@ export const api = {
   track: (videoId: string) => call<Track>("catalog_track", { videoId }),
   sponsorSegments: (videoId: string) => call<Segment[]>("sponsor_segments", { videoId }),
   exportBackup: () => call<string>("backup_export"),
+  importFile: (name: string, text: string) => call<ImportJob>("import_file", { name, text }),
+  importLink: (playlistId: string) => call<ImportJob>("import_link", { playlistId }),
+  currentImport: () => call<ImportJob | null>("import_current"),
+  importStep: (id: string) => call<{ index: number; item: ImportItem } | null>("import_step", { id }),
+  chooseImport: (id: string, index: number, choice: number | null) => call<void>("import_choose", { id, index, choice }),
+  saveImport: (id: string, name: string) => call<Playlist>("import_save", { id, name }),
+  spotifyStatus: () => call<SpotifyStatus>("spotify_status"),
+  spotifySignIn: () => call<SpotifyStatus>("spotify_sign_in"),
+  spotifyUseCookie: (cookie: string) => call<SpotifyStatus>("spotify_use_cookie", { cookie }),
+  spotifySignOut: () => call<SpotifyStatus>("spotify_sign_out"),
+  /** The Catalog's copy; an Album or an Artist comes in the shape of a Track. */
+  spotifyFind: (id: string) => call<Track>("spotify_find", { id }),
+  spotifyFound: (ids: string[]) => call<Record<string, Track> | null>("spotify_found", { ids }),
+  spotifySync: () => call<SpotifyStatus>("spotify_sync"),
+  importSpotify: () => call<ImportJob | null>("import_spotify"),
+  chooseImportLists: (id: string, on: boolean[]) => call<void>("import_lists", { id, on }),
+  saveImportLists: (id: string) =>
+    call<{ tracks: number; playlists: number; albums: number; artists: number }>("import_save_lists", { id }),
+  discardImport: () => call<void>("import_discard"),
+  scrobbleStatus: (service: ScrobbleService) => call<ScrobbleStatus>("scrobble_status", { service }),
+  scrobbleSignIn: (token: string) => call<ScrobbleStatus>("scrobble_sign_in", { token }),
+  scrobbleSignOut: (service: ScrobbleService) => call<ScrobbleStatus>("scrobble_sign_out", { service }),
+  /** Opens the page of Last.fm that asks the user. */
+  lastfmStart: (key: string, secret: string) => call<void>("lastfm_start", { key, secret }),
+  lastfmFinish: () => call<ScrobbleStatus>("lastfm_finish"),
+  nowPlaying: (track: Track) => call<void>("scrobble_now_playing", { track }),
+  discordUpdate: (activity: DiscordActivity | null) => call<void>("discord_update", { activity }),
+  exportTracks: (name: string, format: ExportFormat, tracks: Track[]) =>
+    call<string>("export_tracks", { name, format, tracks }),
   restoreBackup: (data: Uint8Array) => call<void>("backup_restore", { data: Array.from(data) }),
   engineLoad: (url: string, session: number) => call<void>("engine_load", { url, session }),
   enginePrepare: (url: string | null, session: number, transition: Transition) =>

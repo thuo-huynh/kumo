@@ -1,5 +1,6 @@
 import { api, type NowPlayingInfo } from "../lib/api";
 import { currentTrack } from "../lib/queue";
+import { shownTrack, useOnAir } from "../lib/stations";
 import { useSettings } from "../stores/settings";
 import { speedPlayed } from "./cast";
 import type { createPlayer } from "./store";
@@ -27,7 +28,7 @@ export function connectSystemControls(
 
   const update = () => {
     const { status, queue: tracks } = usePlayer.getState();
-    const track = currentTrack(tracks);
+    const track = shownTrack(currentTrack(tracks));
     if (!track) {
       if (shown) push(null);
       shown = false;
@@ -37,7 +38,7 @@ export function connectSystemControls(
     const { positionSec, durationSec } = useProgress.getState();
     const playing = status === "playing" || status === "loading";
     const speed = speedPlayed();
-    const key = `${track.videoId} ${playing} ${speed} ${Math.round(durationSec)} ${Math.floor(positionSec / EVERY_SEC)}`;
+    const key = `${track.videoId} ${track.title} ${playing} ${speed} ${Math.round(durationSec)} ${Math.floor(positionSec / EVERY_SEC)}`;
     if (key === last) return;
     last = key;
     shown = true;
@@ -55,4 +56,5 @@ export function connectSystemControls(
   usePlayer.subscribe(update);
   useProgress.subscribe(update);
   useSettings.subscribe(update);
+  useOnAir.subscribe(update);
 }

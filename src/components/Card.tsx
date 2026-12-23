@@ -1,8 +1,9 @@
 import { useQueryClient } from "@tanstack/react-query";
+import type { TFunction } from "i18next";
 import { useRef, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
-import type { CatalogItem, Track } from "../lib/api";
+import type { CatalogItem, ShelfItem, Track } from "../lib/api";
 import { prefetchItem } from "../lib/queries";
 import { usePlayer } from "../player/store";
 import { Cover } from "./Cover";
@@ -10,7 +11,7 @@ import { TrackMenu } from "./TrackList";
 
 const HOVER_MS = 150;
 
-function describe(item: CatalogItem, t: (key: string) => string) {
+function describe(item: ShelfItem, t: TFunction) {
   switch (item.type) {
     case "track":
       return { title: item.title, sub: item.artists.join(", "), to: "" };
@@ -22,23 +23,31 @@ function describe(item: CatalogItem, t: (key: string) => string) {
       };
     case "artist":
       return { title: item.name, sub: t("kind.artist"), to: `/artist/${item.channelId}` };
+    case "library":
+      return {
+        title: item.isLiked ? t("library.liked") : item.name,
+        sub: t("track.count", { count: item.trackCount }),
+        to: item.isLiked ? "/liked" : `/library/playlist/${item.id}`,
+      };
     case "playlist":
       return { title: item.title, sub: item.author ?? t("kind.playlist"), to: `/playlist/${item.playlistId}` };
   }
 }
 
 /** `tracks` is the list a Track card plays from. */
-export function Card({ item, tracks = [] }: { item: CatalogItem; tracks?: Track[] }) {
+export function Card({ item, tracks = [] }: { item: ShelfItem; tracks?: Track[] }) {
   const { t } = useTranslation();
   const client = useQueryClient();
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const { title, sub, to } = describe(item, t);
   const art = (
     <Cover
-      url={item.thumbnailUrl}
+      url={item.thumbnailUrl ?? undefined}
       size={160}
       alt={title}
-      kind={item.type === "artist" ? "artist" : item.type === "playlist" ? "playlist" : "album"}
+      kind={
+        item.type === "artist" ? "artist" : item.type === "playlist" || item.type === "library" ? "playlist" : "album"
+      }
     />
   );
   const body: ReactNode = (
@@ -74,7 +83,7 @@ export function Card({ item, tracks = [] }: { item: CatalogItem; tracks?: Track[
       to={to}
       className={`${className} shrink-0`}
       onMouseEnter={() => {
-        timer.current = setTimeout(() => prefetchItem(client, item), HOVER_MS);
+        timer.current = setTimeout(() => item.type !== "library" && prefetchItem(client, item), HOVER_MS);
       }}
       onMouseLeave={() => clearTimeout(timer.current)}
     >
@@ -83,7 +92,7 @@ export function Card({ item, tracks = [] }: { item: CatalogItem; tracks?: Track[
   );
 }
 
-export function Shelf({ title, items }: { title: string; items: CatalogItem[] }) {
+export function Shelf({ title, items }: { title: string; items: ShelfItem[] }) {
   const tracks = items.filter((i) => i.type === "track");
   return (
     <section className="mt-8">

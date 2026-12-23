@@ -1,7 +1,10 @@
 import { create } from "zustand";
 import { api, toApiError, type ApiError, type StreamInfo, type Track, type Transition } from "../lib/api";
 import { isSkipped } from "../lib/blocks";
+import { needsNetwork, watchNetwork } from "../lib/downloads";
+import i18n from "../lib/i18n";
 import * as q from "../lib/queue";
+import { toast } from "../stores/ui";
 import { useSettings } from "../stores/settings";
 import { speedOf } from "../lib/speed";
 import { dataApi } from "../lib/data";
@@ -13,8 +16,14 @@ import { MAX_QUEUES, newSlot, singleQueue, snapshot, type Queues, type QueueSlot
 
 export { singleQueue };
 import { OutputEngine } from "./outputs";
+import { isMusic, isSpotify, isYoutube } from "../lib/origin";
+import { isSpoken, resumeAt } from "../lib/shows";
+import { playedFor, useVideo } from "../lib/video";
+import { isStation } from "../lib/stations";
+import { createBookmark } from "./spoken";
 import { radioApi } from "../lib/radio";
 import { useJam } from "./jamState";
+import { useSpeed } from "./speed";
 
 export type PlayerStatus = "idle" | "loading" | "playing" | "paused" | "error";
 
@@ -45,11 +54,15 @@ export interface PlayerState extends Queues {
   enhance(suggestions: Track[]): void;
   removeSuggestions(): void;
   retry(): void;
+  /** Plays the current Track from another source, at `at`; stopped if it was. */
+  reload(at: number): void;
   /** Adds an empty Queue and switches to it; nothing past ten. */
   newQueue(): void;
   switchQueue(id: string): void;
   /** The last Queue stays. */
   deleteQueue(id: string): void;
+  /** Tracks whose copy in the Catalog was found, by the id they had. */
+  replaceTracks(now: Record<string, Track>): void;
   /** Takes over the Queues saved earlier, stopped where they were. */
   restoreQueues(saved: QueueSlot[], active: string): void;
 }
@@ -71,6 +84,13 @@ export function createPlayer(
   mixing: () => Transition = () => STRAIGHT,
   /** Tracks like `seed` for Autoplay; absent or empty, the Queue just ends. */
   similar?: (seed: Track, exclude: string[]) => Promise<Track[]>,
+  /** Where a Track goes on, and who is told how far it got: podcasts and audiobooks. */
+  bookmark?: {
+    startOf(track: Track): number;
+    tick(track: Track, position: number): void;
+    finished(track: Track): void;
+    flush(): void;
+  },
 ) {
   /** Kept apart so a new second does not re-render the Queue or Library (ADR-0004). */
   const useProgress = create(() => ({ positionSec: 0, durationSec: 0 }));
@@ -89,6 +109,8 @@ export function createPlayer(
     let parked = false;
     /** Where the Track being loaded is to start. */
     let startAt = 0;
+    /** Songs of Spotify's in a row that the Catalog does not have. */
+    let lost = 0;
     const listen = createListenTracker(record);
 
     const fail = (error: unknown) => {
@@ -107,13 +129,18 @@ export function createPlayer(
       });
     };
 
-    const load = async (fresh = false, { at = 0 } = {}) => {
+    /** `onward` when the Queue got here by itself, and may pass over what cannot play. */
+    const load = async (fresh = false, { at = 0, onward = false } = {}) => {
       const track = q.currentTrack(get().queue);
       const mine = ++generation;
       loaded = false;
       armed = false;
       ready = null;
       parked = false;
+      // From the beginning means from where it was left, for what is remembered.
+      if (track && !at && !fresh) at = bookmark?.startOf(track) ?? 0;
+      // A Station is always heard as it is now.
+      if (onStation()) at = 0;
       startAt = at;
       engine.pause();
       set({ stream: null });
@@ -130,6 +157,7 @@ export function createPlayer(
       try {
         const stream = await resolve(track.videoId, fresh);
         if (mine !== generation) return;
+        lost = 0;
         engine.load(stream.url);
         set({ stream });
         if (startAt > 0) engine.seek(startAt);
@@ -137,9 +165,25 @@ export function createPlayer(
         if (wantPlay) start();
         else set({ status: "paused" });
       } catch (error) {
-        if (mine === generation) fail(error);
+        if (mine !== generation) return;
+        const { queue } = get();
+        // The network went just now: on to what can play without it.
+        const gone = isSpotify(track.videoId) && toApiError(error).code === "not_found";
+        if (gone) toast(i18n.t("spotify.notFound", { title: track.title }), "error");
+        // Once around at most, should nothing in the Queue be found.
+        lost = gone ? lost + 1 : 0;
+        const on = gone ? lost < queue.order.length : onward && skip(track);
+        const next = on && !q.isAtEnd(queue) ? passing(queue, q.advance) : queue;
+        if (next === queue) {
+          lost = 0;
+          return fail(error);
+        }
+        set({ queue: next });
+        void load(false, { onward: onward || gone });
       }
     };
+
+    const onStation = () => isStation(q.currentTrack(get().queue)?.videoId);
 
     /** Shows the current Track stopped at `at`, without fetching anything. */
     const park = (at: number) => {
@@ -198,7 +242,11 @@ export function createPlayer(
 
     /** Nothing is mixed where one Track is meant to run into the next. */
     const fadeInto = (queue: q.QueueState, next: q.QueueState) =>
-      queue.repeat === "one" || q.runsOn(queue, next) ? STRAIGHT : mixing();
+      queue.repeat === "one" ||
+      q.runsOn(queue, next) ||
+      [queue, next].some((side) => !isMusic(q.currentTrack(side)?.videoId ?? ""))
+        ? STRAIGHT
+        : mixing();
 
     /**
      * Keeps the resolver and the engine ready for what the current Track leads to. An
@@ -219,6 +267,8 @@ export function createPlayer(
       resolve(id).then(
         (stream) => {
           if (ready !== wanted || mine !== generation) return;
+          // One that goes on midway is loaded and sought when its turn comes.
+          if (bookmark?.startOf(q.currentTrack(next!)!)) return;
           wanted.stream = stream;
           engine.prepare?.(stream.url, transition);
         },
@@ -241,7 +291,10 @@ export function createPlayer(
       if (!similar || !seed) return Promise.resolve(false);
       const key = `${activeQueue} ${seed.videoId} ${queue.order.length}`;
       if (extending?.key === key) return extending.added;
-      const added = similar(seed, queue.items.map((t) => t.videoId))
+      const added = similar(
+        seed,
+        queue.items.map((t) => t.videoId),
+      )
         .then((tracks) => {
           const now = get();
           // The user may have moved on while the source was answering.
@@ -274,8 +327,13 @@ export function createPlayer(
         const next = added ? passing(get().queue, q.advance) : get().queue;
         if (next === get().queue) return stop();
         set({ queue: next });
-        void load();
+        void load(false, { onward: true });
       });
+    };
+
+    const heardOut = () => {
+      const track = q.currentTrack(get().queue);
+      if (track) bookmark?.finished(track);
     };
 
     const syncProgress = () => {
@@ -292,7 +350,10 @@ export function createPlayer(
       if (!document.hidden) syncProgress();
       const duration = engine.getDuration();
       const playing = q.currentTrack(get().queue);
-      if (playing && get().status === "playing") listen.tick(playing, engine.getPosition(), duration);
+      if (playing && get().status === "playing") {
+        listen.tick(playing, engine.getPosition(), duration);
+        bookmark?.tick(playing, engine.getPosition());
+      }
       if (!armed && duration > 0 && engine.getPosition() / duration >= 0.5) {
         armed = true;
         // What Autoplay adds is prepared like any Track the Queue already held.
@@ -304,6 +365,7 @@ export function createPlayer(
     engine.on("advanced", (url) => {
       if (!loaded) return;
       listen.end(true);
+      heardOut();
       const next = following(get().queue);
       const expected = ready?.stream;
       armed = false;
@@ -335,7 +397,9 @@ export function createPlayer(
     );
     engine.on("ended", () => {
       if (!loaded) return;
+      if (onStation()) return fail({ code: "stream", message: "The station stopped sending" });
       listen.end(true);
+      heardOut();
       const { queue } = get();
       if (queue.repeat === "one") {
         engine.seek(0);
@@ -344,7 +408,7 @@ export function createPlayer(
         const next = q.isAtEnd(queue) ? queue : passing(queue, q.advance);
         if (next === queue) return finish();
         set({ queue: next });
-        void load();
+        void load(false, { onward: true });
       }
     });
     onQueue = prepare;
@@ -382,6 +446,12 @@ export function createPlayer(
         set({ queues: rest });
         if (id === activeQueue) activate(rest[Math.min(at, rest.length - 1)]);
       },
+      replaceTracks(now) {
+        const queue = q.replaceTracks(get().queue, now);
+        const queues = get().queues.map((slot) => ({ ...slot, queue: q.replaceTracks(slot.queue, now) }));
+        if (queue !== get().queue || queues.some((slot, i) => slot.queue !== get().queues[i].queue))
+          set({ queue, queues });
+      },
       restoreQueues(saved, active) {
         const slot = saved.find((s) => s.id === active);
         if (!slot) return;
@@ -408,6 +478,8 @@ export function createPlayer(
         const { status } = get();
         if (status === "playing" || (status === "loading" && wantPlay)) {
           wantPlay = false;
+          // Stopped and not paused: it goes on without us.
+          if (onStation()) return park(0);
           engine.pause();
           set({ status: "paused" });
         } else if (status === "paused") {
@@ -424,6 +496,7 @@ export function createPlayer(
         }
       },
       seek(sec) {
+        if (onStation()) return;
         if (parked) return useProgress.setState({ positionSec: sec });
         if (!loaded) return;
         engine.seek(sec);
@@ -500,10 +573,18 @@ export function createPlayer(
       retry() {
         void load(true, { at: startAt });
       },
+      reload(at) {
+        const { status } = get();
+        if (status === "paused" || status === "idle") park(at);
+        else void load(false, { at });
+      },
     };
   });
 
-  usePlayer.subscribe((state, before) => state.queue !== before.queue && onQueue());
+  usePlayer.subscribe((state, before) => {
+    if (state.queue !== before.queue) onQueue();
+    if (state.status !== "playing" && before.status === "playing") bookmark?.flush();
+  });
 
   return { usePlayer, useProgress };
 }
@@ -516,7 +597,15 @@ const engine = new SwitchableEngine({
 export const output = new OutputEngine(engine);
 
 /** A Jam guest plays at the host's speed, not its own. */
-const applySpeed = () => output.setSpeed(useJam.getState().speed ?? speedOf(useSettings.getState().playbackSpeed));
+const applySpeed = () => {
+  const { playbackSpeed, spokenSpeed } = useSettings.getState();
+  const id = q.currentTrack(usePlayer.getState().queue)?.videoId ?? "";
+  // What is sent now cannot be heard faster than it comes.
+  const own = isStation(id) ? 1 : speedOf(isSpoken(id) ? spokenSpeed : playbackSpeed);
+  const speed = useJam.getState().speed ?? own;
+  useSpeed.setState({ speed });
+  output.setSpeed(speed);
+};
 useSettings.subscribe((settings) => {
   engine.select(settings.audioEngine);
   applySpeed();
@@ -525,9 +614,14 @@ useJam.subscribe(applySpeed);
 
 export const { usePlayer, useProgress } = createPlayer(
   output,
-  api.resolveStream,
+  watchNetwork(async (id, fresh) => {
+    if (!isSpotify(id)) return api.resolveStream(playedFor(id), fresh);
+    const track = await api.spotifyFind(id);
+    usePlayer.getState().replaceTracks({ [id]: track });
+    return api.resolveStream(playedFor(track.videoId), fresh);
+  }),
   api.playbackFailed,
-  isSkipped,
+  (track) => isSkipped(track) || needsNetwork(track),
   (play) => void dataApi.recordPlay(play),
   () => {
     const { crossfadeSec, autoMix } = useSettings.getState();
@@ -536,6 +630,24 @@ export const { usePlayer, useProgress } = createPlayer(
   async (seed, exclude) => {
     // A Jam guest follows the host's Queue, so adds nothing of its own.
     if (useSettings.getState().autoplayOff || useJam.getState().role === "guest") return [];
+    // A radio only knows YouTube ids; after anything else the Queue just ends.
+    if (!isYoutube(seed.videoId)) return [];
     return radioApi.radio({ kind: "track", videoId: seed.videoId }, exclude);
   },
+  { startOf: resumeAt, ...createBookmark() },
 );
+usePlayer.subscribe((state, before) => state.queue !== before.queue && applySpeed());
+
+// A music video stands in for its song only while that plays.
+usePlayer.subscribe((state) => {
+  const { instead } = useVideo.getState();
+  if (instead && q.currentTrack(state.queue)?.videoId !== instead.of) useVideo.setState({ instead: null });
+});
+
+const ticks = new Set<() => void>();
+output.on("timeupdate", () => ticks.forEach((tick) => tick()));
+/** Called when the position of the sound was just told, so that it is exact. */
+export function onTick(tick: () => void) {
+  ticks.add(tick);
+  return () => void ticks.delete(tick);
+}

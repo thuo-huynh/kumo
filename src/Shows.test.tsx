@@ -1,0 +1,198 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { createMemoryRouter, RouterProvider } from "react-router";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { Providers, routes } from "./App";
+import { DEFAULT_SETTINGS, type Track } from "./lib/api";
+import i18n from "./lib/i18n";
+import { currentTrack, emptyQueue } from "./lib/queue";
+import { useHeard, type Part, type Show, type ShowKind } from "./lib/shows";
+import { SwitchableEngine } from "./player/switch";
+import { usePlayer, useProgress } from "./player/store";
+import { useSettings } from "./stores/settings";
+import { useUi } from "./stores/ui";
+
+const invoke = vi.hoisted(() => vi.fn());
+vi.mock("@tauri-apps/api/core", () => ({ invoke, isTauri: () => false, convertFileSrc: (p: string) => p }));
+vi.mock("@tauri-apps/api/event", () => ({ listen: async () => () => {} }));
+
+const show = (kind: ShowKind, saved = false): Show => ({
+  id: kind === "book" ? "book:show-1" : "pod:show-1",
+  kind,
+  source: "https://example.org/feed",
+  title: kind === "book" ? "Old Tales" : "Night Talk",
+  author: "Ana",
+  coverUrl: null,
+  saved,
+});
+const part = (kind: ShowKind, n: number): Part => ({
+  track: {
+    videoId: `${kind === "book" ? "book" : "pod"}:${n}`,
+    title: `Part ${n}`,
+    artists: [show(kind).title],
+    album: { title: show(kind).title, browseId: show(kind).id },
+    durationSec: 600,
+  } as Track,
+  publishedAt: kind === "book" ? null : Date.UTC(2026, 0, n),
+});
+
+let replies: Record<string, unknown>;
+const called = (command: string) => invoke.mock.calls.filter(([c]) => c === command).map(([, args]) => args);
+const button = (name: string | RegExp) => screen.findByRole("button", { name });
+const playing = () => currentTrack(usePlayer.getState().queue)?.videoId;
+const shelf = (kind: ShowKind) => ({ shows: [show(kind, true)], unfinished: [part(kind, 2)], latest: [] });
+
+beforeEach(async () => {
+  replies = {
+    library_playlists_list: [],
+    library_liked_list: [],
+    downloads_list: [],
+    downloads_offline: [],
+    downloads_lists: [],
+    settings_set: null,
+    spoken_shelf: shelf("podcast"),
+    spoken_search: [show("podcast")].map(({ id: _id, saved: _saved, ...found }) => found),
+    spoken_books: [show("book")].map(({ id: _id, saved: _saved, ...found }) => found),
+    spoken_open: "pod:show-1",
+    spoken_show: {
+      show: show("podcast"),
+      about: [[{ text: "Hello" }]],
+      parts: [part("podcast", 3), part("podcast", 2)],
+    },
+    spoken_details: {
+      notes: [[{ text: "At 1:05 see " }, { text: "the site", href: "https://example.org/" }]],
+      people: ["Bo"],
+      chapters: [
+        { startSec: 0, title: "Opening" },
+        { startSec: 90, title: "The long story" },
+      ],
+      transcript: [{ startSec: 0, speaker: "Bo", text: "Good evening" }],
+    },
+  };
+  invoke.mockReset().mockImplementation(async (command: string) => replies[command]);
+  vi.spyOn(SwitchableEngine.prototype, "play").mockResolvedValue();
+  usePlayer.setState({ queue: emptyQueue(), status: "idle", error: null, stream: null });
+  useHeard.setState({}, true);
+  useUi.setState({ toasts: [], nowPlaying: false, palette: false, mini: null, queueOpen: false });
+  useSettings.setState({ ...DEFAULT_SETTINGS, language: "en", welcomed: true });
+  await i18n.changeLanguage("en");
+});
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
+
+function open(path: string) {
+  const router = createMemoryRouter(routes, { initialEntries: [path] });
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(
+    <QueryClientProvider client={client}>
+      <Providers>
+        <RouterProvider router={router} />
+      </Providers>
+    </QueryClientProvider>,
+  );
+  return router;
+}
+
+it("searches podcasts by words and opens one", async () => {
+  const router = open("/podcasts");
+  expect(await screen.findByRole("region", { name: "Continue listening" })).toBeTruthy();
+  fireEvent.change(await screen.findByRole("searchbox", { name: /RSS/ }), { target: { value: "night" } });
+  fireEvent.click(await button("Search"));
+  await screen.findByRole("heading", { name: "Results" });
+  expect(called("spoken_search")).toEqual([{ query: "night" }]);
+  fireEvent.click(await button(/Night Talk/));
+  await waitFor(() => expect(router.state.location.pathname).toBe("/album/pod:show-1"));
+  expect(called("spoken_open")).toEqual([{ kind: "podcast", source: "https://example.org/feed" }]);
+});
+
+it("opens a feed by its address", async () => {
+  open("/podcasts");
+  fireEvent.change(await screen.findByRole("searchbox", { name: /RSS/ }), {
+    target: { value: " https://a.example/rss " },
+  });
+  fireEvent.click(await button("Open feed"));
+  await waitFor(() => expect(called("spoken_open")).toEqual([{ kind: "podcast", source: "https://a.example/rss" }]));
+  expect(called("spoken_search")).toEqual([]);
+});
+
+it("subscribes, plays one episode, and marks one as played", async () => {
+  open("/album/pod:show-1");
+  fireEvent.click(await button("Subscribe"));
+  await button("Subscribed");
+  expect(called("spoken_save")).toEqual([{ id: "pod:show-1", saved: true }]);
+  fireEvent.click(await button("Play Part 2"));
+  expect(usePlayer.getState().queue.items.map((x) => x.videoId)).toEqual(["pod:2"]);
+  fireEvent.click(screen.getAllByRole("button", { name: "Mark as played" })[0]);
+  expect(called("spoken_set_heard")).toEqual([{ id: "pod:3", positionSec: 0, played: true }]);
+  await button("Mark as not played");
+});
+
+it("goes on in a book at the chapter left, with the rest after it", async () => {
+  replies.spoken_show = { show: show("book"), about: [], parts: [1, 2, 3].map((n) => part("book", n)) };
+  useHeard.setState({ "book:1": { positionSec: 0, played: true }, "book:2": { positionSec: 50, played: false } });
+  open("/album/book:show-1");
+  expect(await screen.findByText("9:10 left")).toBeTruthy();
+  fireEvent.click(await button("Continue"));
+  expect(playing()).toBe("book:2");
+  expect(usePlayer.getState().queue.items).toHaveLength(3);
+});
+
+it("finds books by genre and language, page by page", async () => {
+  replies.spoken_shelf = { shows: [], unfinished: [], latest: [] };
+  open("/audiobooks");
+  await screen.findByText("No books on your shelf yet.");
+  fireEvent.change(screen.getByRole("combobox", { name: "Language" }), { target: { value: "2" } });
+  fireEvent.click(await button("Next page"));
+  await waitFor(() =>
+    expect(called("spoken_books")).toEqual([
+      { query: "", genre: 0, language: 2, page: 1 },
+      { query: "", genre: 0, language: 2, page: 2 },
+    ]),
+  );
+});
+
+it("shows chapters, transcript and notes in place of lyrics", async () => {
+  open("/podcasts");
+  act(() => {
+    usePlayer.getState().playQueue([part("podcast", 2).track]);
+    useProgress.setState({ positionSec: 95, durationSec: 600 });
+    useUi.setState({ nowPlaying: true });
+  });
+  const panel = within(await screen.findByRole("region", { name: "Notes" }));
+  const chapter = await panel.findByRole("button", { name: /The long story/ });
+  expect(chapter.getAttribute("aria-current")).toBe("true");
+  const seek = vi.fn();
+  const own = usePlayer.getState().seek;
+  act(() => usePlayer.setState({ seek }));
+  fireEvent.click(panel.getByRole("button", { name: /Opening/ }));
+  expect(seek).toHaveBeenLastCalledWith(0);
+  fireEvent.click(panel.getByRole("button", { name: "Transcript" }));
+  expect(panel.getByText("Bo")).toBeTruthy();
+  fireEvent.click(panel.getByRole("button", { name: "Notes" }));
+  fireEvent.click(panel.getByRole("button", { name: "1:05" }));
+  expect(seek).toHaveBeenLastCalledWith(65);
+  fireEvent.click(panel.getByRole("button", { name: "the site" }));
+  act(() => usePlayer.setState({ seek: own }));
+  expect(called("open_link")).toEqual([{ url: "https://example.org/" }]);
+  expect(called("lyrics_get")).toEqual([]);
+  expect(screen.queryByRole("button", { name: "Like" })).toBeNull();
+});
+
+it("plays spoken words at their own speed, and trims only with the native engine", async () => {
+  const speed = vi.spyOn(SwitchableEngine.prototype, "setSpeed");
+  open("/podcasts");
+  act(() => {
+    useSettings.setState({ playbackSpeed: 100, spokenSpeed: 150 });
+    usePlayer.getState().playQueue([part("podcast", 2).track]);
+    useUi.setState({ nowPlaying: true });
+  });
+  expect(speed).toHaveBeenLastCalledWith(1.5);
+  expect((await button("Trim silence")).hasAttribute("disabled")).toBe(true);
+  act(() => useSettings.setState({ audioEngine: "native", trimSilence: true }));
+  await waitFor(() => expect(called("engine_sound").at(-1)?.sound).toMatchObject({ trimSilence: true }));
+  act(() => usePlayer.getState().playQueue([{ videoId: "song", title: "Song", artists: [], durationSec: 9 }]));
+  expect(speed).toHaveBeenLastCalledWith(1);
+  await waitFor(() => expect(called("engine_sound").at(-1)?.sound).toMatchObject({ trimSilence: false }));
+});

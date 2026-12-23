@@ -4,6 +4,8 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useSearchParams } from "react-router";
 import { api, toApiError, type CatalogItem, type SearchFilter, type SearchResults } from "../lib/api";
+import { Recognize } from "../components/Recognize";
+import { localApi } from "../lib/local";
 import { Card, Grid } from "../components/Card";
 import { Empty, ErrorState, Skeleton } from "../components/PageState";
 import { TrackList } from "../components/TrackList";
@@ -44,6 +46,19 @@ function Results({ results, tab }: { results: SearchResults; tab: SearchFilter |
   );
 }
 
+/** What the user already has comes first, and is found without a network. */
+function Own({ query }: { query: string }) {
+  const { t } = useTranslation();
+  const own = useQuery({ queryKey: ["library", "search", query], queryFn: () => localApi.search(query) });
+  if (!own.data?.length) return null;
+  return (
+    <section className="mt-6" aria-label={t("local.own")}>
+      <h2 className="mb-2 font-display text-[22px] font-bold">{t("local.own")}</h2>
+      <TrackList tracks={own.data.slice(0, 10)} />
+    </section>
+  );
+}
+
 export default function Search() {
   const { t } = useTranslation();
   const [params, setParams] = useSearchParams();
@@ -74,15 +89,18 @@ export default function Search() {
   return (
     <>
       <PageTitle>{t("search.title")}</PageTitle>
-      <input
-        type="search"
-        aria-label={t("search.title")}
-        placeholder={t("search.placeholder")}
-        value={text}
-        autoFocus
-        onChange={(e) => setText(e.target.value)}
-        className="mt-5 h-11 w-full max-w-xl rounded-control border border-hairline-control bg-bg-sunken px-4"
-      />
+      <div className="mt-5 flex items-center gap-2">
+        <input
+          type="search"
+          aria-label={t("search.title")}
+          placeholder={t("search.placeholder")}
+          value={text}
+          autoFocus
+          onChange={(e) => setText(e.target.value)}
+          className="h-11 w-full max-w-xl rounded-control border border-hairline-control bg-bg-sunken px-4"
+        />
+        <Recognize onFind={(song) => setParams({ q: song })} />
+      </div>
       <Tabs.Root value={tab} onValueChange={(value) => setParams({ q: text, tab: value }, { replace: true })}>
         <Tabs.List className="mt-4 flex gap-1">
           {(["all", ...FILTERS] as const).map((value) => (
@@ -96,6 +114,7 @@ export default function Search() {
           ))}
         </Tabs.List>
         <Tabs.Content value={tab}>
+          {query.trim() !== "" && (tab === "all" || tab === "songs") && <Own query={query} />}
           {query.trim() === "" ? (
             <Empty text={t("search.hint")} />
           ) : search.isError ? (

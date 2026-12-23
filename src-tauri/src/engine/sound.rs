@@ -9,6 +9,10 @@ pub struct Sound {
     pub eq: [f32; 10],
     /// Volume normalization.
     pub normalize: bool,
+    /// Cut long pauses short.
+    pub trim_silence: bool,
+    /// Even out voices.
+    pub voice_boost: bool,
 }
 
 /// How the prepared stream is to follow the one playing.

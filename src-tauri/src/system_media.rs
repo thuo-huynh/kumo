@@ -28,12 +28,12 @@ pub async fn media_controls(app: AppHandle, now: Option<NowPlaying>) -> Result<(
     {
         use tauri::Manager;
         let cover = match now.as_ref().and_then(|n| n.cover_url.as_deref()) {
-            Some(url) => app
-                .state::<crate::AppState>()
-                .covers
-                .get(url, crate::covers::SIZES[2])
-                .await
-                .ok(),
+            Some(url) => {
+                let state = app.state::<crate::AppState>();
+                crate::playback::cover(&state, url, crate::covers::SIZES[2])
+                    .await
+                    .ok()
+            }
             None => None,
         };
         crate::win::smtc::update(&app, now, cover);

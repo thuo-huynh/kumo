@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 import type { AudioEngine } from "./engine";
 import { createPreview } from "./preview";
+import { connectDiscord } from "./discord";
+import { connectScrobble } from "./scrobble";
 import { connectSponsorBlock } from "./sponsor";
 import { createPlayer } from "./store";
 
@@ -44,5 +46,44 @@ describe("SponsorBlock", () => {
     on = false;
     player.useProgress.setState({ positionSec: 13, durationSec: 100 });
     expect(seek).not.toHaveBeenCalled();
+  });
+
+  it("is not asked about a Track that is not on YouTube", async () => {
+    const fetch = vi.fn(async () => []);
+    const player = createPlayer(fake({}), async () => ({ url: "u", mimeType: "" }));
+    connectSponsorBlock(player, () => true, fetch);
+    player.usePlayer.getState().playQueue([{ ...track, videoId: "local:1" }]);
+    await flush();
+    expect(fetch).not.toHaveBeenCalled();
+  });
+});
+
+describe("Now playing", () => {
+  it("is told once when a Track starts to play", () => {
+    const tell = vi.fn(async () => {});
+    let listener = (_: unknown) => {};
+    const player = { usePlayer: { subscribe: (f: (s: unknown) => void) => void (listener = f) } };
+    connectScrobble(player as never, tell);
+    const state = { queue: { items: [track], order: [0], position: 0 }, status: "loading" };
+    listener(state);
+    listener({ ...state, status: "playing" });
+    listener({ ...state, status: "playing" });
+    expect(tell.mock.calls).toEqual([[track]]);
+  });
+});
+
+describe("Discord status", () => {
+  it("follows play, pause and seek, and stays quiet between them", async () => {
+    const send = vi.fn(async (_: unknown) => {});
+    const player = createPlayer(fake({}), async () => ({ url: "u", mimeType: "" }));
+    let now = 100_000;
+    connectDiscord(player, () => true, send, () => now);
+    player.usePlayer.setState({ queue: { ...player.usePlayer.getState().queue, items: [track], order: [0], position: 0 }, status: "playing" });
+    player.useProgress.setState({ positionSec: 1 });
+    now += 1000;
+    player.useProgress.setState({ positionSec: 2 });
+    player.useProgress.setState({ positionSec: 60 });
+    player.usePlayer.setState({ status: "paused" });
+    expect(send.mock.calls.map(([a]) => a && (a as { startedAt: number }).startedAt)).toEqual([100_000, 41_000, null]);
   });
 });

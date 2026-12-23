@@ -3,6 +3,9 @@ import { createRoot } from "react-dom/client";
 import { RouterProvider } from "react-router";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { loadBlocks } from "./lib/blocks";
+import { connectDownloads } from "./lib/downloads";
+import { loadHeard } from "./lib/shows";
+import { followLibrary } from "./lib/queries";
 import "./lib/i18n";
 import "./styles/index.css";
 import { createRouter, Providers } from "./App";
@@ -10,6 +13,9 @@ import { connectNotifications, connectTaskbar, connectTaskbarButtons, connectTra
 import { connectCast } from "./player/cast";
 import { connectJam } from "./player/jam";
 import { connectRemote } from "./player/remote";
+import { connectDiscord } from "./player/discord";
+import { connectScrobble } from "./player/scrobble";
+import { connectSpotify } from "./player/spotify";
 import { connectSponsorBlock } from "./player/sponsor";
 import { connectSystemControls } from "./player/systemControls";
 import { output, usePlayer, useProgress } from "./player/store";
@@ -25,12 +31,18 @@ connectTray({ usePlayer, useProgress });
 connectTaskbarButtons({ usePlayer, useProgress });
 connectNotifications({ usePlayer, useProgress });
 connectSponsorBlock({ usePlayer, useProgress });
+connectScrobble({ usePlayer, useProgress });
+connectDiscord({ usePlayer, useProgress });
 connectSystemControls({ usePlayer, useProgress });
 connectRemote({ usePlayer, useProgress }, output);
 connectCast({ usePlayer, useProgress }, output);
 connectJam({ usePlayer, useProgress }, () => output.getPosition());
 
 void loadBlocks();
+connectDownloads();
+void loadHeard();
+followLibrary(queryClient);
+connectSpotify();
 
 // Settings come first so the first render has the right Theme and language.
 void loadSettings().then(() => {

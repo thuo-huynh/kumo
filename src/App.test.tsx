@@ -205,6 +205,30 @@ describe("Catalog pages", () => {
     fireEvent.mouseDown(screen.getByRole("tab", { name: "Albums" }), { button: 0 });
     await vi.waitFor(() => expect(called("catalog_search")).toContainEqual({ query: "oasis", filter: "albums" }));
   });
+
+  it("Search: records only when asked, then finds the song it heard", async () => {
+    replies.recognize_start = { title: "Hello", artist: "Adele" };
+    const router = open("/search");
+    fireEvent.click(await button("Recognize what is playing"));
+    expect(await screen.findByText(/only its audio fingerprint/)).toBeInTheDocument();
+    expect(called("recognize_start")).toEqual([]);
+    fireEvent.click(await button("Listen with the microphone"));
+    expect(screen.getByText("Recording…")).toBeInTheDocument();
+    fireEvent.click(await button("Find in the Catalog"));
+    expect(called("recognize_start")).toEqual([{ source: "microphone" }]);
+    await vi.waitFor(() => expect(router.state.location.search).toBe("?q=Hello+Adele"));
+  });
+
+  it("Search: closing the dialog stops the recording", async () => {
+    invoke.mockImplementation((command: string) =>
+      command === "recognize_start" ? new Promise(() => {}) : reply()(command),
+    );
+    open("/search");
+    fireEvent.click(await button("Recognize what is playing"));
+    fireEvent.click(await button("Listen to this computer"));
+    fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+    await vi.waitFor(() => expect(called("recognize_stop")).toHaveLength(1));
+  });
 });
 
 describe("Track menu and Queue", () => {
@@ -303,6 +327,14 @@ describe("Library", () => {
 });
 
 describe("Settings", () => {
+  it("asks NetEase for lyrics only when it is chosen", async () => {
+    open("/settings");
+    const order = await screen.findByLabelText("Lyrics sources");
+    expect(order).toHaveValue("lrclib");
+    fireEvent.change(order, { target: { value: "neteaselrclib" } });
+    await vi.waitFor(() => expect(useSettings.getState().lyricsOrder).toBe("neteaselrclib"));
+  });
+
   it("applies language and Theme at once and saves them", async () => {
     open("/settings");
     fireEvent.click(await screen.findByRole("radio", { name: "Light" }));
@@ -383,6 +415,61 @@ describe("Now Playing", () => {
     seek.mockRestore();
     fireEvent.click(screen.getByRole("button", { name: "Lyrics 0.5 s later" }));
     await vi.waitFor(() => expect(called("lyrics_set_offset")).toEqual([{ videoId: "a", offsetMs: 500 }]));
+  });
+
+  it("offers Latin letters for another script and shows them under each line", async () => {
+    replies.lyrics_get = { status: "synced", lines: [{ timeMs: 1000, text: "사랑해" }], offsetMs: 0 };
+    replies.lyrics_romanize = ["saranghae"];
+    replies.settings_set = null;
+    await show();
+    await screen.findByRole("button", { name: "사랑해" });
+    expect(screen.queryByText("saranghae")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Romanize" }));
+    expect(await screen.findByText("saranghae")).toBeInTheDocument();
+    expect(called("lyrics_romanize")).toEqual([{ lines: ["사랑해"] }]);
+  });
+
+  it("times typed lines by tapping and saves them", async () => {
+    replies.lyrics_get = { status: "none", lines: [], offsetMs: 0 };
+    await show();
+    fireEvent.click(await button("Time the lines"));
+    fireEvent.change(screen.getByLabelText("Lyrics, one line each"), {
+      target: { value: "one\ntwo" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Start timing" }));
+    expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "Mark this line" }));
+    fireEvent.click(screen.getByRole("button", { name: "Mark this line" }));
+    fireEvent.change(screen.getByLabelText("Time of “two”"), {
+      target: { value: "0:05.5" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await vi.waitFor(() => expect(called("lyrics_set_offset")).toEqual([{ videoId: "a", offsetMs: 0 }]));
+    expect(called("lyrics_import")[0]).toMatchObject({ videoId: "a" });
+    expect((called("lyrics_import")[0] as { text: string }).text).toMatch(/^\[00:..\...\] one\n\[00:05\.50\] two$/);
+  });
+
+  it("publishes lyrics only after a confirmation", async () => {
+    await show();
+    fireEvent.click(await button("Time the lines"));
+    expect(screen.queryByRole("button", { name: "Publish to LRCLIB" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Start timing" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    fireEvent.click(await button("Publish to LRCLIB"));
+    expect(called("lyrics_publish")).toEqual([]);
+    fireEvent.click(await screen.findByRole("button", { name: "Publish" }));
+    await vi.waitFor(() => expect(called("lyrics_publish")).toHaveLength(1));
+  });
+
+  it("splits the sung line into its words", async () => {
+    const words = [
+      { timeMs: 0, text: "One " },
+      { timeMs: 900_000, text: "two" },
+    ];
+    replies.lyrics_get = { status: "synced", lines: [{ timeMs: 0, text: "One two", words }], offsetMs: 0 };
+    await show();
+    expect(await screen.findByText("One")).toHaveClass("text-accent");
+    expect(screen.getByText("two")).not.toHaveClass("text-accent");
   });
 
   it("says when there are no lyrics", async () => {

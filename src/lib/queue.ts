@@ -101,6 +101,12 @@ export function addToQueue(state: QueueState, track: Track): QueueState {
   return { ...state, items, order: [...state.order, items.length - 1] };
 }
 
+/** Tracks that go by another id now, each where it was. The same state when none does. */
+export function replaceTracks(state: QueueState, now: Record<string, Track>): QueueState {
+  if (!state.items.some((t) => now[t.videoId])) return state;
+  return { ...state, items: state.items.map((t) => (now[t.videoId] ? { ...t, ...now[t.videoId] } : t)) };
+}
+
 export function toggleShuffle(state: QueueState, rng: () => number = Math.random): QueueState {
   if (state.items.length === 0) return { ...state, shuffle: !state.shuffle };
   const currentItem = state.order[state.position];

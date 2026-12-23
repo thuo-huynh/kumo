@@ -1,0 +1,281 @@
+/** Parts shared by podcasts and audiobooks: rows, notes, and what Now Playing shows. */
+import { useQuery } from "@tanstack/react-query";
+import { useEffect, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
+import CheckIcon from "../assets/icons/check.svg?react";
+import PlayIcon from "../assets/icons/play.svg?react";
+import type { Track } from "../lib/api";
+import { needsNetwork, useDownloads } from "../lib/downloads";
+import { currentTrack } from "../lib/queue";
+import { setHeard, showsApi, useHeard, type NotePiece, type Part } from "../lib/shows";
+import { SPEEDS, speedOf } from "../lib/speed";
+import { usePlayer, useProgress } from "../player/store";
+import { updateSettings, useSettings } from "../stores/settings";
+import { Cover } from "./Cover";
+import { DownloadMark } from "./Downloads";
+import { formatTime, TrackMenu } from "./TrackList";
+import { IconButton, secondaryButton } from "./ui";
+import { VirtualList } from "./VirtualList";
+
+export function PartRow({ part, play }: { part: Part; play: () => void }) {
+  const { t, i18n } = useTranslation();
+  const { track, publishedAt } = part;
+  const heard = useHeard((s) => s[track.videoId]);
+  const playing = usePlayer((s) => currentTrack(s.queue)?.videoId === track.videoId);
+  const stuck = useDownloads((s) => needsNetwork(track, s));
+  const begun = heard && !heard.played && heard.positionSec > 0;
+  const facts = [
+    publishedAt && new Date(publishedAt).toLocaleDateString(i18n.language, { dateStyle: "medium" }),
+    heard?.played
+      ? t("shows.played")
+      : begun && track.durationSec
+        ? t("shows.left", { time: formatTime(Math.max(track.durationSec - heard.positionSec, 0)) })
+        : track.durationSec > 0 && formatTime(track.durationSec),
+  ];
+  return (
+    <div
+      className={`group flex h-16 items-center gap-3 rounded-control px-2 hover:bg-overlay-hover ${stuck ? "opacity-50" : ""}`}
+    >
+      <button
+        type="button"
+        aria-label={t("track.play", { title: track.title })}
+        className="relative shrink-0"
+        onClick={play}
+      >
+        <Cover url={track.thumbnailUrl} size={48} alt="" />
+        <PlayIcon className="absolute inset-0 m-auto hidden size-4 rounded-full bg-overlay-scrim-heavy group-hover:block" />
+      </button>
+      <div className="min-w-0 flex-1">
+        <div className={`truncate font-semibold ${playing ? "text-accent" : heard?.played ? "text-fg-tertiary" : ""}`}>
+          {track.title}
+        </div>
+        <div className="truncate text-[13px] text-fg-tertiary">{facts.filter(Boolean).join(" · ")}</div>
+      </div>
+      <DownloadMark track={track} />
+      <IconButton
+        label={t(heard?.played ? "shows.markUnplayed" : "shows.markPlayed")}
+        active={heard?.played ?? false}
+        onClick={() => void setHeard(track.videoId, { positionSec: 0, played: !heard?.played })}
+      >
+        <CheckIcon className="size-4" />
+      </IconButton>
+      <TrackMenu track={track} />
+    </div>
+  );
+}
+
+/** `onward` plays the parts after the chosen one too, as in a book. */
+export function PartList({ parts, onward = false }: { parts: Part[]; onward?: boolean }) {
+  const play = (index: number) => {
+    const { playQueue } = usePlayer.getState();
+    if (onward)
+      playQueue(
+        parts.map((p) => p.track),
+        index,
+      );
+    else playQueue([parts[index].track]);
+  };
+  return (
+    <VirtualList
+      count={parts.length}
+      rowHeight={64}
+      row={(index) => <PartRow part={parts[index]} play={() => play(index)} />}
+    />
+  );
+}
+
+const TIME = /(\b\d{1,2}(?::\d{2}){1,2}\b)/;
+const secondsOf = (time: string) => time.split(":").reduce((total, part) => total * 60 + Number(part), 0);
+
+/** Notes as plain words and links; a time in them leads there when `seek` is given. */
+export function Notes({ lines, seek }: { lines: NotePiece[][]; seek?: (sec: number) => void }) {
+  const words = (piece: NotePiece, key: number) => {
+    if (piece.href) {
+      const { href } = piece;
+      return (
+        <button
+          key={key}
+          type="button"
+          title={href}
+          className="text-left text-accent hover:underline"
+          onClick={() => void showsApi.openLink(href)}
+        >
+          {piece.text}
+        </button>
+      );
+    }
+    if (!seek) return <span key={key}>{piece.text}</span>;
+    return piece.text.split(TIME).map((text, i) =>
+      i % 2 ? (
+        <button
+          key={`${key} ${i}`}
+          type="button"
+          className="font-mono text-accent"
+          onClick={() => seek(secondsOf(text))}
+        >
+          {text}
+        </button>
+      ) : (
+        text
+      ),
+    );
+  };
+  return (
+    <div className="flex flex-col gap-2 text-[14px] leading-relaxed wrap-anywhere text-fg-secondary select-text">
+      {lines.map((line, i) => (
+        <p key={i}>{line.map(words)}</p>
+      ))}
+    </div>
+  );
+}
+
+const TABS = ["chapters", "transcript", "notes"] as const;
+
+/** Moves with what is heard; the line being heard is kept in view. */
+function Timed({
+  lines,
+  seek,
+}: {
+  lines: { startSec: number; head?: string | null; text: string }[];
+  seek: (s: number) => void;
+}) {
+  const active = useProgress((s) => lines.findLastIndex((x) => x.startSec <= s.positionSec + 0.1));
+  const list = useRef<HTMLOListElement>(null);
+  useEffect(() => {
+    list.current?.children[active]?.scrollIntoView({ block: "nearest" });
+  }, [active]);
+  return (
+    <ol ref={list}>
+      {lines.map((line, i) => (
+        <li key={i}>
+          {line.head && line.head !== lines[i - 1]?.head && (
+            <span className="mt-3 block px-3 text-[13px] font-semibold text-fg-primary">{line.head}</span>
+          )}
+          <button
+            type="button"
+            aria-current={i === active ? "true" : undefined}
+            className={`flex w-full gap-3 rounded-control px-3 py-1.5 text-left hover:bg-overlay-hover ${
+              i === active ? "text-accent" : "text-fg-secondary"
+            }`}
+            onClick={() => seek(line.startSec)}
+          >
+            <span className="w-12 shrink-0 font-mono text-[12px] leading-6 text-fg-tertiary">
+              {formatTime(line.startSec)}
+            </span>
+            <span>{line.text}</span>
+          </button>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+function Controls() {
+  const { t } = useTranslation();
+  const speed = useSettings((s) => s.spokenSpeed) || 100;
+  const trim = useSettings((s) => s.trimSilence);
+  const boost = useSettings((s) => s.voiceBoost);
+  const native = useSettings((s) => s.audioEngine) === "native";
+  const jump = (sec: number) => {
+    const { positionSec, durationSec } = useProgress.getState();
+    usePlayer.getState().seek(Math.min(Math.max(positionSec + sec, 0), durationSec || Infinity));
+  };
+  return (
+    <div className="flex flex-wrap items-center gap-2 pt-3">
+      <button type="button" aria-label={t("shows.back")} className={secondaryButton} onClick={() => jump(-15)}>
+        −15
+      </button>
+      <button type="button" aria-label={t("shows.forward")} className={secondaryButton} onClick={() => jump(30)}>
+        +30
+      </button>
+      <select
+        aria-label={t("shows.speed")}
+        className="h-9 rounded-control border border-hairline-control bg-bg-base px-2 text-[13px]"
+        value={speed}
+        onChange={(e) => void updateSettings({ spokenSpeed: Number(e.target.value) })}
+      >
+        {SPEEDS.map((percent) => (
+          <option key={percent} value={percent}>
+            {speedOf(percent)}×
+          </option>
+        ))}
+      </select>
+      {(
+        [
+          ["trimSilence", trim],
+          ["voiceBoost", boost],
+        ] as const
+      ).map(([name, on]) => (
+        <button
+          key={name}
+          type="button"
+          aria-pressed={on}
+          disabled={!native}
+          title={native ? undefined : t("shows.nativeOnly")}
+          className={`${secondaryButton} aria-pressed:text-accent`}
+          onClick={() => void updateSettings({ [name]: !on })}
+        >
+          {t(`shows.${name}`)}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** Beside the cover, where a song has its lyrics. */
+export function SpokenPanel({ track }: { track: Track }) {
+  const { t } = useTranslation();
+  const [chosen, setChosen] = useState<(typeof TABS)[number]>();
+  const { data } = useQuery({
+    queryKey: ["shows", "details", track.videoId],
+    queryFn: () => showsApi.details(track.videoId),
+    staleTime: Infinity,
+    retry: false,
+  });
+  const has = { chapters: !!data?.chapters.length, transcript: !!data?.transcript.length, notes: true };
+  const tab = chosen ?? TABS.find((name) => has[name])!;
+  const seek = (sec: number) => usePlayer.getState().seek(sec);
+  return (
+    <section aria-label={t("shows.notes")} className="flex min-h-0 w-full max-w-2xl flex-col">
+      <div className="mb-3 flex gap-1">
+        {TABS.filter((name) => has[name]).map((name) => (
+          <button
+            key={name}
+            type="button"
+            aria-pressed={tab === name}
+            className="h-8 rounded-control px-3 text-[13px] text-fg-secondary aria-pressed:bg-overlay-selected aria-pressed:text-fg-primary"
+            onClick={() => setChosen(name)}
+          >
+            {t(`shows.${name}`)}
+          </button>
+        ))}
+      </div>
+      <div data-scroll className="min-h-0 flex-1 overflow-y-auto">
+        {data && tab === "chapters" && (
+          <Timed seek={seek} lines={data.chapters.map((c) => ({ startSec: c.startSec, text: c.title }))} />
+        )}
+        {data && tab === "transcript" && (
+          <Timed
+            seek={seek}
+            lines={data.transcript.map((s) => ({ startSec: s.startSec, head: s.speaker, text: s.text }))}
+          />
+        )}
+        {data && tab === "notes" && (
+          <>
+            {data.people.length > 0 && (
+              <p className="mb-3 text-[13px] text-fg-tertiary">
+                {t("shows.people", { names: data.people.join(", ") })}
+              </p>
+            )}
+            {data.notes.length ? (
+              <Notes lines={data.notes} seek={seek} />
+            ) : (
+              <p className="text-fg-secondary">{t("shows.noNotes")}</p>
+            )}
+          </>
+        )}
+      </div>
+      <Controls />
+    </section>
+  );
+}

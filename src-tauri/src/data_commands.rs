@@ -3,28 +3,67 @@
 use std::sync::Arc;
 
 use tauri::{Emitter, Manager, State};
+use tauri_plugin_dialog::DialogExt;
 
 use crate::analysis::{self, TrackTone};
 use crate::engine::media::Cancel;
 
-use crate::error::Result;
+use crate::error::{AppError, Code, Result};
 use crate::history::Play;
 use crate::library::Playlist;
 use crate::model::Track;
+use crate::past::Outcome;
 use crate::queues::SavedQueue;
 use crate::rules::{Rule, RulePage, RulePlaylist};
+use crate::scrobble_commands::Scrobbling;
 use crate::smart_lists::{self, Filter, SmartLists};
 use crate::stats::{self, Stats};
 use crate::AppState;
 
 #[tauri::command]
-pub fn history_record(state: State<AppState>, play: Play) -> Result<()> {
-    state.history.record(&state.library, &play)
+pub fn history_record(app: tauri::AppHandle, state: State<AppState>, play: Play) -> Result<()> {
+    // Only what the history takes is scrobbled, so a Private session sends nothing.
+    if state.history.record(&state.library, &play)?
+        && app.state::<Scrobbling>().queue(&state.library, &play)?
+    {
+        tauri::async_runtime::spawn(crate::scrobble_commands::send_waiting(app.clone()));
+    }
+    Ok(())
 }
 
 #[tauri::command]
 pub fn history_clear(state: State<AppState>, from: Option<i64>, to: Option<i64>) -> Result<()> {
     state.library.clear_history(from, to)
+}
+
+/// Reads the files the user picks into the history; `None` when they changed their mind.
+#[tauri::command]
+pub async fn history_import(app: tauri::AppHandle) -> Result<Option<Outcome>> {
+    let (send, receive) = tokio::sync::oneshot::channel();
+    app.dialog()
+        .file()
+        .add_filter(
+            "Spotify, Last.fm, ListenBrainz",
+            &["zip", "json", "jsonl", "csv"],
+        )
+        .pick_files(move |files| {
+            let _ = send.send(files);
+        });
+    let Some(files) = receive.await.ok().flatten() else {
+        return Ok(None);
+    };
+    let files: Vec<_> = files
+        .into_iter()
+        .filter_map(|f| f.into_path().ok())
+        .collect();
+    tauri::async_runtime::spawn_blocking(move || {
+        app.state::<AppState>()
+            .library
+            .import_history(&files)
+            .map(Some)
+    })
+    .await
+    .map_err(|e| AppError::new(Code::Internal, e.to_string()))?
 }
 
 #[tauri::command]
@@ -33,8 +72,11 @@ pub fn history_private_get(state: State<AppState>) -> bool {
 }
 
 #[tauri::command]
-pub fn history_private_set(state: State<AppState>, on: bool) {
+pub fn history_private_set(app: tauri::AppHandle, state: State<AppState>, on: bool) {
     state.history.set_private(on);
+    if on {
+        app.state::<crate::discord::Presence>().clear();
+    }
 }
 
 #[tauri::command]
@@ -163,6 +205,8 @@ pub fn analysis_run(
     video_ids: Vec<String>,
 ) -> Result<()> {
     let network = Arc::new(crate::engine::ipc::network(&app)?);
+    let mut video_ids = video_ids;
+    video_ids.retain(|id| crate::origin::is_youtube(id));
     let cancel = Cancel::default();
     analysing.replace(Some(cancel.clone()));
     std::thread::spawn(move || {

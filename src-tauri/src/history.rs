@@ -9,6 +9,7 @@ use serde::Deserialize;
 use crate::error::{AppError, Code, Result};
 use crate::library::{now, track_from, LibraryRepo};
 use crate::model::Track;
+use crate::origin::is_music;
 
 /// Schema step. The Tracks are copied here because the Library drops the ones it no
 /// longer holds.
@@ -39,7 +40,7 @@ pub struct Play {
 }
 
 /// More than half of the Track, or four minutes.
-fn counts(listened_sec: u32, duration_sec: u32) -> bool {
+pub(crate) fn counts(listened_sec: u32, duration_sec: u32) -> bool {
     listened_sec >= COUNTS_AFTER_SEC
         || (duration_sec > 0 && u64::from(listened_sec) * 2 > u64::from(duration_sec))
 }
@@ -74,13 +75,20 @@ impl History {
         private.on = on;
     }
 
-    /// Writes nothing for a listen any part of which was in a Private session.
-    pub fn record(&self, library: &LibraryRepo, play: &Play) -> Result<()> {
+    /// Writes nothing for a listen any part of which was in a Private session, and says
+    /// whether it was written.
+    /// Spoken words and radio stations are not music, so they teach no taste, are in no
+    /// list or statistic, and are not scrobbled.
+    pub fn record(&self, library: &LibraryRepo, play: &Play) -> Result<bool> {
+        if !is_music(&play.track.video_id) {
+            return Ok(false);
+        }
         let private = self.private();
         if private.on || play.started_at <= private.ended_at {
-            return Ok(());
+            return Ok(false);
         }
-        write(library, play)
+        write(library, play)?;
+        Ok(true)
     }
 }
 
@@ -259,6 +267,20 @@ pub(crate) mod tests {
         history.record(&repo, &play(before, 150)).unwrap();
         assert!(rows(&repo).is_empty());
         history.record(&repo, &play(now() + 1000, 150)).unwrap();
+        assert_eq!(rows(&repo).len(), 1);
+    }
+
+    #[test]
+    fn only_music_is_written() {
+        let (_dir, repo) = repo();
+        for id in ["pod:1", "book:1", "radio:1", "local:1"] {
+            let play = Play {
+                track: track(id, "A"),
+                ..play(1, 150)
+            };
+            let written = History::default().record(&repo, &play).unwrap();
+            assert_eq!(written, id == "local:1", "{id}");
+        }
         assert_eq!(rows(&repo).len(), 1);
     }
 

@@ -1,4 +1,6 @@
 import { currentTrack } from "./queue";
+import { useShownTrack } from "./stations";
 import { usePlayer } from "../player/store";
 
-export const useNowTrack = () => usePlayer((s) => currentTrack(s.queue));
+/** What plays now, as it is shown. */
+export const useNowTrack = () => useShownTrack(usePlayer((s) => currentTrack(s.queue)));

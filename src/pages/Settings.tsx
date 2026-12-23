@@ -4,8 +4,11 @@ import { useTranslation } from "react-i18next";
 import { Equalizer } from "../components/Equalizer";
 import { Backup } from "../components/Backup";
 import { HistorySettings } from "../components/History";
+import { DownloadSettings } from "../components/Downloads";
 import { Blocked, Proxy } from "../components/Network";
 import { Premium } from "../components/Premium";
+import { Spotify } from "../components/Spotify";
+import { LastFm, Scrobbling } from "../components/Scrobbling";
 import { ThemeStudio } from "../components/ThemeStudio";
 import { JamSettings } from "../components/Jam";
 import { RadioSettings } from "../components/RadioSettings";
@@ -58,12 +61,61 @@ function Choice<K extends "language" | "theme" | "accentMode" | "audioEngine">({
   );
 }
 
+const ORDERS = ["lrclib", "lrclibnetease", "neteaselrclib"] as const;
+
+function LyricsOrder() {
+  const { t } = useTranslation();
+  const order = useSettings((s) => s.lyricsOrder);
+  return (
+    <div className="mt-3 max-w-xl">
+      <p className="text-[13px] text-fg-tertiary">{t("lyricsOrder.about")}</p>
+      <select
+        aria-label={t("lyricsOrder.title")}
+        className="mt-3 h-9 rounded-control border border-hairline-control bg-bg-base px-2 text-[13px]"
+        value={order}
+        onChange={(e) => void updateSettings({ lyricsOrder: e.target.value as Model["lyricsOrder"] })}
+      >
+        {ORDERS.map((value) => (
+          <option key={value} value={value}>
+            {t(`lyricsOrder.${value}`)}
+          </option>
+        ))}
+      </select>
+    </div>
+  );
+}
+
+function DiscordSettings() {
+  const { t } = useTranslation();
+  const on = useSettings((s) => s.discordPresence);
+  const appId = useSettings((s) => s.discordAppId);
+  return (
+    <div className="max-w-xl">
+      <Toggle name="discordPresence" label={t("discord.show")} />
+      {on && (
+        <>
+          <label className="mt-3 flex items-center gap-2">
+            {t("discord.appId")}
+            <input
+              inputMode="numeric"
+              className="h-9 w-56 rounded-control border border-hairline-control bg-bg-base px-3 text-[13px]"
+              value={appId}
+              onChange={(e) => void updateSettings({ discordAppId: e.target.value.replace(/\D/g, "") })}
+            />
+          </label>
+          <p className="mt-2 text-[13px] text-fg-tertiary">{t("discord.hint")}</p>
+        </>
+      )}
+    </div>
+  );
+}
+
 function Toggle({
   name,
   label,
   disabled,
 }: {
-  name: "closeToTray" | "autostart" | "startHidden" | "notifyTrackChange" | "globalHotkeys" | "compact" | "sponsorBlock" | "skipExplicit" | "normalize" | "autoMix";
+  name: "closeToTray" | "autostart" | "startHidden" | "notifyTrackChange" | "globalHotkeys" | "compact" | "sponsorBlock" | "skipExplicit" | "normalize" | "autoMix" | "discordPresence";
   label: string;
   disabled?: boolean;
 }) {
@@ -242,8 +294,20 @@ export default function Settings() {
       </fieldset>
       <Group title={t("settings.keyboard")} />
       <Shortcuts />
+      <Group title={t("downloads.title")} />
+      <DownloadSettings />
       <Group title={t("premium.title")} />
       <Premium />
+      <Group title="Spotify" />
+      <Spotify />
+      <Group title="ListenBrainz" />
+      <Scrobbling />
+      <Group title="Last.fm" />
+      <LastFm />
+      <Group title={t("lyricsOrder.title")} />
+      <LyricsOrder />
+      <Group title="Discord" />
+      <DiscordSettings />
       <Group title={t("remote.title")} />
       <RemoteSettings />
       <Group title={t("jam.title")} />

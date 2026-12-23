@@ -40,6 +40,9 @@ const vi = {
     confirmAll: "Xoá toàn bộ lịch sử nghe?",
     confirmRange: "Xoá lịch sử từ {{from}} đến {{to}}?",
     deleted: "Đã xoá lịch sử.",
+    import: "Nhập lịch sử nghe", importing: "Đang đọc…",
+    importHint: "File zip, JSON hoặc CSV đã xuất từ Spotify, Last.fm hay ListenBrainz. Lượt nghe giữ đúng thời điểm và không được gửi đi scrobble.",
+    imported: "Đã thêm {{added}} lượt nghe, bỏ qua {{known}} lượt đã có.", importSkipped: "Không phải lịch sử nghe: {{files}}",
   },
 };
 
@@ -82,6 +85,9 @@ const en: typeof vi = {
     confirmAll: "Delete all of the listening history?",
     confirmRange: "Delete the history from {{from}} to {{to}}?",
     deleted: "History deleted.",
+    import: "Import listening history", importing: "Reading…",
+    importHint: "A zip, JSON or CSV file exported from Spotify, Last.fm or ListenBrainz. Listens keep their own times and are not scrobbled.",
+    imported: "Added {{added}} listens; {{known}} were here already.", importSkipped: "Not a listening history: {{files}}",
   },
 };
 

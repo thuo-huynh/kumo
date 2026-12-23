@@ -4,6 +4,8 @@
 
 Ngoài Rust và Node: **cmake** (Visual Studio Build Tools, mục "C++ CMake tools for Windows", hoặc cài riêng và thêm vào PATH) để build libopus cho engine native (ADR-0006).
 
+Rust từ 1.89 trở lên (`rustup update`). Lần build đầu tải từ điển tiếng Nhật (khoảng 10 MB) từ GitHub Releases của Lindera; từ điển được nhúng vào chương trình, làm file exe lớn thêm khoảng 45 MB.
+
 ## Làm một lần: tạo khoá ký
 
 ```powershell

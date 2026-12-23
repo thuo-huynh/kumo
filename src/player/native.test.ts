@@ -114,4 +114,15 @@ describe("the native engine behind the Player", () => {
     engine.select("native");
     expect(html.told.url).toBe("");
   });
+
+  it("leaves a station to the WebView, whatever was chosen", async () => {
+    engine.load("http://a.example/mp3#live");
+    void engine.play();
+    expect(html.told).toMatchObject({ url: "http://a.example/mp3#live", playing: true });
+    engine.select("webview");
+    engine.select("native");
+    expect(html.told.url).toBe("http://a.example/mp3#live");
+    engine.load("u:b");
+    expect(html.told).toMatchObject({ url: "", playing: false });
+  });
 });

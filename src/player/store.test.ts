@@ -237,6 +237,46 @@ describe("skipped Tracks", () => {
   });
 });
 
+describe("when the network goes", () => {
+  const lost = () => {
+    const engine = new FakeAudioEngine();
+    let offline = false;
+    const resolve = vi.fn(async (id: string) => {
+      if (offline && id !== "c") throw new ApiError("network", "offline");
+      return { url: `u:${id}`, mimeType: "audio/webm" };
+    });
+    const { usePlayer } = createPlayer(engine, resolve, undefined, (x) => offline && x.videoId !== "c");
+    return { engine, usePlayer, go: () => (offline = true) };
+  };
+
+  it("goes on to the next Track that can play, also when it only finds out then", async () => {
+    const engine = new FakeAudioEngine();
+    let offline = false;
+    const resolve = async (id: string) => {
+      // The failure itself is how Kumo learns that there is no network.
+      if (id === "b") offline = true;
+      if (offline && id !== "c") throw new ApiError("network", "offline");
+      return { url: `u:${id}`, mimeType: "audio/webm" };
+    };
+    const { usePlayer } = createPlayer(engine, resolve, undefined, (x) => offline && x.videoId !== "c");
+    usePlayer.getState().playQueue(tracks, 0);
+    await flush();
+    engine.emit("ended");
+    await flush();
+    await flush();
+    expect(engine.url).toBe("u:c");
+    expect(usePlayer.getState().status).toBe("playing");
+  });
+
+  it("says so when the listener picked a Track that needs it", async () => {
+    const t = lost();
+    t.go();
+    t.usePlayer.getState().playQueue(tracks, 0);
+    await flush();
+    expect(t.usePlayer.getState()).toMatchObject({ status: "error", error: { code: "network" } });
+  });
+});
+
 describe("listening history", () => {
   const listen = async () => {
     const engine = new FakeAudioEngine();
@@ -580,5 +620,59 @@ describe("crossfade", () => {
     engine.emit("timeupdate");
     await flush();
     expect(prepare.mock.calls.at(-1)![1].crossfade).toBe(3);
+  });
+});
+
+describe("bookmarks", () => {
+  function marked() {
+    const engine = new FakeAudioEngine();
+    const bookmark = {
+      startOf: vi.fn((track: Track) => (track.videoId === "pod:b" ? 40 : 0)),
+      tick: vi.fn(),
+      finished: vi.fn(),
+      flush: vi.fn(),
+    };
+    const prepare = vi.fn();
+    Object.assign(engine, { prepare });
+    const player = createPlayer(
+      engine,
+      async (id: string) => ({ url: `u:${id}`, mimeType: "audio/mpeg" }),
+      vi.fn(),
+      undefined,
+      undefined,
+      () => ({ crossfade: 8, autoMix: false }),
+      undefined,
+      bookmark,
+    );
+    const items = ["pod:a", "pod:b"].map((id) => ({ videoId: id, title: id, artists: [], durationSec: 100 }));
+    return { engine, bookmark, prepare, items, ...player };
+  }
+
+  it("starts where a Track was left, and says how far it got", async () => {
+    const { engine, bookmark, usePlayer, items } = marked();
+    usePlayer.getState().playQueue(items, 1);
+    await flush();
+    engine.emit("loadedmetadata");
+    expect(engine.position).toBe(40);
+    engine.position = 60;
+    engine.emit("timeupdate");
+    expect(bookmark.tick).toHaveBeenLastCalledWith(items[1], 60);
+    usePlayer.getState().toggle();
+    expect(bookmark.flush).toHaveBeenCalled();
+  });
+
+  it("marks the end, and does not hand over a Track that goes on midway", async () => {
+    const { engine, bookmark, prepare, usePlayer, items } = marked();
+    usePlayer.getState().playQueue(items);
+    await flush();
+    engine.position = 95;
+    engine.emit("timeupdate");
+    await flush();
+    await flush();
+    expect(prepare).not.toHaveBeenCalledWith("u:pod:b", expect.anything());
+    engine.emit("ended");
+    expect(bookmark.finished).toHaveBeenCalledWith(items[0]);
+    await flush();
+    expect(engine.url).toBe("u:pod:b");
   });
 });

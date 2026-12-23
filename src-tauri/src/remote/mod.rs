@@ -316,6 +316,11 @@ pub(crate) fn playable(url: &str) -> bool {
     })
 }
 
+/// What the Player may hand over: a stream, or an address of Kumo's own.
+pub(crate) fn loadable(url: &str) -> bool {
+    playable(url) || crate::files::id_of(url).is_some()
+}
+
 fn send(client: &Client, message: ToPhone) {
     // A phone that stopped reading misses messages rather than filling memory.
     let _ = client.tx.try_send(message);
@@ -684,7 +689,7 @@ impl Hub {
         };
         let forward = match message {
             DeskAudio::Load { load_id, url } => {
-                if !playable(&url) {
+                if !loadable(&url) {
                     return Err(AppError::new(Code::InvalidInput, "Not an audio stream"));
                 }
                 output.load = Some((load_id, url));

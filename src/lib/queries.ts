@@ -1,7 +1,9 @@
+import { listen } from "@tauri-apps/api/event";
 import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { api, toApiError, type AlbumSummary, type ArtistSummary, type CatalogItem, type Track } from "./api";
 import { toast } from "../stores/ui";
+import { isYoutube } from "./origin";
 
 const STALE = 5 * 60 * 1000;
 
@@ -38,8 +40,10 @@ export const catalogKeys = {
 export function prefetchItem(client: QueryClient, item: CatalogItem) {
   const query = (key: string, queryFn: () => Promise<unknown>) =>
     void client.prefetchQuery({ queryKey: ["catalog", key], queryFn, staleTime: STALE });
-  if (item.type === "album") query(catalogKeys.album(item.browseId), () => api.album(item.browseId));
-  if (item.type === "artist") query(catalogKeys.artist(item.channelId), () => api.artist(item.channelId));
+  if (item.type === "album" && isYoutube(item.browseId))
+    query(catalogKeys.album(item.browseId), () => api.album(item.browseId));
+  if (item.type === "artist" && isYoutube(item.channelId))
+    query(catalogKeys.artist(item.channelId), () => api.artist(item.channelId));
   if (item.type === "playlist")
     query(catalogKeys.playlist(item.playlistId), () => api.catalogPlaylist(item.playlistId));
 }
@@ -67,5 +71,9 @@ export function useLibraryMutation<A, R>(write: (args: A) => Promise<R>, done?: 
 
 export const useToggleLiked = () => useLibraryMutation((track: Track) => api.toggleLiked(track));
 export const useToggleSavedAlbum = () => useLibraryMutation((album: AlbumSummary) => api.toggleSavedAlbum(album));
-export const useToggleFollowed = () =>
-  useLibraryMutation((artist: ArtistSummary) => api.toggleFollowedArtist(artist));
+export const useToggleFollowed = () => useLibraryMutation((artist: ArtistSummary) => api.toggleFollowedArtist(artist));
+
+/** Shows what Kumo adds to the Library by itself. */
+export function followLibrary(client: QueryClient) {
+  void listen("library", () => void client.invalidateQueries({ queryKey: ["library"] }));
+}

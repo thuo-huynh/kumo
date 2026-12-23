@@ -31,6 +31,8 @@ pub enum Filter {
     Albums,
     Artists,
     Playlists,
+    /// Any video of a song, uploads by listeners too.
+    Videos,
 }
 
 pub struct YtMusicSource {
@@ -290,6 +292,7 @@ impl YtMusicSource {
             Filter::Albums => SearchFilter::Albums,
             Filter::Artists => SearchFilter::Artists,
             Filter::Playlists => SearchFilter::Playlists,
+            Filter::Videos => SearchFilter::Videos,
         });
         self.client
             .search(query, filter, None, 20, false)
@@ -553,6 +556,19 @@ impl<S: CatalogSource> CatalogService<S> {
             .iter()
             .filter_map(album_summary)
             .collect())
+    }
+
+    pub async fn videos(&self, query: &str) -> Result<Vec<Track>> {
+        let found = self.source.search(query, Some(Filter::Videos)).await?;
+        Ok(found.iter().filter_map(track).collect())
+    }
+
+    /// What YouTube Music says a video is, such as `MUSIC_VIDEO_TYPE_OMV`.
+    pub async fn video_kind(&self, video_id: &str) -> Result<Option<String>> {
+        let song = self.source.song(video_id).await?;
+        Ok(song
+            .get("videoDetails")
+            .and_then(|d| text(d, "musicVideoType")))
     }
 
     /// One video as a Track, for a pasted link.
