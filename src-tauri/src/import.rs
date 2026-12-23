@@ -326,7 +326,7 @@ pub fn parse(file_name: &str, text: &str) -> Result<(String, Vec<Item>)> {
 }
 
 /// A title or a name as compared: no bracketed notes, no punctuation, one case.
-fn plain(value: &str) -> String {
+pub(crate) fn plain(value: &str) -> String {
     let mut depth = 0_u32;
     let mut out = String::new();
     let lower = value.to_lowercase();

@@ -22,6 +22,16 @@ Cứ mỗi `timeupdate` của engine (khoảng 250 ms) so vị trí hình với 
 
 Tiếng không bao giờ bị chỉnh, vì tai nhận ra còn mắt thì không.
 
+Sau một lần nhảy, thời gian nhảy được cộng vào đích của lần sau, để hình đáp xuống đúng chỗ tiếng sẽ tới.
+
+## Trong giao diện
+
+- Nút Video nằm ở Now Playing và ở mini player cỡ vuông và rộng. Mini player là cửa sổ luôn ở trên, nên không có thêm cửa sổ thứ hai.
+- Cửa sổ ẩn thì gỡ `src`: ngừng tải và ngừng giải mã. Hiện lại thì lấy lại từ vị trí của tiếng.
+- Bài chỉ có audio (`MUSIC_VIDEO_TYPE_ATV`) có hình là ảnh bìa đứng yên, nên không chiếu. Kumo tìm music video cho nó, và chỉ chắc khi: đúng Artist, tiêu đề chỉ gồm tên bài, tên Artist và chữ như "Official MV", không phải bản live, remix hay cover, và YouTube Music ghi là `MUSIC_VIDEO_TYPE_OMV`.
+- Chắc thì chuyển ngay khi người dùng bấm nút Video; bài kế tiếp trong Queue chỉ hiện nút. Không chắc thì đưa danh sách để chọn.
+- Music video thay cả tiếng, vì bản dựng của nó thường khác bản audio. Hai bản dài gần bằng nhau (3 giây) thì phát tiếp tại chỗ, khác thì phát từ đầu. Lịch sử nghe vẫn ghi bài gốc. Qua bài khác thì bài đó trở lại bản audio.
+
 ## Đã đo
 
 Chromium trên Linux, VP9 720p30 tự tạo, đồng hồ tiếng **giả lập** nhanh hơn 0,05% và báo trễ ngẫu nhiên tới 20 ms:

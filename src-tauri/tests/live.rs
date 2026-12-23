@@ -356,3 +356,30 @@ async fn stations_from_the_directory() {
         println!("{}: {on_air:?}", station.name);
     }
 }
+
+#[tokio::test]
+#[ignore = "needs network access to YouTube Music"]
+async fn the_official_video_of_a_song() {
+    use kumo_lib::videos;
+    let catalog = CatalogService::new(YtMusicSource::new().unwrap());
+    for query in [
+        "Adele Hello",
+        "Sơn Tùng M-TP Nơi Này Có Anh",
+        "Coldplay Yellow",
+        "Đen Vâu Nấu Ăn Cho Em",
+    ] {
+        let songs = catalog.search(query, Some(Filter::Songs)).await.unwrap();
+        let song = &songs.songs[0];
+        let moves = videos::has_picture(&catalog, &song.video_id).await.unwrap();
+        let found = videos::find(&catalog, song).await.unwrap();
+        println!(
+            "{} ({:?}, moves: {moves}) -> {:?}",
+            song.title,
+            song.artists,
+            found.sure.map(|t| (t.video_id, t.title))
+        );
+        for other in found.others {
+            println!("    {} | {:?}", other.title, other.artists);
+        }
+    }
+}

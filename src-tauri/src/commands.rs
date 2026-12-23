@@ -99,6 +99,37 @@ async fn catalog_playlist(
     remember(&state, &format!("playlist:{id}"), page)
 }
 
+/// Whether the video whose audio plays for a Track has a moving picture.
+#[tauri::command]
+async fn video_has_picture(state: State<'_, AppState>, video_id: String) -> Result<bool> {
+    let source = source_with_video(&state, &video_id)?;
+    crate::videos::has_picture(&state.catalog, &source).await
+}
+
+/// Only a picture, without sound; the engine goes on playing that (ADR-0021).
+#[tauri::command]
+async fn video_stream(
+    state: State<'_, AppState>,
+    video_id: String,
+    fresh: bool,
+) -> Result<StreamInfo> {
+    let source = source_with_video(&state, &video_id)?;
+    state.pictures.resolve(&source, fresh).await
+}
+
+#[tauri::command]
+async fn video_find(state: State<'_, AppState>, track: Track) -> Result<crate::videos::Found> {
+    crate::videos::find(&state.catalog, &track).await
+}
+
+fn source_with_video(state: &AppState, id: &str) -> Result<String> {
+    let source = state.library.source_of(required(id, "videoId")?)?;
+    if crate::origin::is_youtube(&source) {
+        return Ok(source);
+    }
+    Err(AppError::new(Code::NotFound, "This is not a video"))
+}
+
 #[tauri::command]
 async fn stream_resolve(
     state: State<'_, AppState>,
@@ -642,6 +673,9 @@ pub fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static 
         catalog_album,
         catalog_playlist,
         stream_resolve,
+        video_has_picture,
+        video_stream,
+        video_find,
         playback_failed,
         library_liked_toggle,
         library_liked_list,

@@ -29,6 +29,11 @@ const vi = {
     publish: "Gửi lên LRCLIB", confirm: "Gửi lời đã canh của “{{title}}” lên LRCLIB? Ai cũng xem và dùng được, và không rút lại được.",
     send: "Gửi", sending: "Đang gửi…", sent: "Đã gửi lên LRCLIB.",
   },
+  video: {
+    title: "Video", show: "Hiện video", hide: "Tắt video", looking: "Đang tìm music video…", watch: "Xem music video",
+    none: "Không tìm thấy music video cho bài này.", choose: "Chưa chắc đâu là music video. Chọn một bản:", back: "Quay lại bản audio",
+    failed: "Không tải được hình. Tiếng vẫn phát bình thường.",
+  },
   discord: {
     show: "Hiện bài đang nghe trên Discord", appId: "Application ID",
     hint: "Tạo một ứng dụng ở discord.com/developers/applications rồi dán Application ID vào đây. Tên ứng dụng là tên Discord hiện sau “Đang nghe”.",
@@ -73,6 +78,11 @@ const en: typeof vi = {
     restart: "Start over", save: "Save", time: "Time of “{{line}}”", saved: "Lyrics saved.",
     publish: "Publish to LRCLIB", confirm: "Publish your synced lyrics of “{{title}}” to LRCLIB? Anyone can see and use them, and they cannot be taken back.",
     send: "Publish", sending: "Publishing…", sent: "Published to LRCLIB.",
+  },
+  video: {
+    title: "Video", show: "Show video", hide: "Hide video", looking: "Looking for the music video…", watch: "Watch the music video",
+    none: "No music video was found for this song.", choose: "Not sure which is the music video. Choose one:", back: "Back to the audio version",
+    failed: "The picture could not be loaded. The sound goes on.",
   },
   discord: {
     show: "Show what I listen to on Discord", appId: "Application ID",

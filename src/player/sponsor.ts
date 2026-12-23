@@ -1,5 +1,6 @@
 import { api, type Segment } from "../lib/api";
 import { isYoutube } from "../lib/origin";
+import { playedFor } from "../lib/video";
 import { currentTrack } from "../lib/queue";
 import { useSettings } from "../stores/settings";
 import type { createPlayer } from "./store";
@@ -15,7 +16,8 @@ export function connectSponsorBlock(
   let videoId: string | undefined;
   let segments: Segment[] = [];
   usePlayer.subscribe((state) => {
-    const next = currentTrack(state.queue)?.videoId;
+    const track = currentTrack(state.queue)?.videoId;
+    const next = track && playedFor(track);
     if (next === videoId) return;
     videoId = next;
     segments = [];

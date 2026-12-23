@@ -16,6 +16,7 @@ export { singleQueue };
 import { OutputEngine } from "./outputs";
 import { isMusic, isYoutube } from "../lib/origin";
 import { isSpoken, resumeAt } from "../lib/shows";
+import { playedFor, useVideo } from "../lib/video";
 import { isStation } from "../lib/stations";
 import { createBookmark } from "./spoken";
 import { radioApi } from "../lib/radio";
@@ -51,6 +52,8 @@ export interface PlayerState extends Queues {
   enhance(suggestions: Track[]): void;
   removeSuggestions(): void;
   retry(): void;
+  /** Plays the current Track from another source, at `at`; stopped if it was. */
+  reload(at: number): void;
   /** Adds an empty Queue and switches to it; nothing past ten. */
   newQueue(): void;
   switchQueue(id: string): void;
@@ -546,6 +549,11 @@ export function createPlayer(
       retry() {
         void load(true, { at: startAt });
       },
+      reload(at) {
+        const { status } = get();
+        if (status === "paused" || status === "idle") park(at);
+        else void load(false, { at });
+      },
     };
   });
 
@@ -582,7 +590,7 @@ useJam.subscribe(applySpeed);
 
 export const { usePlayer, useProgress } = createPlayer(
   output,
-  watchNetwork(api.resolveStream),
+  watchNetwork((id, fresh) => api.resolveStream(playedFor(id), fresh)),
   api.playbackFailed,
   (track) => isSkipped(track) || needsNetwork(track),
   (play) => void dataApi.recordPlay(play),
@@ -600,3 +608,17 @@ export const { usePlayer, useProgress } = createPlayer(
   { startOf: resumeAt, ...createBookmark() },
 );
 usePlayer.subscribe((state, before) => state.queue !== before.queue && applySpeed());
+
+// A music video stands in for its song only while that plays.
+usePlayer.subscribe((state) => {
+  const { instead } = useVideo.getState();
+  if (instead && q.currentTrack(state.queue)?.videoId !== instead.of) useVideo.setState({ instead: null });
+});
+
+const ticks = new Set<() => void>();
+output.on("timeupdate", () => ticks.forEach((tick) => tick()));
+/** Called when the position of the sound was just told, so that it is exact. */
+export function onTick(tick: () => void) {
+  ticks.add(tick);
+  return () => void ticks.delete(tick);
+}

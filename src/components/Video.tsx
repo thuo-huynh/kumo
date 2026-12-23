@@ -1,0 +1,216 @@
+/** The picture of a video, following the sound that the engine plays (ADR-0021). */
+import { useQuery } from "@tanstack/react-query";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useTranslation } from "react-i18next";
+import VideoIcon from "../assets/icons/video.svg?react";
+import type { Track } from "../lib/api";
+import { canWatch, useVideo, videoApi } from "../lib/video";
+import { follow } from "../lib/videoSync";
+import { onTick, output, usePlayer, useProgress } from "../player/store";
+import { useSpeed } from "../player/speed";
+import { Cover } from "./Cover";
+import { formatTime } from "./TrackList";
+import { IconButton, secondaryButton } from "./ui";
+
+/** Versions this close in length are the same recording, and go on at the same place. */
+const SAME_SEC = 3;
+/** While the sound is stopped the picture stands still, so it may be put right at once. */
+const STILL_SEC = 0.1;
+/** The longest a jump of the picture is expected to take. */
+const MOST_DELAY = 3;
+
+function onVisibility(changed: () => void) {
+  document.addEventListener("visibilitychange", changed);
+  return () => document.removeEventListener("visibilitychange", changed);
+}
+const useVisible = () => useSyncExternalStore(onVisibility, () => !document.hidden);
+
+/** Changes what plays for `of`; `null` goes back to the song itself. */
+function playInstead(of: Track, video: Track | null) {
+  const before = useVideo.getState().instead?.video ?? of;
+  const now = video ?? of;
+  const same = Math.abs(before.durationSec - now.durationSec) <= SAME_SEC;
+  useVideo.setState({ instead: video && { of: of.videoId, video } });
+  usePlayer.getState().reload(same ? useProgress.getState().positionSec : 0);
+}
+
+function Picture({ videoId, onFail }: { videoId: string; onFail: () => void }) {
+  const { t } = useTranslation();
+  const ref = useRef<HTMLVideoElement>(null);
+  const [fresh, setFresh] = useState(false);
+  const { data: stream, isError } = useQuery({
+    queryKey: ["video", "stream", videoId, fresh],
+    queryFn: () => videoApi.stream(videoId, fresh),
+    staleTime: 4 * 60 * 1000,
+    gcTime: 0,
+    retry: false,
+  });
+  useEffect(() => {
+    if (isError) onFail();
+  }, [isError, onFail]);
+
+  const url = stream?.url;
+  useEffect(() => {
+    const video = ref.current;
+    if (!video || !url) return;
+    let jumpedAt = 0;
+    /** How long a jump takes, so that the next one lands where the sound will be. */
+    let delay = 0;
+    video.src = url;
+    const step = () => {
+      if (video.readyState < 1 || video.seeking) return;
+      const sound = output.getPosition();
+      const drift = video.currentTime - sound;
+      video.dataset.drift = drift.toFixed(3);
+      if (usePlayer.getState().status !== "playing") {
+        video.pause();
+        if (Math.abs(drift) > STILL_SEC) video.currentTime = sound;
+        return;
+      }
+      const nudge = follow(drift, useSpeed.getState().speed);
+      if (nudge.seek) {
+        jumpedAt = performance.now();
+        video.currentTime = sound + delay;
+      } else video.playbackRate = nudge.rate;
+      if (video.paused) void video.play().catch(() => {});
+    };
+    const onSeeked = () => {
+      if (jumpedAt) delay = Math.min((performance.now() - jumpedAt) / 1000, MOST_DELAY);
+      jumpedAt = 0;
+    };
+    // An address can go stale; a new one is asked for once.
+    const onError = () => (fresh ? onFail() : setFresh(true));
+    video.addEventListener("seeked", onSeeked);
+    video.addEventListener("error", onError);
+    video.addEventListener("loadedmetadata", step);
+    const off = [onTick(step), usePlayer.subscribe(step), useProgress.subscribe(step)];
+    return () => {
+      off.forEach((stop) => stop());
+      video.removeEventListener("seeked", onSeeked);
+      video.removeEventListener("error", onError);
+      video.removeEventListener("loadedmetadata", step);
+      // Stops the download and the decoder too.
+      video.removeAttribute("src");
+      video.load();
+    };
+  }, [url, fresh, onFail]);
+
+  return (
+    <video
+      ref={ref}
+      muted
+      playsInline
+      disablePictureInPicture
+      disableRemotePlayback
+      aria-label={t("video.title")}
+      className="aspect-video w-full bg-black"
+    />
+  );
+}
+
+/** A song with only a still cover: its music video, or a choice of what may be it. */
+function MusicVideos({ track }: { track: Track }) {
+  const { t } = useTranslation();
+  const { data, isPending } = useQuery({
+    queryKey: ["video", "find", track.videoId],
+    queryFn: () => videoApi.find(track),
+    staleTime: Infinity,
+    retry: false,
+  });
+  const asked = useVideo((s) => s.askedFor === track.videoId);
+  const sure = data?.sure;
+  useEffect(() => {
+    if (!asked || !sure) return;
+    useVideo.setState({ askedFor: null });
+    playInstead(track, sure);
+  }, [asked, sure, track]);
+  if (isPending) return <p className="text-[13px] text-fg-tertiary">{t("video.looking")}</p>;
+  if (sure) {
+    return (
+      <button type="button" className={secondaryButton} onClick={() => playInstead(track, sure)}>
+        {t("video.watch")}
+      </button>
+    );
+  }
+  if (!data?.others.length) return <p className="text-[13px] text-fg-tertiary">{t("video.none")}</p>;
+  return (
+    <section aria-label={t("video.choose")} className="w-full text-left">
+      <h3 className="mb-1 text-[13px] text-fg-tertiary">{t("video.choose")}</h3>
+      <ul className="max-h-48 overflow-y-auto">
+        {data.others.map((other) => (
+          <li key={other.videoId}>
+            <button
+              type="button"
+              className="flex w-full items-center gap-3 rounded-control px-2 py-1.5 text-left hover:bg-overlay-hover"
+              onClick={() => playInstead(track, other)}
+            >
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-[13px]">{other.title}</span>
+                <span className="block truncate text-[12px] text-fg-tertiary">{other.artists.join(", ")}</span>
+              </span>
+              <span className="font-mono text-[12px] text-fg-tertiary">
+                {other.durationSec > 0 && formatTime(other.durationSec)}
+              </span>
+            </button>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+/** The cover, or the picture in its place when pictures are on. `size` is the cover's. */
+export function Watch({ track, size, small = false }: { track: Track; size: number; small?: boolean }) {
+  const { t } = useTranslation();
+  const on = useVideo((s) => s.on) && canWatch(track);
+  const instead = useVideo((s) => (s.instead?.of === track.videoId ? s.instead.video : null));
+  const visible = useVisible();
+  const [failed, setFailed] = useState<string | null>(null);
+  const [fail] = useState(() => (id: string) => () => setFailed(id));
+  const id = instead?.videoId ?? track.videoId;
+  const { data: moves } = useQuery({
+    queryKey: ["video", "moves", id],
+    queryFn: () => videoApi.hasPicture(id),
+    enabled: on && !instead,
+    staleTime: Infinity,
+    retry: false,
+  });
+  const onFail = useRef({ id: "", call: () => {} });
+  if (onFail.current.id !== id) onFail.current = { id, call: fail(id) };
+  const picture = on && visible && failed !== id && (instead !== null || moves === true);
+  const back = on && instead && (
+    <button type="button" className={secondaryButton} onClick={() => playInstead(track, null)}>
+      {t("video.back")}
+    </button>
+  );
+  return (
+    <div
+      className="flex max-w-full flex-col items-center gap-3"
+      style={{ width: picture && !small ? size * 1.6 : size }}
+    >
+      {picture ? (
+        <Picture key={id} videoId={id} onFail={onFail.current.call} />
+      ) : (
+        <Cover url={track.thumbnailUrl} size={size} alt={track.album?.title ?? track.title} />
+      )}
+      {on && failed === id && <p className="text-[13px] text-fg-tertiary">{t("video.failed")}</p>}
+      {on && !small && !instead && moves === false && <MusicVideos key={track.videoId} track={track} />}
+      {!small && back}
+    </div>
+  );
+}
+
+export function VideoButton({ track }: { track: Track }) {
+  const { t } = useTranslation();
+  const on = useVideo((s) => s.on);
+  if (!canWatch(track)) return null;
+  return (
+    <IconButton
+      label={t(on ? "video.hide" : "video.show")}
+      active={on}
+      onClick={() => useVideo.setState({ on: !on, askedFor: on ? null : track.videoId })}
+    >
+      <VideoIcon className="size-4" />
+    </IconButton>
+  );
+}

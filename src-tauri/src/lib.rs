@@ -58,6 +58,7 @@ pub mod stream;
 mod system_media;
 pub mod upcoming;
 mod update;
+pub mod videos;
 #[cfg(windows)]
 mod win;
 
@@ -74,6 +75,7 @@ use stream::{CachedResolver, Fallback, InnertubeResolver, YtDlp};
 pub struct AppState {
     catalog: CatalogService<YtMusicSource>,
     streams: CachedResolver<Fallback<InnertubeResolver, YtDlp>>,
+    pictures: CachedResolver<InnertubeResolver<videos::Pictures>>,
     /// Premium's 256 kbps audio, for a signed-in user who turned it on.
     max: premium::Max,
     library: LibraryRepo,
@@ -219,6 +221,11 @@ pub fn run() {
                     Fallback(InnertubeResolver::default(), YtDlp::find()),
                     Duration::from_secs(5 * 60),
                     32,
+                ),
+                pictures: CachedResolver::new(
+                    InnertubeResolver::default(),
+                    Duration::from_secs(5 * 60),
+                    4,
                 ),
                 max,
                 library: LibraryRepo::open(&data_dir.join("kumo.db"))?,
