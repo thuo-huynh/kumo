@@ -18,6 +18,13 @@ export interface Track {
 
 export type ExportFormat = "m3u8" | "csv" | "xspf" | "json";
 
+export interface DiscordActivity {
+  title: string;
+  artists: string;
+  startedAt: number;
+  durationSec: number;
+}
+
 export interface ScrobbleStatus {
   supported: boolean;
   userName: string | null;
@@ -153,6 +160,8 @@ export interface Settings {
   autostart: boolean;
   startHidden: boolean;
   notifyTrackChange: boolean;
+  discordPresence: boolean;
+  discordAppId: string;
   /** Ctrl+Alt+Space, → and ← while another app has focus. */
   globalHotkeys: boolean;
   /** Only the shortcuts changed from their defaults. */
@@ -222,6 +231,8 @@ export const DEFAULT_SETTINGS: Settings = {
   autostart: false,
   startHidden: false,
   notifyTrackChange: false,
+  discordPresence: false,
+  discordAppId: "",
   globalHotkeys: false,
   shortcuts: {},
   themePreset: "",
@@ -433,6 +444,7 @@ export const api = {
   scrobbleSignIn: (token: string) => call<ScrobbleStatus>("scrobble_sign_in", { token }),
   scrobbleSignOut: () => call<ScrobbleStatus>("scrobble_sign_out"),
   nowPlaying: (track: Track) => call<void>("scrobble_now_playing", { track }),
+  discordUpdate: (activity: DiscordActivity | null) => call<void>("discord_update", { activity }),
   exportTracks: (name: string, format: ExportFormat, tracks: Track[]) =>
     call<string>("export_tracks", { name, format, tracks }),
   restoreBackup: (data: Uint8Array) => call<void>("backup_restore", { data: Array.from(data) }),

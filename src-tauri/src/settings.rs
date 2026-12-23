@@ -106,6 +106,10 @@ pub struct Settings {
     pub autoplay_off: bool,
     /// Premium's 256 kbps audio when signed in to YouTube.
     pub max_quality: bool,
+    /// Show what is playing on the user's Discord status.
+    pub discord_presence: bool,
+    /// The Discord application that status is shown under.
+    pub discord_app_id: String,
 }
 
 /// Applies the stored fields one at a time, so a bad one cannot reset the others.

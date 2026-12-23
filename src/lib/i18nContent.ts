@@ -11,6 +11,10 @@ const vi = {
     choice: "Bài thay cho {{title}}", skip: "Bỏ qua", name: "Tên playlist", save_one: "Lưu {{count}} bài", save_other: "Lưu {{count}} bài",
     discard: "Huỷ lần nhập này", saved: "Đã lưu {{name}}",
   },
+  discord: {
+    show: "Hiện bài đang nghe trên Discord", appId: "Application ID",
+    hint: "Tạo một ứng dụng ở discord.com/developers/applications rồi dán Application ID vào đây. Tên ứng dụng là tên Discord hiện sau “Đang nghe”.",
+  },
   scrobble: {
     about: "Gửi lượt nghe lên ListenBrainz. Private session không gửi gì. Token lấy ở listenbrainz.org/settings.",
     needsWindows: "Cần Windows để giữ token an toàn.", token: "User token", connect: "Kết nối", disconnect: "Ngắt kết nối",
@@ -28,6 +32,10 @@ const en: typeof vi = {
     unsure: "Not sure ({{count}})", missing: "Not found ({{count}})", sure: "Matched ({{count}})", none: "No Tracks in this group.",
     choice: "Track for {{title}}", skip: "Leave out", name: "Playlist name", save_one: "Save {{count}} Track", save_other: "Save {{count}} Tracks",
     discard: "Discard this import", saved: "Saved {{name}}",
+  },
+  discord: {
+    show: "Show what I listen to on Discord", appId: "Application ID",
+    hint: "Create an application at discord.com/developers/applications and paste its Application ID here. Discord shows its name after “Listening to”.",
   },
   scrobble: {
     about: "Sends what you listen to ListenBrainz. A Private session sends nothing. The token is at listenbrainz.org/settings.",

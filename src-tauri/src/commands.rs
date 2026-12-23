@@ -7,6 +7,7 @@ use crate::accent::{self, Accent, Mode};
 use crate::backup;
 use crate::catalog::Filter;
 use crate::credits::{self, Credits};
+use crate::discord;
 use crate::error::{AppError, Code, Result};
 use crate::export;
 use crate::library::{Block, Playlist, PlaylistPage};
@@ -517,6 +518,22 @@ fn export_tracks(
     Ok(path.to_string_lossy().into_owned())
 }
 
+/// What Discord should show now; `None` while paused or stopped.
+#[tauri::command]
+fn discord_update(
+    state: State<AppState>,
+    presence: State<discord::Presence>,
+    activity: Option<discord::Activity>,
+) {
+    let settings = state.settings.get();
+    let app_id = settings.discord_app_id.trim();
+    if !settings.discord_presence || app_id.is_empty() || state.history.is_private() {
+        presence.clear();
+    } else {
+        presence.show(app_id, activity);
+    }
+}
+
 #[tauri::command]
 fn backup_restore(app: tauri::AppHandle, state: State<AppState>, data: Vec<u8>) -> Result<()> {
     let restored = backup::restore(&state.library, &state.settings, &data, &state.data_dir)?;
@@ -599,6 +616,7 @@ pub fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static 
         sponsor_segments,
         backup_export,
         export_tracks,
+        discord_update,
         crate::scrobble_commands::scrobble_status,
         crate::scrobble_commands::scrobble_sign_in,
         crate::scrobble_commands::scrobble_sign_out,

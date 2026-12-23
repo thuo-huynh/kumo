@@ -41,8 +41,11 @@ pub fn history_private_get(state: State<AppState>) -> bool {
 }
 
 #[tauri::command]
-pub fn history_private_set(state: State<AppState>, on: bool) {
+pub fn history_private_set(app: tauri::AppHandle, state: State<AppState>, on: bool) {
     state.history.set_private(on);
+    if on {
+        app.state::<crate::discord::Presence>().clear();
+    }
 }
 
 #[tauri::command]

@@ -9,6 +9,7 @@ pub mod covers;
 pub mod credits;
 mod data_commands;
 mod desktop;
+pub mod discord;
 pub mod engine;
 pub mod error;
 pub mod export;
@@ -225,6 +226,7 @@ pub fn run() {
                 app.state::<AppState>().web.clone(),
             ));
             tauri::async_runtime::spawn(scrobble_commands::keep_sending(app.handle().clone()));
+            app.manage(discord::Presence::local());
             app.manage(engine::ipc::Handle::default());
             app.manage(data_commands::Analysing::default());
             let remote =

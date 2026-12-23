@@ -59,12 +59,37 @@ function Choice<K extends "language" | "theme" | "accentMode" | "audioEngine">({
   );
 }
 
+function DiscordSettings() {
+  const { t } = useTranslation();
+  const on = useSettings((s) => s.discordPresence);
+  const appId = useSettings((s) => s.discordAppId);
+  return (
+    <div className="max-w-xl">
+      <Toggle name="discordPresence" label={t("discord.show")} />
+      {on && (
+        <>
+          <label className="mt-3 flex items-center gap-2">
+            {t("discord.appId")}
+            <input
+              inputMode="numeric"
+              className="h-9 w-56 rounded-control border border-hairline-control bg-bg-base px-3 text-[13px]"
+              value={appId}
+              onChange={(e) => void updateSettings({ discordAppId: e.target.value.replace(/\D/g, "") })}
+            />
+          </label>
+          <p className="mt-2 text-[13px] text-fg-tertiary">{t("discord.hint")}</p>
+        </>
+      )}
+    </div>
+  );
+}
+
 function Toggle({
   name,
   label,
   disabled,
 }: {
-  name: "closeToTray" | "autostart" | "startHidden" | "notifyTrackChange" | "globalHotkeys" | "compact" | "sponsorBlock" | "skipExplicit" | "normalize" | "autoMix";
+  name: "closeToTray" | "autostart" | "startHidden" | "notifyTrackChange" | "globalHotkeys" | "compact" | "sponsorBlock" | "skipExplicit" | "normalize" | "autoMix" | "discordPresence";
   label: string;
   disabled?: boolean;
 }) {
@@ -247,6 +272,8 @@ export default function Settings() {
       <Premium />
       <Group title="ListenBrainz" />
       <Scrobbling />
+      <Group title="Discord" />
+      <DiscordSettings />
       <Group title={t("remote.title")} />
       <RemoteSettings />
       <Group title={t("jam.title")} />

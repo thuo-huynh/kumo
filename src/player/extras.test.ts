@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import type { AudioEngine } from "./engine";
 import { createPreview } from "./preview";
+import { connectDiscord } from "./discord";
 import { connectScrobble } from "./scrobble";
 import { connectSponsorBlock } from "./sponsor";
 import { createPlayer } from "./store";
@@ -68,5 +69,21 @@ describe("Now playing", () => {
     listener({ ...state, status: "playing" });
     listener({ ...state, status: "playing" });
     expect(tell.mock.calls).toEqual([[track]]);
+  });
+});
+
+describe("Discord status", () => {
+  it("follows play, pause and seek, and stays quiet between them", async () => {
+    const send = vi.fn(async (_: unknown) => {});
+    const player = createPlayer(fake({}), async () => ({ url: "u", mimeType: "" }));
+    let now = 100_000;
+    connectDiscord(player, () => true, send, () => now);
+    player.usePlayer.setState({ queue: { ...player.usePlayer.getState().queue, items: [track], order: [0], position: 0 }, status: "playing" });
+    player.useProgress.setState({ positionSec: 1 });
+    now += 1000;
+    player.useProgress.setState({ positionSec: 2 });
+    player.useProgress.setState({ positionSec: 60 });
+    player.usePlayer.setState({ status: "paused" });
+    expect(send.mock.calls.map(([a]) => a && (a as { startedAt: number }).startedAt)).toEqual([100_000, 41_000, null]);
   });
 });
