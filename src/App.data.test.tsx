@@ -425,7 +425,7 @@ describe("Import", () => {
     replies.import_step = () => found.shift() ?? null;
     replies.import_save_lists = { tracks: 1, playlists: 0, albums: 0, artists: 0 };
     const router = open("/library/import");
-    fireEvent.click(await button("Spotify library"));
+    fireEvent.click(await button("Zip file from Spotify"));
     await screen.findByText("Matched 0 of 3");
     fireEvent.click(await screen.findByRole("checkbox", { name: "Road (2)" }));
     fireEvent.click(await screen.findByRole("checkbox", { name: "Artists (1)" }));
