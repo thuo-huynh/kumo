@@ -4,8 +4,6 @@ import { useSettings } from "../stores/settings";
 
 /** One lap of the window, slow enough to stay calm. */
 const LAP_MS = 24_000;
-/** Steps a second: smooth for a soft beam, and a third of the frames a screen would draw. */
-const FPS = 30;
 
 interface Leg {
   /** Along this side, where the head of the light ends. */
@@ -60,7 +58,6 @@ export function EdgeLight() {
           duration: LAP_MS,
           iterations: Infinity,
           delay: (begins - 1) * LAP_MS,
-          easing: `steps(${(LAP_MS / 1000) * FPS})`,
         });
         if (typeof done === "number") move.currentTime = done;
         if (!run.current) move.pause();

@@ -250,14 +250,14 @@ main {
     linear-gradient(to left, transparent, color-mix(in srgb, var(--k-accent-line) 13%, transparent) 8%, color-mix(in srgb, var(--k-accent-line) 5%, transparent) 38%, transparent) 0 4px / 100% 4px no-repeat;
 }
 
-/* The seek bar's wave flows by one wave length, 26 px, in 25 steps a second. */
+/* The seek bar's wave flows by one wave length, 26 px. */
 @keyframes flow {
   from {
     transform: translateX(-26px);
   }
 }
 .wave-flow {
-  animation: flow 1.92s steps(48) infinite;
+  animation: flow 1.9s linear infinite;
 }
 @media (prefers-reduced-motion: reduce) {
   .wave-flow {

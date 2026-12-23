@@ -111,7 +111,7 @@ export function CollectionHeader({
       {/* The small header that stays. It takes no room, and only moves and fades (ADR-0004). */}
       <div aria-hidden className="pointer-events-none sticky -top-8 z-10 -mt-9 h-0">
         <div
-          className={`flex h-14 items-center gap-3 border-b border-hairline-subtle bg-bg-base transition-[opacity,transform] duration-150 ${
+          className={`flex h-14 items-center gap-3 border-b border-hairline-subtle bg-bg-base transition-[opacity,translate] duration-150 ${
             past ? "translate-y-0 opacity-100" : "-translate-y-full opacity-0"
           }`}
           style={{ marginInline: "calc(-1 * var(--page-x))", paddingInline: "var(--page-x)" }}

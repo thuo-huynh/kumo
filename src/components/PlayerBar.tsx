@@ -133,7 +133,7 @@ export function PlayPause({ size = "bar" }: { size?: Size }) {
       <button
         type="button"
         aria-label={t(name)}
-        className={`flex shrink-0 items-center justify-center rounded-full border-[1.5px] border-fg-primary transition-[transform,color,border-color] hover:border-accent hover:bg-accent-tint hover:text-accent active:scale-[.96] disabled:opacity-40 ${
+        className={`flex shrink-0 items-center justify-center rounded-full border-[1.5px] border-fg-primary transition-[scale,color,border-color,background-color] hover:border-accent hover:bg-accent-tint hover:text-accent active:scale-[.96] disabled:opacity-40 ${
           { large: "size-[72px]", bar: "size-[42px]", small: "size-[42px]" }[size]
         }`}
         disabled={!track}

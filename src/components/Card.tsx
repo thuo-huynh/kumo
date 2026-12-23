@@ -1,14 +1,15 @@
 import { useQueryClient } from "@tanstack/react-query";
 import type { TFunction } from "i18next";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
 import PlayIcon from "../assets/icons/play.svg?react";
 import BackIcon from "../assets/icons/chevron-left.svg?react";
 import ForwardIcon from "../assets/icons/chevron-right.svg?react";
-import { coverUrl, type CatalogItem, type ShelfItem, type Track } from "../lib/api";
+import type { CatalogItem, ShelfItem, Track } from "../lib/api";
 import { canPlay, usePlayItem } from "../lib/playItem";
 import { prefetchItem } from "../lib/queries";
+import { useCoverColor } from "../lib/useCoverColor";
 import { usePlayer } from "../player/store";
 import { Cover } from "./Cover";
 import { PlaylistArt } from "./PlaylistArt";
@@ -19,7 +20,7 @@ const HOVER_MS = 150;
 
 /** The round button that plays, in the Accent. */
 export const playFill =
-  "flex shrink-0 items-center justify-center rounded-full bg-accent text-accent-on transition-[transform,opacity] hover:bg-accent-hover active:scale-[.96]";
+  "flex shrink-0 items-center justify-center rounded-full bg-accent text-accent-on transition-[translate,scale,opacity,background-color] duration-300 ease-[cubic-bezier(.2,.8,.2,1)] hover:bg-accent-hover motion-reduce:transition-none active:scale-[.96]";
 
 export function describe(item: ShelfItem, t: TFunction) {
   switch (item.type) {
@@ -52,18 +53,30 @@ export function playFrom(item: Track, tracks: Track[]) {
 
 /** What rises while the pointer or the keyboard is on a card: the cover, and the button over it. Only `translate` and `scale` move (ADR-0004). */
 const lift =
-  "transition-[translate,scale] duration-300 ease-[cubic-bezier(.2,.8,.2,1)] group-focus-within/card:-translate-y-1.5 group-focus-within/card:scale-[1.035] group-hover/card:-translate-y-1.5 group-hover/card:scale-[1.035] motion-reduce:!translate-none motion-reduce:!scale-none motion-reduce:transition-none";
+  // Kept as one picture while it moves, so it is not drawn anew and sharpened at the end.
+  "transition-[translate,scale] group-hover/card:will-change-[translate,scale] duration-300 ease-[cubic-bezier(.2,.8,.2,1)] group-focus-within/card:-translate-y-1.5 group-focus-within/card:scale-[1.035] group-hover/card:-translate-y-1.5 group-hover/card:scale-[1.035] motion-reduce:!translate-none motion-reduce:!scale-none motion-reduce:transition-none";
 
-/** A cover that rises over its shadow and a soft light in its own colours. Both only fade in, so a page of covers at rest draws neither. */
+/**
+ * A cover that rises over its shadow and a soft light in its own colour. Both are drawn once and only fade in.
+ * The colour is worked out the first time the pointer is there.
+ */
 function Lifted({ url, round, children }: { url?: string | null; round: boolean; children: ReactNode }) {
+  const [met, setMet] = useState(false);
+  const color = useCoverColor(met ? url : undefined);
   const shape = round ? "rounded-full" : "rounded-surface";
-  const fade = "pointer-events-none absolute opacity-0 transition-opacity duration-300 group-focus-within/card:opacity-100 group-hover/card:opacity-100";
+  const fade = "pointer-events-none absolute inset-0 transition-opacity duration-300";
+  const onHover = "opacity-0 group-focus-within/card:opacity-100 group-hover/card:opacity-100";
   return (
-    <span className={`relative block ${lift}`}>
-      {url && <img aria-hidden alt="" src={coverUrl(url, 48)} loading="lazy" className={`inset-x-2 top-4 -bottom-3 h-full w-[calc(100%-16px)] object-cover blur-lg saturate-150 ${shape} ${fade} group-focus-within/card:!opacity-60 group-hover/card:!opacity-60`} />}
-      <span aria-hidden className={`inset-0 shadow-[0_18px_36px_-8px_rgba(0,0,0,.6)] ${shape} ${fade}`} />
+    <span className={`relative block ${lift}`} onPointerEnter={() => setMet(true)}>
+      <span aria-hidden className={`shadow-[0_18px_36px_-8px_rgba(0,0,0,.6)] ${shape} ${fade} ${onHover}`} />
+      <span aria-hidden className={`${fade} ${color ? "" : "!opacity-0"}`}>
+        <span
+          className={`shadow-[0_14px_40px_-6px_var(--light)] ${shape} ${fade} ${onHover}`}
+          style={{ "--light": color ? `color-mix(in srgb, ${color} 55%, transparent)` : "transparent" } as CSSProperties}
+        />
+      </span>
       <span className="relative block [&>*]:block">{children}</span>
-      <span aria-hidden className={`inset-0 border border-hairline-strong ${shape} ${fade}`} />
+      <span aria-hidden className={`border border-hairline-strong ${shape} ${fade} ${onHover}`} />
     </span>
   );
 }
