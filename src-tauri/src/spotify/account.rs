@@ -82,6 +82,12 @@ pub struct Session {
     pub name: String,
 }
 
+impl Session {
+    pub fn user(&self) -> &str {
+        &self.user
+    }
+}
+
 impl std::fmt::Debug for Session {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str("Session(redacted)")
@@ -103,10 +109,21 @@ pub struct Account<W: Wire = Live> {
     hashes: Mutex<HashMap<String, String>>,
 }
 
-/// Everything read, ready to be an import.
+/// Where a list comes from.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Source {
+    /// Spotify's address of a playlist, or one made for the account's other lists.
+    pub address: String,
+    /// Someone else's playlist, read whole: Kumo's copy loses what theirs lost.
+    pub follows: bool,
+}
+
+/// Everything read, in the order it is to be brought in.
 #[derive(Debug)]
 pub struct Library {
     pub lists: Vec<List>,
+    /// One for each list.
+    pub sources: Vec<Source>,
     pub items: Vec<Item>,
     pub skipped: Vec<String>,
 }
@@ -391,14 +408,15 @@ impl<W: Wire> Account<W> {
         }
     }
 
-    /// Every entry of a list that comes in pages; `at` finds the list in an answer.
+    /// Every entry of a list that comes in pages, and whether that is all Spotify counts.
+    /// `at` finds the list in an answer.
     async fn pages(
         &self,
         sp_dc: &str,
         query: &str,
         variables: Value,
         at: &str,
-    ) -> Result<Vec<Value>> {
+    ) -> Result<(Vec<Value>, bool)> {
         let step = variables["limit"].as_u64().unwrap_or(1) as usize;
         let mut all = Vec::new();
         // As many pages as the largest library has, should the total never be reached.
@@ -409,11 +427,15 @@ impl<W: Wire> Account<W> {
             let page = answer.pointer(at).ok_or_else(|| changed(query))?;
             let items = page["items"].as_array().ok_or_else(|| changed(query))?;
             all.extend(items.iter().cloned());
-            if items.is_empty() || all.len() as u64 >= page["totalCount"].as_u64().unwrap_or(0) {
+            let total = page["totalCount"].as_u64();
+            if total.is_some_and(|total| all.len() as u64 >= total) {
+                return Ok((all, true));
+            }
+            if items.is_empty() || total.is_none() {
                 break;
             }
         }
-        Ok(all)
+        Ok((all, false))
     }
 
     async fn collection(&self, sp_dc: &str, filter: &str) -> Result<Vec<Value>> {
@@ -429,7 +451,7 @@ impl<W: Wire> Account<W> {
             "folderUri": null,
             "includeFoldersWhenFlattening": true,
         });
-        let entries = self
+        let (entries, _) = self
             .pages(sp_dc, "libraryV3", variables, "/me/libraryV3")
             .await?;
         let mut seen = HashSet::new();
@@ -453,63 +475,40 @@ impl<W: Wire> Account<W> {
         read
     }
 
+    /// The user's own first, playlists of other people last: matching takes a while.
     async fn read(&self, session: &Session) -> Result<Library> {
         let sp_dc = &session.sp_dc;
-        let mut export = Export::default();
-        let (mut skipped, mut opened) = (Vec::new(), 0);
+        let mut library = Reading::default();
+        let of_user = |what: &str| Source {
+            address: format!("{what}:{}", session.user),
+            follows: false,
+        };
 
         let variables = json!({ "limit": SONGS_AT_ONCE, "order": null });
         let at = "/me/library/tracks";
-        let liked = self
+        let (liked, _) = self
             .pages(sp_dc, "fetchLibraryTracks", variables, at)
             .await?;
         let liked = liked.iter().filter_map(|entry| {
             let track = &entry["track"];
             song(&track["data"], &text(track, "_uri"))
         });
-        export.add(Kind::Liked, String::new(), liked.collect());
+        library.add(
+            Kind::Liked,
+            String::new(),
+            of_user("liked"),
+            liked.collect(),
+        );
 
-        for list in self.collection(sp_dc, "Playlists").await? {
-            // Liked songs again, folders, and the queue of podcast episodes.
-            if list["__typename"] != "Playlist" || list["format"] == "listen-later" {
-                continue;
-            }
-            let name = Some(text(&list, "name")).filter(|n| !n.is_empty());
-            let name = name.unwrap_or_else(|| "Spotify".into());
-            let variables = json!({
-                "uri": list["uri"],
-                "limit": SONGS_AT_ONCE,
-                "enableWatchFeedEntrypoint": false,
-            });
-            let at = "/playlistV2/content";
-            let entries = match self.pages(sp_dc, "fetchPlaylist", variables, at).await {
-                Ok(entries) => {
-                    opened += 1;
-                    entries
-                }
-                // One playlist that is gone or closed does not stop the others.
-                Err(e) if e.code == Code::Parse => {
-                    skipped.push(name);
-                    continue;
-                }
-                Err(e) => return Err(e),
-            };
-            let songs = entries
-                .iter()
-                .map(|entry| &entry["itemV2"]["data"])
-                .filter(|data| data["__typename"] == "Track")
-                .filter_map(|data| song(data, ""));
-            let before = export.lists.len();
-            export.add(Kind::Playlist, name, songs.collect());
-            // Someone else's is there to be ticked, not taken along unasked.
-            let own = text(&list["ownerV2"]["data"], "username") == session.user;
-            if let Some(added) = export.lists.get_mut(before) {
-                added.on = own;
-            }
-        }
-
-        if opened == 0 && !skipped.is_empty() {
-            return Err(changed("fetchPlaylist"));
+        let mut playlists = self.collection(sp_dc, "Playlists").await?;
+        // Without liked songs again, folders, and the queue of podcast episodes.
+        playlists.retain(|p| p["__typename"] == "Playlist" && p["format"] != "listen-later");
+        let owner = |p: &Value| text(&p["ownerV2"]["data"], "username");
+        let (own, others): (Vec<_>, Vec<_>) = playlists
+            .into_iter()
+            .partition(|p| owner(p) == session.user);
+        for list in &own {
+            self.playlist(sp_dc, list, false, &mut library).await?;
         }
 
         let albums = self.collection(sp_dc, "Albums").await?;
@@ -517,20 +516,95 @@ impl<W: Wire> Account<W> {
             let artists = names(&data["artists"]);
             named(data, text(data, "name"), artists)
         });
-        export.add(Kind::Albums, String::new(), albums.collect());
+        library.add(
+            Kind::Albums,
+            String::new(),
+            of_user("albums"),
+            albums.collect(),
+        );
 
         let artists = self.collection(sp_dc, "Artists").await?;
         let artists = artists
             .iter()
             .filter_map(|data| named(data, text(&data["profile"], "name"), Vec::new()));
-        export.add(Kind::Artists, String::new(), artists.collect());
+        library.add(
+            Kind::Artists,
+            String::new(),
+            of_user("artists"),
+            artists.collect(),
+        );
 
-        export.check()?;
+        for list in &others {
+            self.playlist(sp_dc, list, true, &mut library).await?;
+        }
+        if library.opened == 0 && !library.skipped.is_empty() {
+            return Err(changed("fetchPlaylist"));
+        }
+        library.export.check()?;
         Ok(Library {
-            lists: export.lists,
-            items: export.items,
-            skipped,
+            lists: library.export.lists,
+            sources: library.sources,
+            items: library.export.items,
+            skipped: library.skipped,
         })
+    }
+
+    async fn playlist(
+        &self,
+        sp_dc: &str,
+        list: &Value,
+        follows: bool,
+        library: &mut Reading,
+    ) -> Result<()> {
+        let name = Some(text(list, "name")).filter(|n| !n.is_empty());
+        let name = name.unwrap_or_else(|| "Spotify".into());
+        let variables = json!({
+            "uri": list["uri"],
+            "limit": SONGS_AT_ONCE,
+            "enableWatchFeedEntrypoint": false,
+        });
+        let at = "/playlistV2/content";
+        let (entries, whole) = match self.pages(sp_dc, "fetchPlaylist", variables, at).await {
+            Ok(read) => read,
+            // One playlist that is gone or closed does not stop the others.
+            Err(e) if e.code == Code::Parse => {
+                library.skipped.push(name);
+                return Ok(());
+            }
+            Err(e) => return Err(e),
+        };
+        library.opened += 1;
+        let songs = entries
+            .iter()
+            .map(|entry| &entry["itemV2"]["data"])
+            .filter(|data| data["__typename"] == "Track")
+            .filter_map(|data| song(data, ""));
+        let source = Source {
+            address: text(list, "uri"),
+            follows: follows && whole,
+        };
+        library.add(Kind::Playlist, name, source, songs.collect());
+        Ok(())
+    }
+}
+
+#[derive(Default)]
+struct Reading {
+    export: Export,
+    sources: Vec<Source>,
+    skipped: Vec<String>,
+    /// Playlists Spotify gave.
+    opened: usize,
+}
+
+impl Reading {
+    fn add(&mut self, kind: Kind, name: String, source: Source, entries: Vec<(String, Item)>) {
+        let before = self.export.lists.len();
+        self.export.add(kind, name, entries);
+        // An empty list is left out.
+        if self.export.lists.len() > before {
+            self.sources.push(source);
+        }
     }
 }
 

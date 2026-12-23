@@ -526,7 +526,7 @@ pub async fn settle(songs: &dyn Songs, item: &mut Item) -> Result<()> {
 }
 
 /// The same for an Album or an Artist.
-async fn settle_named(songs: &dyn Songs, item: &mut Item, kind: Kind) -> Result<()> {
+pub(crate) async fn settle_named(songs: &dyn Songs, item: &mut Item, kind: Kind) -> Result<()> {
     let query = format!("{} {}", item.title, item.artists.join(" "));
     let found = match kind {
         Kind::Albums => songs.albums(query.trim()).await?,

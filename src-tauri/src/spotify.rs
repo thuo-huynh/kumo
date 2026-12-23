@@ -6,6 +6,8 @@
 pub mod account;
 pub mod commands;
 mod live;
+mod sync;
+pub use sync::SCHEMA as SYNC;
 mod totp;
 
 use std::collections::{HashMap, HashSet};

@@ -180,7 +180,7 @@ export default function Import() {
       </div>
       <details className="mb-4" open={!job}>
         <summary className="cursor-pointer text-[13px]">{t("spotify.fromAccount")}</summary>
-        <Spotify onRead={show} />
+        <Spotify />
       </details>
       {job && (
         <>

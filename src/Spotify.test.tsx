@@ -10,8 +10,10 @@ import { useSettings } from "./stores/settings";
 const invoke = vi.hoisted(() => vi.fn());
 vi.mock("@tauri-apps/api/core", () => ({ invoke, isTauri: () => false, convertFileSrc: (p: string) => p }));
 
-const out = { supported: true, signedIn: false, name: "" };
-const signedIn = { supported: true, signedIn: true, name: "Ana" };
+const idle = { running: false, done: 0, total: null, syncedAt: null, error: null, skipped: [] };
+const out = { supported: true, signedIn: false, name: "", sync: idle };
+const signedIn = { supported: true, signedIn: true, name: "Ana", sync: idle };
+const running = { ...signedIn, sync: { ...idle, running: true } };
 let replies: Record<string, unknown>;
 
 beforeEach(async () => {
@@ -42,7 +44,6 @@ function open(path: string) {
       </Providers>
     </QueryClientProvider>,
   );
-  return router;
 }
 
 const called = (command: string) => invoke.mock.calls.filter(([c]) => c === command).map(([, args]) => args);
@@ -50,37 +51,26 @@ const button = (name: string) => screen.findByRole("button", { name });
 const refuse = (code: string) => new Error("", { cause: { code, message: "" } });
 
 describe("The Spotify account", () => {
-  it("signs in on Spotify's page, reads the library and signs out", async () => {
-    replies.spotify_sign_in = signedIn;
-    const job = {
-      id: "s",
-      name: "Spotify",
-      lists: [{ kind: "liked", name: "", on: true }],
-      items: [
-        {
-          title: "One",
-          artists: [],
-          durationSec: 0,
-          status: "pending",
-          candidates: [],
-          choice: null,
-          places: [{ list: 0, at: 0 }],
-        },
-      ],
-    };
-    replies.spotify_sync = { job, skipped: ["Closed"] };
-    const router = open("/settings");
+  it("signs in on Spotify's page and syncs by itself", async () => {
+    replies.spotify_sign_in = running;
+    replies.spotify_status = out;
+    open("/settings");
     fireEvent.click(await button("Sign in to Spotify"));
     await screen.findByText("Connected as Ana");
-    replies.import_current = job;
-    replies.spotify_status = signedIn;
-    fireEvent.click(await button("Sync library"));
-    await screen.findByText("Matched 0 of 1");
-    expect(router.state.location.pathname).toBe("/library/import");
+    await screen.findByText("Reading the Spotify library…");
+    expect(await button("Sync now")).toBeDisabled();
+    expect(called("spotify_sync")).toHaveLength(0);
+    replies.spotify_status = { ...running, sync: { ...idle, running: true, done: 3, total: 40 } };
+    await screen.findByText(/YouTube Music: 3\/40/, {}, { timeout: 4000 });
+    replies.spotify_status = { ...signedIn, sync: { ...idle, syncedAt: Date.now(), skipped: ["Closed"] } };
+    await screen.findByText(/^Synced at/, {}, { timeout: 4000 });
     await screen.findByText("Spotify would not give: Closed");
+    replies.spotify_sync = running;
+    fireEvent.click(await button("Sync now"));
+    await screen.findByText("Reading the Spotify library…");
     replies.spotify_sign_out = out;
-    fireEvent.click(await screen.findByRole("button", { name: "Sign out of Spotify", hidden: true }));
-    await vi.waitFor(() => expect(called("spotify_sign_out")).toHaveLength(1));
+    fireEvent.click(await button("Sign out of Spotify"));
+    await button("Sign in to Spotify");
   });
 
   it("takes a pasted cookie, and does not leave it in the field", async () => {
@@ -101,12 +91,8 @@ describe("The Spotify account", () => {
   });
 
   it("asks to sign in again when Spotify ended the session", async () => {
-    replies.spotify_status = signedIn;
-    replies.spotify_sync = refuse("signed_out");
+    replies.spotify_status = { ...out, sync: { ...idle, error: "signed_out" } };
     open("/library/import");
-    const sync = await button("Sync library");
-    replies.spotify_status = out;
-    fireEvent.click(sync);
     await screen.findByText("Spotify did not take this session. Sign in again.");
     await button("Sign in to Spotify");
   });

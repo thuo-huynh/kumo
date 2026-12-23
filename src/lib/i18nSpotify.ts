@@ -5,14 +5,16 @@ const vi = {
   spotify: {
     fromAccount: "Từ tài khoản Spotify",
     about:
-      "Đọc bài đã thích, playlist, album và nghệ sĩ của bạn để thêm vào Library. Kumo không ghi gì lên tài khoản và không phát nhạc từ Spotify. Đây là API không chính thức: có thể trái điều khoản của Spotify, khiến tài khoản bị hạn chế, và có thể ngừng chạy khi Spotify đổi.",
+      "Đọc bài đã thích, playlist, album và nghệ sĩ của bạn rồi tự thêm vào Library: ngay khi đăng nhập, mỗi lần mở Kumo và cứ 6 giờ một lần. Bài bạn xoá khỏi Kumo sẽ không bị thêm lại. Kumo không ghi gì lên tài khoản và không phát nhạc từ Spotify. Đây là API không chính thức: có thể trái điều khoản của Spotify, khiến tài khoản bị hạn chế, và có thể ngừng chạy khi Spotify đổi.",
     needsWindows: "Đăng nhập cần Windows.",
     signIn: "Đăng nhập Spotify",
     waiting: "Đăng nhập trong cửa sổ vừa mở…",
     signedIn: "Đã kết nối: {{name}}",
     signOut: "Đăng xuất Spotify",
-    sync: "Đồng bộ thư viện",
-    syncing: "Đang đọc thư viện Spotify, có thể mất vài phút…",
+    sync: "Đồng bộ ngay",
+    reading: "Đang đọc thư viện Spotify…",
+    matching: "Đang tìm bài trên YouTube Music: {{done}}/{{total}}. Bạn cứ dùng Kumo bình thường.",
+    synced: "Đã đồng bộ lúc {{at}}.",
     orCookie: "Hoặc đăng nhập bằng cookie",
     cookieHint:
       "Mở open.spotify.com đã đăng nhập trong trình duyệt, F12 → Application → Cookies, chép giá trị sp_dc. Cookie này mở được cả tài khoản, đừng gửi cho ai. Windows mã hoá nó trên máy này.",
@@ -30,14 +32,16 @@ const en: typeof vi = {
   spotify: {
     fromAccount: "From a Spotify account",
     about:
-      "Reads your liked songs, playlists, albums and Artists to add them to the Library. Kumo writes nothing to the account and plays nothing from Spotify. The API is unofficial: it may break Spotify's terms, get the account restricted, and stop working when Spotify changes it.",
+      "Reads your liked songs, playlists, albums and Artists and adds them to the Library by itself: right after you sign in, whenever Kumo starts and every 6 hours. What you remove from Kumo is not added again. Kumo writes nothing to the account and plays nothing from Spotify. The API is unofficial: it may break Spotify's terms, get the account restricted, and stop working when Spotify changes it.",
     needsWindows: "Signing in needs Windows.",
     signIn: "Sign in to Spotify",
     waiting: "Sign in in the window that just opened…",
     signedIn: "Connected as {{name}}",
     signOut: "Sign out of Spotify",
-    sync: "Sync library",
-    syncing: "Reading the Spotify library, which can take a few minutes…",
+    sync: "Sync now",
+    reading: "Reading the Spotify library…",
+    matching: "Finding songs on YouTube Music: {{done}}/{{total}}. You can keep using Kumo.",
+    synced: "Synced at {{at}}.",
     orCookie: "Or sign in with a cookie",
     cookieHint:
       "Open open.spotify.com signed in in your browser, F12 → Application → Cookies, and copy the value of sp_dc. This cookie opens the whole account, so give it to nobody. Windows encrypts it on this computer.",

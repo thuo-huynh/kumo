@@ -392,6 +392,18 @@ export interface SpotifyStatus {
   supported: boolean;
   signedIn: boolean;
   name: string;
+  /** Syncing runs by itself. */
+  sync: {
+    running: boolean;
+    done: number;
+    /** Null while Spotify is still being read. */
+    total: number | null;
+    /** When the last one since Kumo started ended well, in ms. */
+    syncedAt: number | null;
+    error: ErrorCode | null;
+    /** Playlists Spotify would not give. */
+    skipped: string[];
+  };
 }
 
 export type ErrorCode = "network" | "not_found" | "parse" | "db" | "stream" | "invalid_input" | "hotkey_taken" | "signed_out" | "internal";
@@ -496,8 +508,7 @@ export const api = {
   spotifySignIn: () => call<SpotifyStatus>("spotify_sign_in"),
   spotifyUseCookie: (cookie: string) => call<SpotifyStatus>("spotify_use_cookie", { cookie }),
   spotifySignOut: () => call<SpotifyStatus>("spotify_sign_out"),
-  /** Reads the account's library into an import; `skipped` names the playlists Spotify would not give. */
-  spotifySync: () => call<{ job: ImportJob; skipped: string[] }>("spotify_sync"),
+  spotifySync: () => call<SpotifyStatus>("spotify_sync"),
   importSpotify: () => call<ImportJob | null>("import_spotify"),
   chooseImportLists: (id: string, on: boolean[]) => call<void>("import_lists", { id, on }),
   saveImportLists: (id: string) =>

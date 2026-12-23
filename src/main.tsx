@@ -5,6 +5,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { loadBlocks } from "./lib/blocks";
 import { connectDownloads } from "./lib/downloads";
 import { loadHeard } from "./lib/shows";
+import { followLibrary } from "./lib/queries";
 import "./lib/i18n";
 import "./styles/index.css";
 import { createRouter, Providers } from "./App";
@@ -39,6 +40,7 @@ connectJam({ usePlayer, useProgress }, () => output.getPosition());
 void loadBlocks();
 connectDownloads();
 void loadHeard();
+followLibrary(queryClient);
 
 // Settings come first so the first render has the right Theme and language.
 void loadSettings().then(() => {

@@ -288,6 +288,8 @@ pub fn run() {
             app.manage(discord::Presence::local());
             app.manage(playback::Shows::new()?);
             tauri::async_runtime::spawn(spoken_commands::keep_up(app.handle().clone()));
+            app.manage(spotify::commands::Syncing::default());
+            tauri::async_runtime::spawn(spotify::commands::keep_up(app.handle().clone()));
             app.manage(download_commands::Wake::default());
             tauri::async_runtime::spawn(download_commands::work(app.handle().clone()));
             app.manage(local_commands::Watching::default());

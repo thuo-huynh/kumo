@@ -1,8 +1,8 @@
-/** The Spotify account: signing in, and reading its library into an import. */
+/** The Spotify account: signing in, and how the sync that runs by itself is doing. */
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { api, toApiError, type ImportJob, type SpotifyStatus } from "../lib/api";
+import { api, toApiError, type SpotifyStatus } from "../lib/api";
 import { toast } from "../stores/ui";
 import { secondaryButton } from "./ui";
 
@@ -13,14 +13,20 @@ const REASONS: Record<string, string> = {
   parse: "spotify.changed",
 };
 
-export function Spotify({ onRead }: { onRead: (job: ImportJob) => void }) {
-  const { t } = useTranslation();
+export function Spotify() {
+  const { t, i18n } = useTranslation();
   const client = useQueryClient();
-  const { data: status } = useQuery({ queryKey: KEY, queryFn: () => api.spotifyStatus().catch(() => null) });
-  const [busy, setBusy] = useState<"window" | "cookie" | "sync" | null>(null);
+  const { data: status } = useQuery({
+    queryKey: KEY,
+    queryFn: () => api.spotifyStatus().catch(() => null),
+    staleTime: 0,
+    refetchInterval: ({ state }) => (state.data?.sync.running ? 2000 : 30_000),
+  });
+  const sync = status?.sync;
+  const [busy, setBusy] = useState<"window" | "other" | null>(null);
   const [cookie, setCookie] = useState("");
 
-  const change = async (kind: "window" | "cookie", call: () => Promise<SpotifyStatus>) => {
+  const change = async (kind: "window" | "other", call: () => Promise<SpotifyStatus>) => {
     setBusy(kind);
     try {
       client.setQueryData(KEY, await call());
@@ -28,22 +34,6 @@ export function Spotify({ onRead }: { onRead: (job: ImportJob) => void }) {
     } catch (error) {
       const { code } = toApiError(error);
       toast(t(REASONS[code] ?? `error.${code}`), "error");
-    } finally {
-      setBusy(null);
-    }
-  };
-
-  const sync = async () => {
-    setBusy("sync");
-    try {
-      const { job, skipped } = await api.spotifySync();
-      if (skipped.length) toast(t("spotify.skipped", { names: skipped.join(", ") }), "error");
-      onRead(job);
-    } catch (error) {
-      const { code } = toApiError(error);
-      toast(t(code === "invalid_input" ? "spotify.size" : (REASONS[code] ?? `error.${code}`)), "error");
-      // A session Spotify refused is gone.
-      if (code === "signed_out") await client.invalidateQueries({ queryKey: KEY });
     } finally {
       setBusy(null);
     }
@@ -57,24 +47,44 @@ export function Spotify({ onRead }: { onRead: (job: ImportJob) => void }) {
         <>
           <p className="mt-3">{t("spotify.signedIn", { name: status.name })}</p>
           <div className="mt-3 flex gap-2">
-            <button type="button" className={secondaryButton} disabled={!!busy} onClick={() => void sync()}>
+            <button
+              type="button"
+              className={secondaryButton}
+              disabled={!!busy || sync?.running}
+              onClick={() => void change("other", api.spotifySync)}
+            >
               {t("spotify.sync")}
             </button>
             <button
               type="button"
               className={secondaryButton}
               disabled={!!busy}
-              onClick={() => void change("cookie", api.spotifySignOut)}
+              onClick={() => void change("other", api.spotifySignOut)}
             >
               {t("spotify.signOut")}
             </button>
           </div>
-          {busy === "sync" && (
-            <p role="status" className="mt-2 text-[13px] text-fg-tertiary">
-              {t("spotify.syncing")}
+          <p role="status" className="mt-2 text-[13px] text-fg-tertiary">
+            {sync?.running && sync.total === null && t("spotify.reading")}
+            {sync?.running && sync.total !== null && t("spotify.matching", { done: sync.done, total: sync.total })}
+            {!sync?.running &&
+              sync?.syncedAt &&
+              !sync.error &&
+              t("spotify.synced", {
+                at: new Date(sync.syncedAt).toLocaleTimeString(i18n.language, { timeStyle: "short" }),
+              })}
+          </p>
+          {!!sync?.skipped.length && (
+            <p className="mt-2 text-[13px] text-fg-tertiary">
+              {t("spotify.skipped", { names: sync.skipped.join(", ") })}
             </p>
           )}
         </>
+      )}
+      {sync?.error && !sync.running && (
+        <p role="alert" className="mt-2 text-[13px] text-status-error">
+          {t(sync.error === "invalid_input" ? "spotify.size" : (REASONS[sync.error] ?? `error.${sync.error}`))}
+        </p>
       )}
       {status?.supported && !status.signedIn && (
         <>
@@ -94,7 +104,7 @@ export function Spotify({ onRead }: { onRead: (job: ImportJob) => void }) {
               className="mt-2 flex gap-2"
               onSubmit={(e) => {
                 e.preventDefault();
-                void change("cookie", () => api.spotifyUseCookie(cookie));
+                void change("other", () => api.spotifyUseCookie(cookie));
               }}
             >
               <input

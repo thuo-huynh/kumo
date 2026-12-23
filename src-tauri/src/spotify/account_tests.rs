@@ -313,16 +313,17 @@ async fn reads_the_whole_library_in_spotifys_order() {
     let lists: Vec<_> = library
         .lists
         .iter()
-        .map(|l| (l.kind, l.name.as_str(), l.on))
+        .zip(&library.sources)
+        .map(|(l, s)| (l.kind, l.name.as_str(), s.address.as_str(), s.follows))
         .collect();
     assert_eq!(
         lists,
         [
-            (Kind::Liked, "", true),
-            (Kind::Playlist, "Road", true),
-            (Kind::Playlist, "Hits", false),
-            (Kind::Albums, "", true),
-            (Kind::Artists, "", true),
+            (Kind::Liked, "", "liked:ana", false),
+            (Kind::Playlist, "Road", "spotify:playlist:mine", false),
+            (Kind::Albums, "", "albums:ana", false),
+            (Kind::Artists, "", "artists:ana", false),
+            (Kind::Playlist, "Hits", "spotify:playlist:theirs", true),
         ]
     );
     // 230 liked, one more in the playlists, an album and an Artist.
@@ -332,7 +333,7 @@ async fn reads_the_whole_library_in_spotifys_order() {
     assert_eq!((fourth.title.as_str(), fourth.duration_sec), ("Song 3", 61));
     assert_eq!(fourth.uri.as_deref(), Some("spotify:track:3"));
     let places: Vec<_> = fourth.places.iter().map(|p| (p.list, p.at)).collect();
-    assert_eq!(places, [(0, 3), (1, 1), (2, 1)]);
+    assert_eq!(places, [(0, 3), (1, 1), (4, 1)]);
     assert!(library.skipped.is_empty());
 }
 
