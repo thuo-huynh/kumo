@@ -1,7 +1,7 @@
 import { RadioGroup } from "radix-ui";
 import { useTranslation } from "react-i18next";
 import { ThemeFileRow, ThemeGrid } from "../../components/ThemeStudio";
-import { Row, SectionTitle, Segmented, select, Slider } from "../../components/ui";
+import { Row, SectionTitle, Segmented, select, Slider, SwitchRow } from "../../components/ui";
 import { FONTS } from "../../lib/theme";
 import { clampScale, useSettings } from "../../stores/settings";
 import { columns, Toggle, useSave } from "./common";
@@ -102,7 +102,7 @@ export function Appearance() {
           <Segmented
             label={t("settings.seekStyle")}
             value={s.seekStyle}
-            options={pick(["wave", "line"] as const, (x) => t(`settings.${x}`))}
+            options={pick(["wave", "still", "line"] as const, (x) => t(`settings.${x}`))}
             onChange={(seekStyle) => save({ seekStyle })}
           />
         </Row>
@@ -114,7 +114,7 @@ export function Appearance() {
             onChange={(volumeStyle) => save({ volumeStyle })}
           />
         </Row>
-        <Toggle name="edgeLight" label={t("settings.edgeLight")} />
+        <SwitchRow label={t("settings.edgeLight")} checked={!s.edgeLightOff} onChange={(on) => save({ edgeLightOff: !on })} />
         <Toggle name="compact" label={t("settings.compact")} />
         <Row title={t("settings.font")}>
           <select aria-label={t("settings.font")} className={select} value={s.font} onChange={(e) => save({ font: e.target.value })}>

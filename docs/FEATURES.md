@@ -160,7 +160,7 @@ Cột **Kumo** ghi mốc dự kiến:
 | Player bar đầy đủ (progress, volume, nút lặp / shuffle, codec badge) | **M1** | |
 | Now Playing full-screen | **M2** | |
 | Mini player (3 cỡ: strip, bìa vuông, rộng có lyrics) | **M2** | |
-| Edge light (viền sáng theo accent khi phát) | **M5** | |
+| Edge light (vệt sáng theo accent chạy quanh cửa sổ khi phát) | **M5** | Bật sẵn, tắt được |
 | Mica Windows 11 | **Sau** | |
 | Song-change notification | **M2** | |
 | Command palette (Ctrl+K), điều hướng bàn phím toàn app, phím tắt tuỳ chỉnh, global hotkeys | **M2** | |

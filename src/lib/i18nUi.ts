@@ -5,8 +5,8 @@ const vi = {
   settings: {
     tabs: "Các phần của Cài đặt", sound: "Âm thanh", devices: "Thiết bị", accounts: "Tài khoản", keys: "Phím tắt",
     mode: "Sáng hay tối", own: "Tự chọn", glow: "Ánh màu nền", corners: "Bo góc", font: "Phông chữ", seekStyle: "Thanh thời gian", volumeStyle: "Kiểu âm lượng",
-    wave: "Sóng cong", line: "Đường thẳng", knob: "Núm tròn", bar: "Thanh thẳng",
-    edgeLight: "Viền sáng khi phát nhạc", themeFile: "File theme",
+    wave: "Sóng chạy", still: "Sóng đứng yên", line: "Đường thẳng", knob: "Núm tròn", bar: "Thanh thẳng",
+    edgeLight: "Viền sáng chạy quanh cửa sổ khi phát nhạc", themeFile: "File theme",
     changing: "Chuyển bài", queue: "Hàng đợi", lyrics: "Lời bài hát", output: "Đầu ra", headphones: "Tai nghe",
     needsNative: "Cần engine Native, chọn ở tab Âm thanh.",
     romanize: "Phiên âm lời tiếng Nhật, Hàn, Trung", loudness: "Âm lượng đều giữa các bài", trayMono: "Icon khay một màu", trayMonoHint: "Trắng trên taskbar tối, đen trên taskbar sáng.",
@@ -48,7 +48,7 @@ const vi = {
   radioPage: { add: "Thêm", save: "Lưu radio", saved: "Đã lưu radio {{name}}", yours: "Radio đã lưu", open: "Mở", openOne: "Mở radio {{name}}", remove: "Bỏ radio {{name}}", made: "Bài của radio" },
   tagEditor: { note: "Chỉ ghi vào file khi bạn lưu." },
   homePage: {
-    daylist: "Danh sách theo giờ", quick: "Nghe nhanh", albums: "Album mới cho bạn", continue: "Nghe tiếp", morning: "Sáng {{weekday}}", afternoon: "Chiều {{weekday}}", evening: "Tối {{weekday}}", night: "Đêm {{weekday}}",
+    daylist: "Danh sách theo giờ", shortcuts: "Mở nhanh từ thư viện", now: "Đang phát", unplayable: "Không mở được {{name}} để phát.", next: "Nghe tiếp từ hàng đợi", hello: { morning: "Chào buổi sáng, nghe gì nhỉ?", afternoon: "Chào buổi chiều, nghe gì nhỉ?", evening: "Chào buổi tối, nghe gì nhỉ?", night: "Khuya rồi, nghe gì nhỉ?" }, quick: "Nghe nhanh", albums: "Album mới cho bạn", continue: "Nghe tiếp", morning: "Sáng {{weekday}}", afternoon: "Chiều {{weekday}}", evening: "Tối {{weekday}}", night: "Đêm {{weekday}}",
     save: "Lưu playlist", whole: "Xem cả danh sách", playAll: "Phát tất cả", failed: "Không hỏi được MusicBrainz lúc này.",
     edit: "Sắp lại Trang chủ", reset: "Về mặc định", sections: "Các mục", unpin: "Bỏ ghim {{name}}", howToPin: "Mở một album, playlist hoặc nghệ sĩ rồi bấm nút ghim để đưa lên Trang chủ.", pinMore: "Ghim thêm",
   },
@@ -82,8 +82,8 @@ const en: typeof vi = {
   settings: {
     tabs: "Parts of Settings", sound: "Sound", devices: "Devices", accounts: "Accounts", keys: "Shortcuts",
     mode: "Light or dark", own: "Your own", glow: "Background glow", corners: "Corners", font: "Font", seekStyle: "Seek bar", volumeStyle: "Volume control",
-    wave: "Wave", line: "Straight line", knob: "Knob", bar: "Straight bar",
-    edgeLight: "Light up the window's edge while playing", themeFile: "Theme file",
+    wave: "Moving wave", still: "Still wave", line: "Straight line", knob: "Knob", bar: "Straight bar",
+    edgeLight: "A light around the window's edge while playing", themeFile: "Theme file",
     changing: "Between Tracks", queue: "Queue", lyrics: "Lyrics", output: "Output", headphones: "Headphones",
     needsNative: "Needs the Native engine, chosen in the Sound tab.",
     romanize: "Romanize Japanese, Korean and Chinese lyrics", loudness: "Even volume between Tracks", trayMono: "One-colour tray icon", trayMonoHint: "White on a dark taskbar, black on a light one.",
@@ -125,7 +125,7 @@ const en: typeof vi = {
   radioPage: { add: "Add", save: "Save this radio", saved: "Saved the radio {{name}}", yours: "Saved radios", open: "Open", openOne: "Open the radio {{name}}", remove: "Remove the radio {{name}}", made: "Tracks of the radio" },
   tagEditor: { note: "Nothing is written to the file before you save." },
   homePage: {
-    daylist: "Daylist", quick: "Quick picks", albums: "New albums for you", continue: "Keep listening", morning: "{{weekday}} morning", afternoon: "{{weekday}} afternoon", evening: "{{weekday}} evening", night: "{{weekday}} night",
+    daylist: "Daylist", shortcuts: "Quick access to your Library", now: "Now playing", unplayable: "{{name}} could not be opened to play.", next: "Go on with your queue", hello: { morning: "Good morning, what should we play?", afternoon: "Good afternoon, what should we play?", evening: "Good evening, what should we play?", night: "Up late, what should we play?" }, quick: "Quick picks", albums: "New albums for you", continue: "Keep listening", morning: "{{weekday}} morning", afternoon: "{{weekday}} afternoon", evening: "{{weekday}} evening", night: "{{weekday}} night",
     save: "Save as playlist", whole: "See the whole list", playAll: "Play all", failed: "MusicBrainz could not be asked just now.",
     edit: "Arrange Home", reset: "Back to default", sections: "Sections", unpin: "Unpin {{name}}", howToPin: "Open an Album, playlist or Artist and press its pin button to bring it to Home.", pinMore: "Pin more",
   },

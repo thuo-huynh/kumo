@@ -19,6 +19,8 @@ import { lengthOf } from "../lib/length";
 import { useFollowedArtists, useLibraryMutation } from "../lib/queries";
 import { currentTrack } from "../lib/queue";
 import { useHeard } from "../lib/shows";
+import { NowHero, partOfDay, Shortcuts } from "../components/HomeTop";
+import { useNowTrack } from "../lib/useNowTrack";
 import { Backdrop } from "../components/CollectionHeader";
 import { useHome, type Going, type Section } from "../lib/useHome";
 import { useListTitle } from "../lib/useSmartLists";
@@ -188,6 +190,8 @@ function Part({ section }: { section: Section }) {
   switch (section.kind) {
     case "daylist":
       return <Daylist list={section.list} />;
+    case "shortcuts":
+      return <Shortcuts name={section.name} items={section.items} />;
     case "quick":
       return <Quick name={section.name} tracks={section.tracks} />;
     case "continue":
@@ -209,12 +213,23 @@ function Part({ section }: { section: Section }) {
 }
 
 export default function Home() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { sections, layout, catalog } = useHome();
+  const track = useNowTrack();
   const shown = sections.filter((s) => !isHidden(s.key, layout));
+  const greets = shown[0]?.kind !== "daylist";
+  const today = new Date();
   return (
     <>
-      {shown[0]?.kind !== "daylist" && <PageTitle actions={sections.length > 0 && <Customize />}>{t("home.title")}</PageTitle>}
+      {greets && (
+        <PageTitle
+          meta={today.toLocaleDateString(i18n.language, { weekday: "long", day: "numeric", month: "long" })}
+          actions={sections.length > 0 && <Customize />}
+        >
+          {t(`homePage.hello.${partOfDay(today.getHours())}`)}
+        </PageTitle>
+      )}
+      {greets && track && <NowHero track={track} />}
       {catalog.stale && <StaleNotice />}
       {catalog.data?.length === 0 && !sections.length && <Empty text={t("home.empty")} />}
       {shown.map((section, i) => (

@@ -222,10 +222,10 @@ export function Slider({
     >
       {children ?? (
         <Radix.Track className="relative h-0.5 grow bg-hairline-control">
-          <Radix.Range className="absolute -top-px h-1 bg-accent" />
+          <Radix.Range className="absolute -top-px h-1 bg-accent-line" />
         </Radix.Track>
       )}
-      <Radix.Thumb aria-label={label} aria-valuetext={text} className="block h-4 w-1 rounded-[2px] bg-accent" />
+      <Radix.Thumb aria-label={label} aria-valuetext={text} className="block h-4 w-1 rounded-[2px] bg-accent-line transition-transform hover:scale-125 focus-visible:scale-125 active:scale-125" />
     </Radix.Root>
   );
 }

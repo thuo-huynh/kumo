@@ -1,6 +1,6 @@
 /** A Theme turned into the tokens of the stylesheet, and the settings that apply to every Theme. */
 import type { Settings } from "./api";
-import { blend, contrast, HEX, onColor, readable, READABLE } from "./color";
+import { blend, contrast, HEX, onColor, readable, READABLE, vibrant } from "./color";
 import { DEFAULT_THEME, PRESETS } from "./themes";
 
 /** What a Theme must have; the rest is worked out when it is missing. */
@@ -104,6 +104,10 @@ export function washShare(color: string, theme: Pick<Theme, "base" | "keys">, gl
 export const fitAccent = (accent: string, theme: Pick<Theme, "base" | "keys">, glow: Glow) =>
   readable(accent, textBackgrounds(theme, glow), theme.keys.text);
 
+/** The Accent for bars, knobs and the light at the edge. A light Theme's Accent is dark enough to read as text, which looks black in a thin line. */
+export const lineAccent = (accent: string, theme: Pick<Theme, "base" | "keys">, glow: Glow) =>
+  theme.base === "light" ? vibrant(accent, textBackgrounds(theme, glow)) : accent;
+
 export function accentVariables(accent: string, onAccent = onColor(accent)): Record<string, string> {
   return {
     "--k-accent-base": accent,
@@ -152,6 +156,7 @@ export function themeVariables(theme: Pick<Theme, "base" | "keys">, glow: Glow =
     "--k-glow-1": mix(glow1, share),
     "--k-glow-2": mix(glow2, Math.round(share * SECOND)),
     ...accentVariables(accent, onAccent),
+    "--k-accent-line": lineAccent(accent, theme, glow),
   };
 }
 

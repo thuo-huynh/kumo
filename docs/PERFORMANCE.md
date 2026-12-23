@@ -133,7 +133,8 @@ Chưa đo: cần Windows, bản release. Đo như phần đầu file, theme Volt
 | Trạng thái | Trước M5 | M5 |
 | --- | --- | --- |
 | RAM khi đang phát | | |
-| CPU khi đang phát, thanh gợn sóng | | |
+| CPU khi đang phát, sóng chạy và viền sáng | | |
+| CPU khi đang phát, đường thẳng và tắt viền sáng | | |
 | CPU khi đang phát, thanh thẳng | | |
 | CPU khi đang phát, bật Edge light | | |
 | CPU khi đang phát, thu nhỏ | | |

@@ -12,9 +12,11 @@ import { isSpoken } from "../lib/shows";
 import { useCoverWash } from "../lib/useCoverColor";
 import { useNowTrack } from "../lib/useNowTrack";
 import { canWatch, useVideo } from "../lib/video";
+import { useSettings } from "../stores/settings";
 import { useUi } from "../stores/ui";
 import { CastButton } from "./Cast";
 import { Cover } from "./Cover";
+import { CoverField } from "./CoverField";
 import { LyricsPanel } from "./Lyrics";
 import { PlayPause, Progress, Transport } from "./PlayerBar";
 import { AutoplaySwitch, QueueActions, QueueList, QueueTabs } from "./QueueList";
@@ -35,7 +37,7 @@ function choose(tab: string, track: Track) {
 
 function Names({ track, large }: { track: Track; large?: boolean }) {
   return (
-    <div className="min-w-0 flex-1">
+    <div key={track.videoId} className="arrive min-w-0 flex-1">
       <h2 className={`truncate pb-1 font-display leading-tight font-extrabold tracking-[-0.03em] ${large ? "text-[clamp(24px,2.6vw,38px)]" : "text-[24px]"}`}>
         {track.title}
       </h2>
@@ -52,12 +54,13 @@ function Names({ track, large }: { track: Track; large?: boolean }) {
   );
 }
 
-/** Covers the Shell below the title bar. Gradients, not a blur (ADR-0004). */
+/** Covers the Shell below the title bar. The cover's colours are a small canvas, not a blur (ADR-0004). */
 export function NowPlaying() {
   const { t } = useTranslation();
   const track = useNowTrack();
   const liked = useLiked().data?.some((x) => x.videoId === track?.videoId) ?? false;
   const wash = useCoverWash(track?.thumbnailUrl);
+  const glow = useSettings((s) => s.glow);
   const asked = useUi((s) => s.nowTab);
   const watching = useVideo((s) => s.on);
   const [karaoke, setKaraoke] = useState(false);
@@ -99,13 +102,14 @@ export function NowPlaying() {
         role="dialog"
         aria-label={t("nowPlaying.title")}
         tabIndex={-1}
-        className="absolute inset-0 z-30 flex flex-col bg-bg-base outline-none"
+        className="absolute inset-0 isolate z-30 flex flex-col bg-bg-base outline-none"
         style={{
           backgroundImage: wash
             ? `radial-gradient(75% 85% at 4% 0%, ${wash}, transparent), radial-gradient(60% 70% at 100% 100%, ${wash}, transparent)`
             : "radial-gradient(75% 85% at 4% 0%, var(--k-glow-1), transparent)",
         }}
       >
+        {track?.thumbnailUrl && glow !== "off" && <CoverField url={track.thumbnailUrl} />}
         {karaoke && track && music ? (
           <>
             <header className="flex items-center gap-3.5 px-7 py-4">

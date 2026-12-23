@@ -1,0 +1,149 @@
+/** What moves and what takes its colour from a cover: the edge light, the seek bar, the top of Home. */
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { createMemoryRouter, RouterProvider } from "react-router";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { Providers, routes } from "./App";
+import { legs } from "./components/EdgeLight";
+import { partOfDay } from "./components/HomeTop";
+import { DEFAULT_SETTINGS, type AlbumSummary, type Playlist, type Track } from "./lib/api";
+import { colourless, contrast, lively } from "./lib/color";
+import { calm, vivid } from "./lib/coverField";
+import i18n from "./lib/i18n";
+import { playNow } from "./lib/queue";
+import { secondaryText } from "./lib/theme";
+import { PRESETS } from "./lib/themes";
+import { shortcutsOf } from "./lib/useHome";
+import { usePlayer, useProgress } from "./player/store";
+import { useSettings } from "./stores/settings";
+
+const invoke = vi.hoisted(() => vi.fn());
+vi.mock("@tauri-apps/api/core", () => ({ invoke, isTauri: () => false, convertFileSrc: (p: string) => p }));
+vi.mock("@tauri-apps/api/event", () => ({ listen: async () => () => {} }));
+
+const track = (id: string): Track => ({ videoId: id, title: `Song ${id}`, artists: ["Artist"], durationSec: 200 });
+const list = (id: string, isLiked = false, trackCount = 2): Playlist => ({ id, name: `List ${id}`, isLiked, trackCount });
+const album = (id: string): AlbumSummary => ({ browseId: `MPRE${id}`, title: `Album ${id}`, artists: ["Artist"], kind: "album" });
+
+beforeEach(async () => {
+  const replies: Record<string, unknown> = {
+    catalog_home: [],
+    library_liked_list: [],
+    library_playlists_list: [list("1"), list("liked", true)],
+    library_playlist_get: { playlist: list("1"), tracks: [track("x"), track("y")] },
+    library_saved_albums_list: [album("1")],
+    library_followed_artists_list: [],
+    stream_resolve: { url: "u", mimeType: "audio/webm" },
+  };
+  invoke.mockReset().mockImplementation(async (command: string) => replies[command] ?? null);
+  usePlayer.setState({ queue: playNow([track("a")]), status: "playing", error: null, stream: null });
+  useProgress.setState({ positionSec: 100, durationSec: 200 });
+  useSettings.setState({ ...DEFAULT_SETTINGS, language: "en", welcomed: true });
+  await i18n.changeLanguage("en");
+});
+afterEach(cleanup);
+
+function open(path = "/") {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(
+    <QueryClientProvider client={client}>
+      <Providers>
+        <RouterProvider router={createMemoryRouter(routes, { initialEntries: [path] })} />
+      </Providers>
+    </QueryClientProvider>,
+  );
+}
+
+describe("the light around the window", () => {
+  it("shines only while music plays, and can be turned off", async () => {
+    open("/settings/appearance");
+    expect(await screen.findByTestId("edge-light")).toHaveAttribute("data-playing", "true");
+    act(() => usePlayer.setState({ status: "paused" }));
+    expect(screen.getByTestId("edge-light")).toHaveAttribute("data-playing", "false");
+    act(() => useSettings.setState({ edgeLightOff: true }));
+    expect(screen.queryByTestId("edge-light")).toBeNull();
+  });
+
+  it("enters each side as its head turns the corner, and has left the last one after a lap", () => {
+    const { beam, sides } = legs(1000, 600);
+    expect(beam).toBeCloseTo(384);
+    expect(sides.map((s) => s.begins * 3200)).toEqual([0, 1000, 1600, 2600]);
+    // It goes on along one side for its own length after the head has left it.
+    for (const { to, share } of sides) expect(share * 3200).toBeCloseTo(to);
+    expect(legs(300, 200).beam).toBe(160);
+  });
+});
+
+describe("the seek bar", () => {
+  const wave = async () => within(await screen.findByRole("contentinfo")).queryByTestId("wave");
+
+  it("lies flat while nothing plays, and keeps its wave when that is chosen", async () => {
+    open();
+    expect(await wave()).toHaveAttribute("data-flat", "false");
+    act(() => usePlayer.setState({ status: "paused" }));
+    expect(await wave()).toHaveAttribute("data-flat", "true");
+    act(() => useSettings.setState({ seekStyle: "still" }));
+    expect(await wave()).toHaveAttribute("data-flat", "false");
+    act(() => useSettings.setState({ seekStyle: "line" }));
+    expect(await wave()).toBeNull();
+  });
+});
+
+describe("the top of Home", () => {
+  it("greets, shows what is playing and opens or plays what is in the Library", async () => {
+    open();
+    expect(await screen.findByRole("heading", { level: 1, name: /what should we play/ })).toBeInTheDocument();
+    expect(within(screen.getByRole("region", { name: "Now playing" })).getByText("Song a")).toBeInTheDocument();
+    const quick = await screen.findByRole("region", { name: "Quick access to your Library" });
+    expect((await within(quick).findAllByRole("link")).map((a) => a.getAttribute("href"))).toEqual(["/liked", "/library/playlist/1", "/album/MPRE1"]);
+    fireEvent.click(within(quick).getByRole("button", { name: "Play List 1" }));
+    await vi.waitFor(() => expect(usePlayer.getState().queue.items.map((i) => i.videoId)).toEqual(["x", "y"]));
+  });
+
+  it("names the hours as the Daylist does", () => {
+    expect([4, 5, 11, 12, 16, 17, 21, 22].map(partOfDay)).toEqual(["night", "morning", "morning", "afternoon", "afternoon", "evening", "evening", "night"]);
+  });
+
+  it("leaves room for albums among many playlists, and leaves empty playlists out", () => {
+    const many = Array.from({ length: 12 }, (_, i) => list(String(i)));
+    const names = (items: ReturnType<typeof shortcutsOf>) => items.map((i) => (i.type === "library" ? i.id : i.browseId));
+    expect(names(shortcutsOf([...many, list("liked", true)], ["a", "b"].map(album)))).toEqual(["liked", "0", "1", "2", "3", "4", "MPREa", "MPREb"]);
+    expect(names(shortcutsOf([list("liked", true, 0)], []))).toEqual([]);
+  });
+});
+
+describe("colours from a cover", () => {
+  it("leave the Theme its Accent when the cover is black and white", async () => {
+    const accent = () => document.documentElement.style.getPropertyValue("--k-accent-line").toLowerCase();
+    let base = "#a6a4a2";
+    const before = invoke.getMockImplementation()!;
+    invoke.mockImplementation(async (command: string, args: unknown) => (command === "accent_from_cover" ? { base } : before(command, args)));
+    const cover = (id: string) => ({ ...track(id), thumbnailUrl: `https://i.ytimg.com/${id}.jpg` });
+    useSettings.setState({ accentMode: "album" });
+    usePlayer.setState({ queue: playNow([cover("grey")]) });
+    open();
+    await vi.waitFor(() => expect(accent()).toBe("#ddff47"));
+    base = "#e6abaa";
+    act(() => usePlayer.setState({ queue: playNow([cover("pink")]) }));
+    await vi.waitFor(() => expect(accent()).toBe("#f79b99"));
+  });
+
+  it("stay under text that reads on them, in every Theme", () => {
+    for (const theme of Object.values(PRESETS))
+      for (const color of ["#ffffff", "#000000", "#f6aac4", "#0c6f6e", "#ff0000"]) {
+        const under = calm(color, theme, "medium");
+        for (const text of [theme.keys.text, secondaryText(theme, "medium")]) expect(contrast(text, under)).toBeGreaterThanOrEqual(4.5);
+      }
+  });
+
+  it("are led by the strong ones, and a grey cover gives none", () => {
+    const pixels = Array.from({ length: 32 * 32 }, (_, i) => (i % 8 === 0 ? [255, 0, 0, 255] : [128, 128, 128, 255])).flat();
+    const [red, green] = vivid(pixels, 0, 0);
+    expect(red - green).toBeGreaterThan(180);
+    expect(colourless("#c6c6c6")).toBe(true);
+    expect(colourless("#8f3b2a")).toBe(false);
+    // The pale pink of a real cover, and what it becomes.
+    expect(lively("#e6abaa")).toBe("#f79b99");
+    expect(lively("#ddff47")).toBe("#ddff47");
+  });
+});
