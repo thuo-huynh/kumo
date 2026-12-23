@@ -161,6 +161,7 @@ export interface Settings {
   startHidden: boolean;
   notifyTrackChange: boolean;
   discordPresence: boolean;
+  romanizeLyrics: boolean;
   discordAppId: string;
   /** Ctrl+Alt+Space, → and ← while another app has focus. */
   globalHotkeys: boolean;
@@ -232,6 +233,7 @@ export const DEFAULT_SETTINGS: Settings = {
   startHidden: false,
   notifyTrackChange: false,
   discordPresence: false,
+  romanizeLyrics: false,
   discordAppId: "",
   globalHotkeys: false,
   shortcuts: {},
@@ -408,6 +410,7 @@ export const api = {
   saveSettings: (settings: Settings) => call<void>("settings_set", { settings }),
   lyrics: (track: Track) => call<Lyrics>("lyrics_get", { track }),
   lyricsCandidates: (track: Track) => call<LyricsCandidate[]>("lyrics_candidates", { track }),
+  romanize: (lines: string[]) => call<(string | null)[]>("lyrics_romanize", { lines }),
   chooseLyrics: (videoId: string, id: number) => call<void>("lyrics_choose", { videoId, id }),
   importLyrics: (videoId: string, text: string) => call<void>("lyrics_import", { videoId, text }),
   setLyricsOffset: (videoId: string, offsetMs: number) => call<void>("lyrics_set_offset", { videoId, offsetMs }),

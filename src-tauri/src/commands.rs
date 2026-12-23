@@ -14,6 +14,7 @@ use crate::library::{Block, Playlist, PlaylistPage};
 use crate::lyrics::{self, Candidate, Lyrics};
 use crate::model::*;
 use crate::origin::is_youtube;
+use crate::romanize;
 use crate::settings::Settings;
 use crate::sponsor::{self, Segment};
 use crate::stream::StreamInfo;
@@ -410,6 +411,17 @@ async fn lyrics_get(state: State<'_, AppState>, track: Track) -> Result<Lyrics> 
     lyrics::load(&state.lyrics, &state.library, &track).await
 }
 
+/// Lines in Latin letters; reading the dictionary is kept off the async threads.
+#[tauri::command]
+async fn lyrics_romanize(lines: Vec<String>) -> Result<Vec<Option<String>>> {
+    if lines.len() > 2000 || lines.iter().map(String::len).sum::<usize>() > 100_000 {
+        return Err(AppError::new(Code::InvalidInput, "Too much text"));
+    }
+    tauri::async_runtime::spawn_blocking(move || romanize::romanize(&lines))
+        .await
+        .map_err(|e| AppError::new(Code::Internal, e.to_string()))
+}
+
 #[tauri::command]
 async fn lyrics_candidates(state: State<'_, AppState>, track: Track) -> Result<Vec<Candidate>> {
     lyrics::candidates(&state.lyrics, &track).await
@@ -606,6 +618,7 @@ pub fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static 
         accent_from_cover,
         lyrics_get,
         lyrics_candidates,
+        lyrics_romanize,
         lyrics_choose,
         lyrics_import,
         lyrics_set_offset,

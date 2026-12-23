@@ -11,6 +11,7 @@ const vi = {
     choice: "Bài thay cho {{title}}", skip: "Bỏ qua", name: "Tên playlist", save_one: "Lưu {{count}} bài", save_other: "Lưu {{count}} bài",
     discard: "Huỷ lần nhập này", saved: "Đã lưu {{name}}",
   },
+  lyrics: { romanize: "Phiên âm" },
   discord: {
     show: "Hiện bài đang nghe trên Discord", appId: "Application ID",
     hint: "Tạo một ứng dụng ở discord.com/developers/applications rồi dán Application ID vào đây. Tên ứng dụng là tên Discord hiện sau “Đang nghe”.",
@@ -33,6 +34,7 @@ const en: typeof vi = {
     choice: "Track for {{title}}", skip: "Leave out", name: "Playlist name", save_one: "Save {{count}} Track", save_other: "Save {{count}} Tracks",
     discard: "Discard this import", saved: "Saved {{name}}",
   },
+  lyrics: { romanize: "Romanize" },
   discord: {
     show: "Show what I listen to on Discord", appId: "Application ID",
     hint: "Create an application at discord.com/developers/applications and paste its Application ID here. Discord shows its name after “Listening to”.",

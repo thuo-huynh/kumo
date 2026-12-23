@@ -3,7 +3,7 @@ name = "kumo"
 version = "0.1.0"
 description = "Kumo - YouTube Music desktop player"
 edition = "2021"
-rust-version = "1.77"
+rust-version = "1.89"
 
 [lib]
 name = "kumo_lib"
@@ -55,6 +55,7 @@ rustls-native-certs = "0.8"
 tokio-rustls = "0.26"
 mdns-sd = "0.23.1"
 roxmltree = "0.21.3"
+lindera = { version = "7.4.2", default-features = false, features = ["embed-ipadic"] }
 
 # The native engine's DSP runs on a real-time thread; unoptimised it can barely keep up.
 [profile.dev.package.kumo]

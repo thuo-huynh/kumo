@@ -16,3 +16,8 @@ Engine audio native (ADR-0006):
 
 - libopus (mã nguồn đóng gói trong crate `opusic-sys`), giấy phép BSD-3-Clause, Copyright Xiph.Org, Skype, Octasic, Jean-Marc Valin, Timothy B. Terriberry, CSIRO, Gregory Maxwell, Mark Borgerding, Erik de Castro Lopo.
 - Symphonia, giấy phép MPL-2.0: https://github.com/pdeljanov/Symphonia
+
+Phiên âm tiếng Nhật (#128):
+
+- Lindera, giấy phép MIT: https://github.com/lindera/lindera
+- Từ điển mecab-ipadic-2.7.0 (nhúng trong chương trình). Giấy phép đầy đủ: [LICENSES/IPADIC-NOTICE.txt](LICENSES/IPADIC-NOTICE.txt).

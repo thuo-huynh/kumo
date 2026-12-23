@@ -106,6 +106,8 @@ pub struct Settings {
     pub autoplay_off: bool,
     /// Premium's 256 kbps audio when signed in to YouTube.
     pub max_quality: bool,
+    /// Show Latin letters under lyrics in other scripts.
+    pub romanize_lyrics: bool,
     /// Show what is playing on the user's Discord status.
     pub discord_presence: bool,
     /// The Discord application that status is shown under.

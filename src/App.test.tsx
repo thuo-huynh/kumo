@@ -385,6 +385,18 @@ describe("Now Playing", () => {
     await vi.waitFor(() => expect(called("lyrics_set_offset")).toEqual([{ videoId: "a", offsetMs: 500 }]));
   });
 
+  it("offers Latin letters for another script and shows them under each line", async () => {
+    replies.lyrics_get = { status: "synced", lines: [{ timeMs: 1000, text: "사랑해" }], offsetMs: 0 };
+    replies.lyrics_romanize = ["saranghae"];
+    replies.settings_set = null;
+    await show();
+    await screen.findByRole("button", { name: "사랑해" });
+    expect(screen.queryByText("saranghae")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Romanize" }));
+    expect(await screen.findByText("saranghae")).toBeInTheDocument();
+    expect(called("lyrics_romanize")).toEqual([{ lines: ["사랑해"] }]);
+  });
+
   it("says when there are no lyrics", async () => {
     replies.lyrics_get = { status: "none", lines: [], offsetMs: 0 };
     await show();

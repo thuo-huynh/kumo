@@ -6,11 +6,14 @@ import { api, toApiError, type Lyrics, type Track } from "../lib/api";
 import { activeLine } from "../lib/lyrics";
 import { shareCard } from "../lib/shareCard";
 import { usePlayer, useProgress } from "../player/store";
+import { updateSettings, useSettings } from "../stores/settings";
 import { toast } from "../stores/ui";
 import { menuContent, menuItem, primaryButton, secondaryButton } from "./ui";
 
 const STEP_MS = 500;
 const SHARE_MAX = 5;
+/** Kana, Hangul and Cyrillic; kanji alone are not offered, as they may be Chinese. */
+const OTHER_SCRIPT = /[\u3041-\u30ff\uac00-\ud7a3\u0400-\u04ff]/;
 
 /** Which Tracks to pick from, loaded only when the menu opens. */
 function Candidates({ track, choose }: { track: Track; choose: (id: number) => void }) {
@@ -32,11 +35,14 @@ function Candidates({ track, choose }: { track: Track; choose: (id: number) => v
 /** Re-renders only when the sung line changes, not every tick. */
 function Synced({
   lyrics,
+  latin,
   karaoke,
   picked,
   onPick,
 }: {
   lyrics: Lyrics;
+  /** Each line in Latin letters, when asked for. */
+  latin?: (string | null)[];
   karaoke: boolean;
   picked: number[] | null;
   onPick: (index: number) => void;
@@ -63,6 +69,7 @@ function Synced({
             onClick={() => (picked ? onPick(i) : usePlayer.getState().seek(Math.max(line.timeMs + lyrics.offsetMs, 0) / 1000))}
           >
             {line.text || "♪"}
+            {latin?.[i] && <span className="block text-[0.7em] font-normal opacity-80">{latin[i]}</span>}
           </button>
         </li>
       ))}
@@ -106,6 +113,16 @@ export function LyricsPanel({
 
   const data = lyrics.data;
   const synced = data?.status === "synced";
+  const lines = synced ? data.lines.map((x) => x.text) : data?.status === "plain" ? (data.plain ?? "").split("\n") : [];
+  const foreign = lines.some((line) => OTHER_SCRIPT.test(line));
+  const romanize = useSettings((s) => s.romanizeLyrics);
+  const latin = useQuery({
+    queryKey: ["romanized", track.videoId, lines],
+    queryFn: () => api.romanize(lines),
+    enabled: foreign && romanize,
+    staleTime: Infinity,
+  }).data;
+  const shownLatin = romanize ? latin : undefined;
 
   const pick = (i: number) =>
     setPicked((now) => {
@@ -141,8 +158,14 @@ export function LyricsPanel({
         {(data?.status === "none" || data?.status === "instrumental" || data?.status === "disabled") && (
           <p className="text-fg-secondary">{t(`lyrics.${data.status}`)}</p>
         )}
-        {data?.status === "plain" && <p className="text-[18px] leading-relaxed whitespace-pre-line">{data.plain}</p>}
-        {synced && <Synced lyrics={data} karaoke={karaoke} picked={picked} onPick={pick} />}
+        {data?.status === "plain" && (
+          <p className="text-[18px] leading-relaxed whitespace-pre-line">
+            {shownLatin
+              ? lines.map((line, i) => (shownLatin[i] ? `${line}\n${shownLatin[i]}` : line)).join("\n")
+              : data.plain}
+          </p>
+        )}
+        {synced && <Synced lyrics={data} latin={shownLatin} karaoke={karaoke} picked={picked} onPick={pick} />}
       </div>
 
       <div className={compact ? "hidden" : "flex flex-wrap items-center justify-center gap-2 pt-3"}>
@@ -199,6 +222,16 @@ export function LyricsPanel({
                   {t("lyrics.share")}
                 </button>
               </>
+            )}
+            {foreign && (
+              <button
+                type="button"
+                aria-pressed={romanize}
+                className={secondaryButton}
+                onClick={() => void updateSettings({ romanizeLyrics: !romanize })}
+              >
+                {t("lyrics.romanize")}
+              </button>
             )}
             <DropdownMenu.Root>
               <DropdownMenu.Trigger className={secondaryButton}>{t("lyrics.choose")}</DropdownMenu.Trigger>

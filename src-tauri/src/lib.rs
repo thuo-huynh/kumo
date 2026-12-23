@@ -29,6 +29,7 @@ pub mod proxy;
 pub mod queues;
 pub mod radio;
 pub mod remote;
+pub mod romanize;
 pub mod rules;
 pub mod scrobble;
 mod scrobble_commands;
