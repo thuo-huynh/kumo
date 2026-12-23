@@ -14,6 +14,22 @@ use crate::error::AppError;
 /// Quieter than this at the end of a Track is silence to leave out (-60 dB).
 const SILENCE: f32 = 0.001;
 
+/// Between words a recording is quieter than this (-40 dB), if not silent.
+const PAUSE: f32 = 0.01;
+/// Seconds left of a pause after the last word, and before the next.
+const AFTER_WORD: f64 = 0.25;
+const BEFORE_WORD: f64 = 0.15;
+
+/// Cuts pauses short, for as long as it is asked to.
+struct Trim {
+    after: usize,
+    before: usize,
+    /// Quiet frames in a row so far.
+    quiet: usize,
+    /// Frames up to the next loud one that are to be heard.
+    ahead: usize,
+}
+
 /// What is known about a stream, and what it is multiplied by.
 pub struct Level {
     pub analysis: Option<Analysis>,
@@ -70,6 +86,7 @@ pub struct Stream {
     pub level: Level,
     /// Plays at another tempo than its own, after a beat-matched mix.
     tempo: Option<Tempo>,
+    trim: Option<Trim>,
 }
 
 /// Frames taken at a time to be stretched.
@@ -104,6 +121,7 @@ impl Stream {
             failure: None,
             level: Level::default(),
             tempo: None,
+            trim: None,
         }
     }
 
@@ -116,6 +134,7 @@ impl Stream {
         self.decoded_all = false;
         self.failure = None;
         self.tempo = None;
+        self.trim = None;
         (self.start, self.taken) = (seconds, 0);
     }
 
@@ -171,12 +190,64 @@ impl Stream {
         }
     }
 
+    pub fn trim(&mut self, on: bool, rate: u32) {
+        if on != self.trim.is_some() {
+            self.trim = on.then(|| Trim {
+                after: (AFTER_WORD * f64::from(rate)) as usize,
+                before: (BEFORE_WORD * f64::from(rate)) as usize,
+                quiet: 0,
+                ahead: 0,
+            });
+        }
+    }
+
+    /// As `read`, leaving out the middle of long pauses. The position moves over them.
+    fn read_trimmed(&mut self, out: &mut [f32], available: usize) -> usize {
+        let Some(trim) = &mut self.trim else {
+            return 0;
+        };
+        let loud = |a: f32, b: f32| a.abs().max(b.abs()) >= PAUSE;
+        let (mut filled, mut left) = (0, available / 2);
+        while filled + 1 < out.len() && left > 0 {
+            if trim.quiet >= trim.after && trim.ahead == 0 {
+                let next =
+                    (0..left).position(|i| loud(self.pending[i * 2], self.pending[i * 2 + 1]));
+                let cut = next.unwrap_or(left).saturating_sub(trim.before);
+                self.pending.drain(..cut * 2);
+                self.taken += cut as u64;
+                left -= cut;
+                match next {
+                    Some(next) => trim.ahead = next - cut,
+                    None if self.decoded_all => trim.ahead = left,
+                    // More of the pause may follow; what is left is its end only then.
+                    None => break,
+                }
+                if left == 0 {
+                    break;
+                }
+            }
+            let (Some(a), Some(b)) = (self.pending.pop_front(), self.pending.pop_front()) else {
+                break;
+            };
+            trim.quiet = if loud(a, b) { 0 } else { trim.quiet + 1 };
+            trim.ahead = trim.ahead.saturating_sub(1);
+            (out[filled], out[filled + 1]) = (a, b);
+            filled += 2;
+            left -= 1;
+            self.taken += 1;
+        }
+        filled
+    }
+
     /// Moves the next samples into `out`, stretched if need be, and says how many.
     pub fn read(&mut self, out: &mut [f32], hold: usize) -> usize {
         let room = out.len() & !1;
         let mut filled = 0;
         loop {
             let available = self.available(hold);
+            if self.trim.is_some() && self.tempo.is_none() {
+                return self.read_trimmed(&mut out[..room], available);
+            }
             let Some(tempo) = &mut self.tempo else {
                 let samples = available.min(room - filled) & !1;
                 for (slot, sample) in out[filled..].iter_mut().zip(self.pending.drain(..samples)) {

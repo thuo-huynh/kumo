@@ -41,12 +41,13 @@ fn new_url(app: AppHandle, old: String) -> NewUrl {
 
 /// The network the engine and the analysis read through.
 pub fn network(app: &AppHandle) -> Result<Http> {
-    let refresher = app.clone();
+    let (refresher, app) = (app.clone(), app.clone());
     Ok(Http::new(
         Http::client()?,
         tauri::async_runtime::handle().inner().clone(),
         move |old| new_url(refresher.clone(), old),
-    ))
+    )
+    .with_local(move |url| crate::playback::local(&app, url)))
 }
 
 /// Analyses go to the database under the video whose audio the URL is.
@@ -55,13 +56,13 @@ struct Database(AppHandle);
 impl Archive for Database {
     fn known(&self, url: &str) -> Option<Analysis> {
         let state = self.0.state::<AppState>();
-        let video = state.streams.video_of(url)?;
+        let video = crate::playback::video_of(&state, url)?;
         state.library.analysis(&video).ok().flatten()
     }
 
     fn keep(&self, url: &str, analysis: &Analysis) {
         let state = self.0.state::<AppState>();
-        if let Some(video) = state.streams.video_of(url) {
+        if let Some(video) = crate::playback::video_of(&state, url) {
             if let Err(e) = state.library.save_analysis(&video, analysis) {
                 tracing::warn!("analysis not kept: {e:?}");
             }
@@ -215,7 +216,7 @@ fn send(app: AppHandle, handle: State<Handle>, command: Command) -> Result<()> {
 
 /// The engine reads from the same hosts as the Phone remote and casting, and no others.
 fn media_url(url: String) -> Result<String> {
-    if crate::remote::playable(&url) {
+    if crate::remote::loadable(&url) {
         Ok(url)
     } else {
         Err(AppError::new(Code::InvalidInput, "Not an audio stream"))

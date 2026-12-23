@@ -12,6 +12,7 @@ use chrono::{DateTime, TimeZone};
 use crate::error::{AppError, Code, Result};
 use crate::library::LibraryRepo;
 use crate::model::Track;
+use crate::origin::is_youtube;
 use crate::rules::candidates;
 use crate::smart_lists::Filter;
 use source::{interleave, Seed, Suggestions};
@@ -71,6 +72,10 @@ pub async fn radio(
     listener: &Listener,
     exclude: &[String],
 ) -> Result<Vec<Track>> {
+    // A radio comes from YouTube Music, which knows only its own ids.
+    if !seed.is_known_to_youtube() {
+        return Ok(Vec::new());
+    }
     let mut exclude = set(exclude);
     if let Seed::Track { video_id } = seed {
         exclude.insert(video_id.clone());
@@ -134,7 +139,12 @@ pub async fn build(
             "Choose one to five seeds",
         ));
     }
-    let found = gather(source, seeds).await?;
+    let seeds: Vec<Seed> = seeds
+        .iter()
+        .filter(|s| s.is_known_to_youtube())
+        .cloned()
+        .collect();
+    let found = gather(source, &seeds).await?;
     let artists: HashSet<String> = found
         .iter()
         .filter_map(|t| t.artists.first())
@@ -170,11 +180,12 @@ pub async fn enhance(
     count: usize,
     listener: &Listener,
 ) -> Result<Vec<Track>> {
-    if tracks.is_empty() || count == 0 {
+    let known: Vec<&Track> = tracks.iter().filter(|t| is_youtube(&t.video_id)).collect();
+    if known.is_empty() || count == 0 {
         return Ok(Vec::new());
     }
-    let step = tracks.len().div_ceil(ENHANCE_SEEDS);
-    let seeds: Vec<Seed> = tracks
+    let step = known.len().div_ceil(ENHANCE_SEEDS);
+    let seeds: Vec<Seed> = known
         .iter()
         .step_by(step)
         .map(|t| Seed::Track {

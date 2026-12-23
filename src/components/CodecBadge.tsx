@@ -2,9 +2,12 @@
 import { useTranslation } from "react-i18next";
 import { usePlayer } from "../player/store";
 
+/** Files on this computer, whose type is all that is known. */
+const PLAIN: Record<string, string> = { "audio/mpeg": "MP3", "audio/flac": "FLAC", "audio/wav": "WAV" };
+
 function codecName(mimeType: string) {
   const codec = /codecs="?([^",;]+)/.exec(mimeType)?.[1];
-  if (!codec) return undefined;
+  if (!codec) return PLAIN[mimeType];
   if (codec.startsWith("mp4a")) return "AAC";
   return codec === "opus" ? "Opus" : codec.toUpperCase();
 }

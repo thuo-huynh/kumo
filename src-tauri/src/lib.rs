@@ -9,30 +9,59 @@ pub mod covers;
 pub mod credits;
 mod data_commands;
 mod desktop;
+pub mod discord;
+mod download_commands;
+pub mod downloads;
 pub mod engine;
 pub mod error;
+pub mod export;
+pub mod files;
+pub mod fingerprint;
 pub mod headphones;
 pub mod history;
+pub mod import;
+mod import_commands;
 pub mod jam;
+pub mod lastfm;
 pub mod library;
+pub mod local;
+mod local_commands;
 pub mod lyrics;
 pub mod model;
+pub mod netease;
+pub mod on_air;
+pub mod origin;
 pub mod output;
+mod past;
+mod playback;
 pub mod premium;
 pub mod profile;
 pub mod proxy;
+pub mod publish;
 pub mod queues;
 pub mod radio;
+pub mod recognize;
 pub mod remote;
+pub mod romanize;
 pub mod rules;
+pub mod scrobble;
+mod scrobble_commands;
 pub mod settings;
+mod sign_in;
 pub mod smart_lists;
+pub mod song_cache;
+pub mod spoken;
+mod spoken_commands;
 pub mod sponsor;
+pub mod spotify;
+mod station_commands;
+pub mod stations;
 pub mod stats;
 pub mod stream;
 mod system_media;
 pub mod upcoming;
 mod update;
+pub mod videos;
 #[cfg(windows)]
 mod win;
 
@@ -49,12 +78,17 @@ use stream::{CachedResolver, Fallback, InnertubeResolver, YtDlp};
 pub struct AppState {
     catalog: CatalogService<YtMusicSource>,
     streams: CachedResolver<Fallback<InnertubeResolver, YtDlp>>,
+    pictures: CachedResolver<InnertubeResolver<videos::Pictures>>,
     /// Premium's 256 kbps audio, for a signed-in user who turned it on.
     max: premium::Max,
+    spotify: spotify::account::Account,
     library: LibraryRepo,
     history: history::History,
     settings: SettingsRepo,
     covers: CoverCache<Http>,
+    cache: song_cache::SongCache,
+    /// Covers of what a directory found, which nothing keeps yet.
+    shown: covers::Shown,
     lyrics: lyrics::Lrclib,
     web: reqwest::Client,
     accents: std::sync::Mutex<std::collections::HashMap<(String, bool), accent::Accent>>,
@@ -66,19 +100,23 @@ pub struct AppState {
 
 /// Kumo's folder: `%LOCALAPPDATA%\Kumo`, independent of the bundle identifier. A file
 /// named `portable` beside the program keeps everything beside it instead.
-fn data_dir() -> std::path::PathBuf {
+/// Returns that folder, and the WebView's own when it is there too.
+fn data_dir() -> (std::path::PathBuf, Option<std::path::PathBuf>) {
     let exe_dir = std::env::current_exe()
         .ok()
         .and_then(|exe| exe.parent().map(std::path::Path::to_path_buf));
     match exe_dir {
         Some(dir) if dir.join("portable").is_file() => {
             let data = dir.join("data");
-            std::env::set_var("WEBVIEW2_USER_DATA_FOLDER", data.join("webview"));
-            data
+            // Not through WEBVIEW2_USER_DATA_FOLDER: that moves the sign-in windows into the
+            // same folder, and WebView2 opens no window there with other browser options.
+            let webview = data.join("webview");
+            (data, Some(webview))
         }
-        _ => dirs::data_local_dir()
-            .unwrap_or_else(std::env::temp_dir)
-            .join("Kumo"),
+        _ => {
+            let local = dirs::data_local_dir().unwrap_or_else(std::env::temp_dir);
+            (local.join("Kumo"), None)
+        }
     }
 }
 
@@ -120,7 +158,7 @@ async fn cover_response(app: tauri::AppHandle, uri: String) -> tauri::http::Resp
         .unwrap_or_default();
     let size = query.get("size").and_then(|s| s.parse().ok()).unwrap_or(0);
     let url = query.get("url").map(String::as_str).unwrap_or_default();
-    let result = app.state::<AppState>().covers.get(url, size).await;
+    let result = playback::cover(&app.state::<AppState>(), url, size).await;
     let builder = tauri::http::Response::builder().header("Access-Control-Allow-Origin", "*");
     match result {
         Ok(bytes) => {
@@ -148,7 +186,7 @@ pub fn run() {
         )
         .try_init();
 
-    let data_dir = data_dir();
+    let (data_dir, webview_dir) = data_dir();
     // Before any HTTP client exists, and before the other threads start.
     let relay = start_relay(
         &SettingsRepo::new(data_dir.join("settings.json"))
@@ -168,14 +206,13 @@ pub fn run() {
             Some(vec![desktop::AUTOSTART_ARG]),
         ))
         .plugin(tauri_plugin_notification::init())
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .setup(move |app| {
             backup::record_crashes(data_dir.join("crashes"));
-            // Left behind only if Kumo stopped in the middle of a sign-in.
-            tauri::async_runtime::spawn(premium::commands::remove_profile(
-                premium::commands::profile(&data_dir),
-            ));
+            tauri::async_runtime::spawn(sign_in::sweep(data_dir.clone()));
             let max = premium::Max::new(
                 std::sync::Arc::new(premium::Store::new(
                     data_dir.join("youtube-session.bin"),
@@ -190,7 +227,19 @@ pub fn run() {
                     Duration::from_secs(5 * 60),
                     32,
                 ),
+                pictures: CachedResolver::new(
+                    InnertubeResolver::default(),
+                    Duration::from_secs(5 * 60),
+                    4,
+                ),
                 max,
+                spotify: spotify::account::Account::new(
+                    scrobble::Store::new(
+                        data_dir.join("spotify-session.bin"),
+                        Box::new(premium::commands::Dpapi),
+                    ),
+                    spotify::account::live()?,
+                ),
                 library: LibraryRepo::open(&data_dir.join("kumo.db"))?,
                 history: Default::default(),
                 settings: SettingsRepo::new(data_dir.join("settings.json")),
@@ -203,6 +252,21 @@ pub fn run() {
                             .build()?,
                     ),
                 ),
+                cache: song_cache::SongCache::new(
+                    data_dir.join("cache").join("songs"),
+                    std::sync::Arc::new(playback::Live::new(app.handle())?),
+                    {
+                        let app = app.handle().clone();
+                        move |source, file, bytes| {
+                            let state = app.state::<AppState>();
+                            let limit = playback::cache_limit(&state.settings.get());
+                            song_cache::keep(&state.library, limit, source, file, bytes)?;
+                            download_commands::changed(&app);
+                            Ok(())
+                        }
+                    },
+                ),
+                shown: covers::Shown::default(),
                 lyrics: lyrics::Lrclib(
                     reqwest::Client::builder()
                         .timeout(Duration::from_secs(15))
@@ -216,6 +280,21 @@ pub fn run() {
                 relay,
                 webview_proxy: webview_proxy.clone(),
             });
+            app.manage(scrobble_commands::Scrobbling::new(
+                &app.state::<AppState>().data_dir,
+                app.state::<AppState>().web.clone(),
+            ));
+            tauri::async_runtime::spawn(scrobble_commands::keep_sending(app.handle().clone()));
+            app.manage(discord::Presence::local());
+            app.manage(playback::Shows::new()?);
+            tauri::async_runtime::spawn(spoken_commands::keep_up(app.handle().clone()));
+            app.manage(spotify::commands::Syncing::default());
+            tauri::async_runtime::spawn(spotify::commands::keep_up(app.handle().clone()));
+            app.manage(download_commands::Wake::default());
+            tauri::async_runtime::spawn(download_commands::work(app.handle().clone()));
+            app.manage(local_commands::Watching::default());
+            tauri::async_runtime::spawn(local_commands::keep_up(app.handle().clone()));
+            app.manage(recognize::Listening::default());
             app.manage(engine::ipc::Handle::default());
             app.manage(data_commands::Analysing::default());
             let remote =
@@ -240,6 +319,9 @@ pub fn run() {
                 .cloned()
                 .ok_or("no window configured")?;
             let mut window = WebviewWindowBuilder::from_config(app.handle(), &config)?;
+            if let Some(dir) = webview_dir {
+                window = window.data_directory(dir);
+            }
             // Setting these drops what wry would add for the proxy, so it is repeated here.
             let mut args = WEBVIEW_ARGS.to_string();
             if let Some(address) = webview_proxy {
@@ -273,7 +355,7 @@ pub fn run() {
                     return;
                 }
                 // Left open it would keep Kumo running without its main window.
-                premium::commands::close_window(window.app_handle());
+                sign_in::close_all(window.app_handle());
                 if window.state::<AppState>().settings.get().close_to_tray {
                     api.prevent_close();
                     desktop::hide(window.app_handle());
@@ -293,8 +375,7 @@ pub fn run() {
         .register_asynchronous_uri_scheme_protocol("kumo-cover", |ctx, request, responder| {
             let app = ctx.app_handle().clone();
             let uri = request.uri().to_string();
-            // Google's sign-in pages get nothing of Kumo's.
-            if ctx.webview_label() == premium::commands::WINDOW {
+            if sign_in::is_page(ctx.webview_label()) {
                 responder.respond(tauri::http::Response::new(Vec::new()));
                 return;
             }
@@ -302,6 +383,7 @@ pub fn run() {
                 responder.respond(cover_response(app, uri).await);
             });
         })
+        .register_asynchronous_uri_scheme_protocol(files::SCHEME, playback::respond)
         .invoke_handler(commands::handler())
         .run(tauri::generate_context!())
         .expect("error while running Kumo");

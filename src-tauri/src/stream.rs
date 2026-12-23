@@ -1,4 +1,4 @@
-//! Resolves a video id to a playable audio URL. Audio bytes are never stored.
+//! Resolves a video id to a playable audio URL.
 
 use std::collections::{HashMap, VecDeque};
 use std::sync::{Arc, Mutex};
@@ -78,7 +78,7 @@ impl<Y: Youtube + Default> Default for InnertubeResolver<Y> {
     }
 }
 
-fn map_error(error: InnertubeError) -> AppError {
+pub(crate) fn map_error(error: InnertubeError) -> AppError {
     let code = match error {
         InnertubeError::Network(_) => Code::Network,
         _ => Code::Stream,

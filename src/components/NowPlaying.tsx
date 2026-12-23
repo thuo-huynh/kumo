@@ -3,12 +3,15 @@ import { useTranslation } from "react-i18next";
 import CloseIcon from "../assets/icons/close.svg?react";
 import LyricsIcon from "../assets/icons/lyrics.svg?react";
 import VisualizerIcon from "../assets/icons/visualizer.svg?react";
+import { isMusic } from "../lib/origin";
+import { isSpoken } from "../lib/shows";
 import { useNowTrack } from "../lib/useNowTrack";
 import { useUi } from "../stores/ui";
-import { Cover } from "./Cover";
 import { LyricsPanel } from "./Lyrics";
 import { Progress, Transport } from "./PlayerBar";
+import { SpokenPanel } from "./Spoken";
 import { IconButton } from "./ui";
+import { VideoButton, Watch } from "./Video";
 import { Visualizer } from "./Visualizer";
 
 const close = () => useUi.setState({ nowPlaying: false });
@@ -57,6 +60,7 @@ export function NowPlaying() {
             <LyricsIcon className="size-4" />
           </IconButton>
         )}
+        {track && <VideoButton track={track} />}
         {track && (
           <IconButton label={t("visualizer.title")} onClick={() => setVisualizer(true)}>
             <VisualizerIcon className="size-4" />
@@ -70,14 +74,15 @@ export function NowPlaying() {
       <div className="flex min-h-0 flex-1 items-stretch justify-center gap-12 px-12">
         {!karaoke && (
           <div className="flex min-w-0 flex-col items-center justify-center gap-5">
-            {track && <Cover url={track.thumbnailUrl} size={360} alt={track.album?.title ?? track.title} />}
+            {track && <Watch track={track} size={360} />}
             <div className="max-w-[360px] text-center">
               <h2 className="font-display truncate text-[28px] font-extrabold">{track?.title ?? t("player.empty")}</h2>
               <p className="truncate text-fg-secondary">{track?.artists.join(", ")}</p>
             </div>
           </div>
         )}
-        {track && (showLyrics || karaoke) && (
+        {track && showLyrics && isSpoken(track.videoId) && <SpokenPanel key={track.videoId} track={track} />}
+        {track && (showLyrics || karaoke) && isMusic(track.videoId) && (
           <LyricsPanel key={track.videoId} track={track} karaoke={karaoke} onKaraoke={setKaraoke} />
         )}
       </div>

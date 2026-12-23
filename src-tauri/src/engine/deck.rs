@@ -133,7 +133,7 @@ fn internal(error: impl std::fmt::Display) -> AppError {
 const CHUNK: usize = 1024;
 
 /// Changes the sample rate of a stereo stream, keeping its start and length.
-struct Resample {
+pub(crate) struct Resample {
     inner: Fft<f32>,
     ratio: f64,
     input: Vec<f32>,
@@ -145,7 +145,7 @@ struct Resample {
 }
 
 impl Resample {
-    fn new(from: u32, to: u32) -> Result<Self> {
+    pub(crate) fn new(from: u32, to: u32) -> Result<Self> {
         let inner = Fft::<f32>::new(from as usize, to as usize, CHUNK, 2, FixedSync::Input)
             .map_err(internal)?;
         Ok(Self {
@@ -182,7 +182,7 @@ impl Resample {
         }
     }
 
-    fn push(&mut self, block: &[f32]) -> Result<Vec<f32>> {
+    pub(crate) fn push(&mut self, block: &[f32]) -> Result<Vec<f32>> {
         self.taken += (block.len() / 2) as u64;
         self.input.extend_from_slice(block);
         let mut out = Vec::new();
@@ -191,7 +191,7 @@ impl Resample {
     }
 
     /// Pushes silence through until as much has come out as went in.
-    fn finish(&mut self) -> Result<Vec<f32>> {
+    pub(crate) fn finish(&mut self) -> Result<Vec<f32>> {
         let wanted = (self.taken as f64 * self.ratio).round() as u64;
         let already = self.given;
         let mut out = Vec::new();

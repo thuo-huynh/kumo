@@ -16,6 +16,7 @@ use super::media::{Limits, Network};
 use super::sound::{Sound, Transition};
 use super::stream::{Source, Stream};
 use super::stretch::Stretch;
+use super::voice::Voice;
 use crate::error::AppError;
 use crate::profile::{Filter, Kind};
 
@@ -146,6 +147,8 @@ pub struct Core {
     ended: bool,
     eq: Equalizer,
     normalize: bool,
+    trim: bool,
+    voice: Voice,
     archive: Option<Arc<dyn Archive>>,
     limiter: Limiter,
     /// The output plays each Track at its own rate (exclusive mode), so only Tracks of
@@ -239,6 +242,8 @@ impl Core {
             ended: false,
             eq: Equalizer::new(rate),
             normalize: false,
+            trim: false,
+            voice: Voice::new(rate),
             archive: None,
             limiter: Limiter::new(rate),
             native_rate: false,
@@ -293,6 +298,8 @@ impl Core {
     pub fn set_sound(&mut self, sound: &Sound) {
         self.eq.set(sound.eq);
         self.normalize = sound.normalize;
+        self.trim = sound.trim_silence;
+        self.voice.set(sound.voice_boost);
     }
 
     pub fn set_archive(&mut self, archive: Box<dyn Archive>) {
@@ -339,6 +346,7 @@ impl Core {
             let position = self.position();
             self.source.rate = rate;
             self.eq.set_rate(rate);
+            self.voice.set_rate(rate);
             self.limiter = Limiter::new(rate);
             for processor in self.correction.iter_mut().chain(&mut self.chain) {
                 processor.set_rate(rate);
@@ -378,6 +386,7 @@ impl Core {
         (self.announced, self.waiting, self.ended) = (false, false, false);
         self.held = false;
         self.eq.reset();
+        self.voice.reset();
         self.limiter.reset();
         for processor in self.correction.iter_mut().chain(&mut self.chain) {
             processor.reset();
@@ -517,6 +526,7 @@ impl Core {
             fade.old.pull(&self.source, wanted);
         }
         if let Some(current) = &mut self.current {
+            current.trim(self.trim, self.source.rate);
             if current.pull(&self.source, wanted) {
                 self.events
                     .extend([Event::LoadedMetadata, Event::DurationChange]);
@@ -735,12 +745,14 @@ impl Core {
         if frames > 0 {
             let louder = self.eq.is_active()
                 || self.normalize
+                || self.voice.is_on()
                 || self.fade.is_some()
                 || self.correction.iter().any(|p| p.boosts());
             for processor in &mut self.correction {
                 processor.process(&mut out[..samples]);
             }
             self.eq.process(&mut out[..samples]);
+            self.voice.process(&mut out[..samples]);
             for processor in &mut self.chain {
                 processor.process(&mut out[..samples]);
             }

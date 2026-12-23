@@ -3,12 +3,15 @@ import { getCurrentWindow, LogicalSize } from "@tauri-apps/api/window";
 import { useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import CloseIcon from "../assets/icons/expand.svg?react";
+import { isMusic } from "../lib/origin";
 import { useNowTrack } from "../lib/useNowTrack";
+import { canWatch, useVideo } from "../lib/video";
 import { useUi, type MiniSize } from "../stores/ui";
 import { Cover } from "./Cover";
 import { LyricsPanel } from "./Lyrics";
 import { Progress, Transport } from "./PlayerBar";
 import { IconButton } from "./ui";
+import { VideoButton, Watch } from "./Video";
 
 export const MINI_SIZES: Record<MiniSize, [number, number]> = {
   strip: [480, 132],
@@ -58,6 +61,7 @@ export function useMiniWindow() {
 export function MiniPlayer({ size }: { size: MiniSize }) {
   const { t } = useTranslation();
   const track = useNowTrack();
+  const watching = useVideo((s) => s.on) && !!track && canWatch(track);
   const names: [MiniSize, string][] = [
     ["strip", t("mini.strip")],
     ["square", t("mini.square")],
@@ -77,6 +81,7 @@ export function MiniPlayer({ size }: { size: MiniSize }) {
             {label}
           </button>
         ))}
+        {track && size !== "strip" && <VideoButton track={track} />}
         <IconButton label={t("mini.full")} onClick={() => useUi.setState({ mini: null })}>
           <CloseIcon className="size-4" />
         </IconButton>
@@ -89,7 +94,11 @@ export function MiniPlayer({ size }: { size: MiniSize }) {
         >
           {track && (
             <div data-tauri-drag-region="deep" className="shrink-0">
-              <Cover url={track.thumbnailUrl} size={size === "strip" ? 56 : 200} alt={track.album?.title ?? track.title} />
+              {size === "strip" ? (
+                <Cover url={track.thumbnailUrl} size={56} alt={track.album?.title ?? track.title} />
+              ) : (
+                <Watch track={track} size={watching ? 296 : 200} small />
+              )}
             </div>
           )}
           <div data-tauri-drag-region="deep" className={`min-w-0 ${size === "strip" ? "flex-1" : "max-w-full text-center"}`}>
@@ -99,7 +108,7 @@ export function MiniPlayer({ size }: { size: MiniSize }) {
           <Transport />
           {size !== "strip" && <Progress />}
         </div>
-        {size === "wide" && track && (
+        {size === "wide" && track && isMusic(track.videoId) && (
           <div className="flex w-1/2 min-w-0">
             <LyricsPanel key={track.videoId} track={track} karaoke={false} onKaraoke={() => {}} compact />
           </div>

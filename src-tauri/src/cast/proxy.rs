@@ -19,7 +19,7 @@ use tokio::sync::watch;
 
 use crate::error::{AppError, Code, Result};
 use crate::remote::server::{Audio, Upstream};
-use crate::remote::{playable, random};
+use crate::remote::{loadable, random};
 use crate::stream::StreamInfo;
 
 /// Where the bytes of a Track come from; faked in tests.
@@ -119,7 +119,7 @@ impl Proxy {
             .source
             .stream(url, self.context.aac, false)
             .await?;
-        if !playable(&stream.url) {
+        if !loadable(&stream.url) {
             return Err(AppError::new(Code::InvalidInput, "Not an audio stream"));
         }
         // "audio/webm; codecs=..." is more than some renderers accept.
@@ -252,7 +252,7 @@ async fn fetch(
         return Ok(audio);
     }
     let stream = context.source.stream(original, context.aac, true).await?;
-    if !playable(&stream.url) {
+    if !loadable(&stream.url) {
         return Err(AppError::new(Code::InvalidInput, "Not an audio stream"));
     }
     if let Some(entry) = context.lock().as_mut().filter(|e| e.name == name) {

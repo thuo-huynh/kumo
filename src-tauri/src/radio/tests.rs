@@ -163,3 +163,26 @@ async fn enhance_suggests_tracks_that_are_not_in_the_list() {
         .unwrap()
         .is_empty());
 }
+
+#[tokio::test]
+async fn a_track_that_is_not_on_youtube_seeds_nothing_there() {
+    let (_dir, library) = repo();
+    let listener = listener(&library, false);
+    // The source would answer for it, so an empty result means it was never asked.
+    let source = Fake::default()
+        .with("local:1", tracks(&["x"]))
+        .with("seed", tracks(&["y"]));
+
+    let alone = radio(&source, &seed("local:1"), &listener, &[])
+        .await
+        .unwrap();
+    assert!(alone.is_empty());
+    let built = build(&source, &[seed("local:1"), seed("seed")], 100, &listener)
+        .await
+        .unwrap();
+    assert_eq!(ids(&built), ["y"]);
+    let more = enhance(&source, &tracks(&["local:1"]), 3, &listener)
+        .await
+        .unwrap();
+    assert!(more.is_empty());
+}

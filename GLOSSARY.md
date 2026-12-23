@@ -12,7 +12,7 @@ Nguồn dữ liệu công khai của YouTube Music mà Kumo đọc (trang chủ,
 _Avoid_: Thư viện, library, nguồn
 
 **Track**:
-Một bài hát trong Catalog hoặc trong Library, có tiêu đề, Artist, Album, thời lượng và ảnh bìa. Khi phát, mỗi Track được gắn với một video YouTube.
+Một thứ nghe được trong Catalog hoặc trong Library, có tiêu đề, Artist, Album, thời lượng và ảnh bìa. Track của Catalog gắn với một video YouTube; Track từ nguồn khác (file trên máy, tập podcast, chương sách, đài radio internet) thì không.
 _Avoid_: Song, bài, item, media
 
 **Artist**:
@@ -63,6 +63,26 @@ _Avoid_: Album đã lưu, followed album
 **Followed artist**:
 Artist của Catalog được người dùng theo dõi trong Library.
 _Avoid_: Artist đã lưu, subscribed artist
+
+**Download** (Bản tải):
+Âm thanh gốc của một Track mà người dùng chủ động tải về máy; chỉ mất khi người dùng xoá hoặc khi không còn danh sách nào giữ nó.
+_Avoid_: Song cache, offline copy
+
+**Keep offline** (Giữ offline):
+Giữ một playlist hay Album trên máy: Track vào danh sách thì được tải, ra khỏi danh sách thì Download bị xoá nếu không gì khác giữ.
+_Avoid_: Sync, pin
+
+**Song cache**:
+Chỗ Kumo tự giữ lại bài vừa phát trong một giới hạn dung lượng; đầy thì bỏ bài lâu chưa nghe nhất. Không bao giờ đụng tới Download.
+_Avoid_: Download, bộ nhớ tạm
+
+**Local file** (File trên máy):
+Một file nhạc của người dùng, đọc tại chỗ từ một Local folder. Khác Download ở chỗ Kumo không tạo ra và không bao giờ xoá nó.
+_Avoid_: Download, import
+
+**Local folder**:
+Thư mục người dùng chỉ cho Kumo để tìm Local file; Kumo theo dõi nó khi đang chạy.
+_Avoid_: Library folder, watch folder
 
 ### Phát nhạc
 
@@ -124,7 +144,7 @@ _Avoid_: Karaoke (đó là cách hiển thị Synced lyrics toàn màn hình)
 
 **Radio**:
 Danh sách Track tương tự một hạt giống (Track, Artist, Album, thể loại hay mood), lấy từ Catalog, bỏ thứ bị chặn và xếp theo gu nghe trên máy.
-_Avoid_: Station, mix
+_Avoid_: Mix, đài (đó là Station)
 
 **Autoplay**:
 Thêm Radio của Track cuối vào Queue khi sắp hết, lúc Repeat tắt; tắt được trong Settings.
@@ -159,6 +179,32 @@ _Avoid_: Chế độ tối, skin, palette
 **Glow** (Ánh màu nền):
 Hai mảng màu mờ của Theme pha vào nền; người dùng chỉnh được độ đậm hoặc tắt.
 _Avoid_: Edge light (viền sáng quanh cửa sổ khi đang phát), blur
+
+### Đài, podcast và sách nói
+
+**Station** (Đài):
+Đài radio phát trực tiếp trên internet. Không có điểm cuối, không tua, không tải, không tính lượt nghe; bấm phát lại là nghe từ hiện tại.
+_Avoid_: Radio (đó là danh sách Track Kumo tự ghép), channel, stream
+
+**Show**:
+Một podcast hoặc một audiobook: thứ có trang riêng và gồm nhiều phần. Theo dõi podcast (subscribe) hay thêm sách vào tủ đều là giữ Show đó.
+_Avoid_: Series, channel, program
+
+**Episode** (Tập) / **Part** (Phần):
+Một tập podcast / tên chung cho tập podcast và chương sách. Mỗi phần phát như một Track, có vị trí nghe dở riêng, và không vào lịch sử nghe hay stats.
+_Avoid_: Bài, item
+
+**Chapter**:
+Đoạn có tên bên trong một tập podcast, bấm để nhảy tới. Chương của audiobook là Phần, không phải Chapter.
+_Avoid_: Section, marker
+
+**Trim silence**:
+Cắt ngắn khoảng lặng dài khi phát lời nói; thời gian trên thanh tiến trình vẫn là thời gian của bản gốc.
+_Avoid_: Skip silence, smart speed
+
+**Voice boost**:
+Làm giọng nói rõ và đều hơn. Chỉ áp dụng cho podcast và audiobook.
+_Avoid_: Normalize (cái đó chỉnh độ lớn cả Track)
 
 ### Thiết bị khác
 

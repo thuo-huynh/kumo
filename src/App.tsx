@@ -6,6 +6,7 @@ import { CastBanner } from "./components/Cast";
 import { AddToPlaylistDialog } from "./components/dialogs";
 import { CommandPalette } from "./components/CommandPalette";
 import { CreditsDialog } from "./components/CreditsDialog";
+import { OfflineNotice } from "./components/Downloads";
 import { PrivateBadge } from "./components/History";
 import { MiniPlayer, useMiniWindow } from "./components/MiniPlayer";
 import { NowPlaying } from "./components/NowPlaying";
@@ -14,14 +15,22 @@ import { QueuePanel } from "./components/QueuePanel";
 import { RemoteBanner } from "./components/Remote";
 import { Sidebar } from "./components/Sidebar";
 import { SourceDialog } from "./components/SourceDialog";
+import { TagEditor } from "./components/TagEditor";
 import { Welcome } from "./components/Welcome";
 import { Skeleton } from "./components/PageState";
 import { useAccentFromCover } from "./lib/accent";
-import i18n from "./lib/i18n";
+import "./lib/i18n";
+import { currentTrack } from "./lib/queue";
 import "./lib/i18nCast";
+import "./lib/i18nContent";
 import "./lib/i18nData";
+import "./lib/i18nLocal";
+import "./lib/i18nShows";
+import { failureText, isStation, useAskOnAir } from "./lib/stations";
+import "./lib/i18nDownloads";
 import "./lib/i18nSound";
 import "./lib/i18nPremium";
+import "./lib/i18nSpotify";
 import "./lib/i18nRadio";
 import { usePasteLink } from "./lib/usePasteLink";
 import { useShortcuts } from "./lib/useShortcuts";
@@ -59,10 +68,15 @@ export function Shell() {
   useMiniWindow();
   useQueueStorage();
   useSoundSettings();
+  useAskOnAir(
+    usePlayer((s) => {
+      const id = currentTrack(s.queue)?.videoId;
+      return s.status === "playing" && isStation(id) ? id! : null;
+    }),
+  );
   const playbackError = usePlayer((s) => (s.status === "error" ? s.error : null));
   useEffect(() => {
-    // Not `t`: it changes with the language, which would repeat the toast.
-    if (playbackError) toast(i18n.t(`error.${playbackError.code}`), "error");
+    if (playbackError) toast(failureText(playbackError, currentTrack(usePlayer.getState().queue)), "error");
   }, [playbackError]);
   return (
     <div className="relative flex h-full flex-col bg-bg-base">
@@ -81,11 +95,13 @@ export function Shell() {
       <div inert={nowPlaying || mini !== null}>
         <RemoteBanner />
         <CastBanner />
+        <OfflineNotice />
         <PlayerBar />
       </div>
       <AddToPlaylistDialog />
       <SourceDialog />
       <CreditsDialog />
+      <TagEditor />
       <CommandPalette />
       <Welcome />
       <PrivateBadge />
@@ -117,7 +133,12 @@ export const routes: RouteObject[] = [
       { path: "album/:browseId", lazy: page(() => import("./pages/Album")) },
       { path: "artist/:channelId", lazy: page(() => import("./pages/Artist")) },
       { path: "playlist/:playlistId", lazy: page(() => import("./pages/CatalogPlaylist")) },
+      { path: "stations", lazy: page(() => import("./pages/Stations")) },
+      { path: "podcasts", lazy: page(() => import("./pages/Podcasts")) },
+      { path: "audiobooks", lazy: page(() => import("./pages/Audiobooks")) },
+      { path: "local", lazy: page(() => import("./pages/Local")) },
       { path: "library", lazy: page(() => import("./pages/Library")) },
+      { path: "library/import", lazy: page(() => import("./pages/Import")) },
       { path: "library/playlist/:id", lazy: page(() => import("./pages/LibraryPlaylist")) },
       { path: "liked", lazy: async () => ({ Component: (await import("./pages/LibraryPlaylist")).Liked }) },
       { path: "settings", lazy: page(() => import("./pages/Settings")) },

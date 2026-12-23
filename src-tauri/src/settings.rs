@@ -39,6 +39,16 @@ pub enum AudioEngine {
     Native,
 }
 
+/// Where lyrics are looked for, in order. NetEase only when asked for: it learns the titles.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum LyricsOrder {
+    #[default]
+    Lrclib,
+    LrclibNetease,
+    NeteaseLrclib,
+}
+
 /// Equalizer gains the user saved under a name.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct EqPreset {
@@ -96,6 +106,12 @@ pub struct Settings {
     pub auto_mix: bool,
     /// Percent of normal speed; 0 means 100.
     pub playback_speed: u16,
+    /// The same for podcasts and audiobooks.
+    pub spoken_speed: u16,
+    /// Cut pauses in spoken words short (native engine).
+    pub trim_silence: bool,
+    /// Even out voices in spoken words (native engine).
+    pub voice_boost: bool,
     /// The native engine's output device; empty follows Windows.
     pub output_device: String,
     /// WASAPI exclusive mode, native engine only.
@@ -106,6 +122,18 @@ pub struct Settings {
     pub autoplay_off: bool,
     /// Premium's 256 kbps audio when signed in to YouTube.
     pub max_quality: bool,
+    /// Show Latin letters under lyrics in other scripts.
+    pub romanize_lyrics: bool,
+    pub lyrics_order: LyricsOrder,
+    /// Show what is playing on the user's Discord status.
+    pub discord_presence: bool,
+    /// The Discord application that status is shown under.
+    pub discord_app_id: String,
+    /// Where new downloads go; empty is Kumo's own folder.
+    pub download_dir: String,
+    pub downloads_paused: bool,
+    /// Megabytes of played songs to keep; 0 keeps none.
+    pub song_cache_mb: u32,
 }
 
 /// Applies the stored fields one at a time, so a bad one cannot reset the others.

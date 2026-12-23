@@ -8,7 +8,7 @@ Catalog M1 là YouTube Music anonymous qua InnerTube. Trước khi build UI sẽ
 - `tydle` không chọn làm chính vì phần giải mã chữ ký cần Deno runtime bên ngoài.
 - Fallback `yt-dlp` sidecar vẫn giữ làm dự phòng khi YouTube đổi API. Metadata được fetch theo trang + cache RAM (TanStack Query, TTL 5–10 phút) + cache đĩa nhẹ, hover prefetch metadata, ảnh lazy + cache đĩa. Audio: URL stream chỉ resolve khi bấm play (LRU vài phút) và prefetch URL bài kế tiếp khi bài hiện tại phát ~50%; byte audio chỉ stream bằng HTTP Range, không lưu đĩa, không preload byte bài kế tiếp ở M1.
 
-**Status**: accepted. Quy tắc "không preload byte" được ADR-0006 thay đổi cho engine native.
+**Status**: accepted. Quy tắc "không preload byte" được ADR-0006 thay đổi cho engine native.  Quy tắc "không lưu đĩa" được ADR-0023 thay.
 
 **Considered Options**
 - Dùng YouTube Data API chính thức: không trả về luồng audio.

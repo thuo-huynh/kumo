@@ -7,6 +7,7 @@ import { useFollowedArtists, useLibraryMutation, usePlaylists, useSavedAlbums } 
 import { Grid } from "../components/Card";
 import { Cover } from "../components/Cover";
 import { updateSettings, useSettings } from "../stores/settings";
+import { DownloadsTab } from "../components/Downloads";
 import { DeleteDialog, NameDialog } from "../components/dialogs";
 import { Upcoming } from "../components/Upcoming";
 import { RulePlaylists } from "../components/RuleEditor";
@@ -27,16 +28,28 @@ function Playlists() {
   const remove = useLibraryMutation(api.deletePlaylist);
   return (
     <>
-      <button type="button" className={`${primaryButton} my-4`} onClick={() => setCreating(true)}>
-        {t("library.newPlaylist")}
-      </button>
+      <div className="my-4 flex flex-wrap gap-2">
+        <button type="button" className={primaryButton} onClick={() => setCreating(true)}>
+          {t("library.newPlaylist")}
+        </button>
+        <Link to="/library/import" className={secondaryButton}>
+          {t("import.open")}
+        </Link>
+      </div>
       <ul>
         {playlists.map((p) => (
           <li key={p.id} className="flex h-14 items-center gap-3 rounded-control px-2 hover:bg-overlay-hover">
-            <Link to={p.isLiked ? "/liked" : `/library/playlist/${p.id}`} className="flex min-w-0 flex-1 items-center gap-3">
-              <span className="flex size-10 items-center justify-center rounded-surface bg-bg-overlay text-accent">
-                {p.isLiked ? <HeartIcon className="size-4" /> : <PlaylistIcon className="size-4" />}
-              </span>
+            <Link
+              to={p.isLiked ? "/liked" : `/library/playlist/${p.id}`}
+              className="flex min-w-0 flex-1 items-center gap-3"
+            >
+              {p.thumbnailUrl && !p.isLiked ? (
+                <Cover url={p.thumbnailUrl} size={40} alt="" kind="playlist" />
+              ) : (
+                <span className="flex size-10 items-center justify-center rounded-surface bg-bg-overlay text-accent">
+                  {p.isLiked ? <HeartIcon className="size-4" /> : <PlaylistIcon className="size-4" />}
+                </span>
+              )}
               <span className="min-w-0">
                 <span className="block truncate font-semibold">{p.isLiked ? t("library.liked") : p.name}</span>
                 <span className="block text-[13px] text-fg-tertiary">{t("track.count", { count: p.trackCount })}</span>
@@ -191,7 +204,7 @@ function Artists() {
   );
 }
 
-const TABS = { playlists: Playlists, albums: Albums, artists: Artists, rules: RulePlaylists };
+const TABS = { playlists: Playlists, albums: Albums, artists: Artists, rules: RulePlaylists, downloads: DownloadsTab };
 
 export default function Library() {
   const { t } = useTranslation();

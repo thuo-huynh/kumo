@@ -5,6 +5,8 @@ import { useParams } from "react-router";
 import { api, type AlbumSummary, type More } from "../lib/api";
 import { catalogKeys, useCatalog, useFollowedArtists, useToggleFollowed } from "../lib/queries";
 import { Grid } from "../components/Card";
+import { isSpotify } from "../lib/origin";
+import { Matched } from "../components/Matched";
 import { PinButton } from "../components/PinButton";
 import { CollectionHeader } from "../components/CollectionHeader";
 import { ErrorState, Skeleton, StaleNotice } from "../components/PageState";
@@ -26,7 +28,12 @@ function Releases({ title, albums, more }: { title: string; albums: AlbumSummary
       <h2 className="font-display text-[22px] font-bold">{title}</h2>
       <Grid items={(all.data?.length ? all.data : albums).map((a) => ({ type: "album", ...a }))} />
       {more && !all.data && (
-        <button type="button" className={`mt-3 ${secondaryButton}`} disabled={all.isFetching} onClick={() => (all.isError ? void all.refetch() : setWanted(true))}>
+        <button
+          type="button"
+          className={`mt-3 ${secondaryButton}`}
+          disabled={all.isFetching}
+          onClick={() => (all.isError ? void all.refetch() : setWanted(true))}
+        >
           {t(all.isError ? "state.retry" : "artist.showAll")}
         </button>
       )}
@@ -35,6 +42,11 @@ function Releases({ title, albums, more }: { title: string; albums: AlbumSummary
 }
 
 export default function Artist() {
+  const id = useParams().channelId!;
+  return isSpotify(id) ? <Matched id={id} to="artist" /> : <CatalogArtist />;
+}
+
+function CatalogArtist() {
   const { t } = useTranslation();
   const id = useParams().channelId!;
   const { data, loading, error, stale, retry } = useCatalog(catalogKeys.artist(id), () => api.artist(id));
@@ -49,7 +61,12 @@ export default function Artist() {
           <PlayButtons tracks={data?.topSongs ?? []} />
           <RadioButton seed={{ kind: "artist", channelId: id }} />
           <PinButton item={{ type: "artist", ...artist }} />
-          <button type="button" className={secondaryButton} aria-pressed={!!followed} onClick={() => toggle.mutate(artist)}>
+          <button
+            type="button"
+            className={secondaryButton}
+            aria-pressed={!!followed}
+            onClick={() => toggle.mutate(artist)}
+          >
             {t(followed ? "library.unfollow" : "library.follow")}
           </button>
         </CollectionHeader>

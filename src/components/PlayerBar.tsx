@@ -1,7 +1,6 @@
 import { Slider } from "radix-ui";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { currentTrack } from "../lib/queue";
 import { useLiked } from "../lib/queries";
 import { usePlayer, useProgress } from "../player/store";
 import { useUi } from "../stores/ui";
@@ -18,6 +17,8 @@ import QueueIcon from "../assets/icons/queue.svg?react";
 import { CodecBadge } from "./CodecBadge";
 import { CastButton } from "./Cast";
 import { Cover } from "./Cover";
+import { isMusic } from "../lib/origin";
+import { failureText, isStation } from "../lib/stations";
 import { useNowTrack } from "../lib/useNowTrack";
 import { formatTime, LikeButton } from "./TrackList";
 import { IconButton, secondaryButton, Tip } from "./ui";
@@ -65,6 +66,15 @@ export function Progress() {
   const durationSec = useProgress((s) => s.durationSec);
   const [drag, setDrag] = useState<number | null>(null);
   const shown = drag ?? positionSec;
+  const live = useNowTrack();
+  // Without an end there is nothing to move along.
+  if (isStation(live?.videoId)) {
+    return (
+      <div className="flex h-4 w-full items-center justify-center font-mono text-[11px] text-accent">
+        {t("stations.live")}
+      </div>
+    );
+  }
   return (
     <div className="flex w-full items-center gap-2 font-mono text-[11px] text-fg-tertiary">
       <span className="w-10 text-right">{formatTime(shown)}</span>
@@ -129,7 +139,7 @@ export function Transport() {
 
 export function PlayerBar() {
   const { t } = useTranslation();
-  const track = usePlayer((s) => currentTrack(s.queue));
+  const track = useNowTrack();
   const status = usePlayer((s) => s.status);
   const error = usePlayer((s) => s.error);
   const volume = usePlayer((s) => s.volume);
@@ -157,7 +167,7 @@ export function PlayerBar() {
           <div className="truncate font-semibold">{track?.title ?? t("player.empty")}</div>
           {status === "error" && error ? (
             <div role="alert" className="truncate text-[13px] text-status-error">
-              {t(`error.${error.code}`)}
+              {failureText(error, track)}
             </div>
           ) : (
             <div className="truncate text-[13px] text-fg-tertiary">
@@ -165,7 +175,7 @@ export function PlayerBar() {
             </div>
           )}
         </div>
-        {track && <LikeButton track={track} liked={liked} />}
+        {track && isMusic(track.videoId) && <LikeButton track={track} liked={liked} />}
         {status === "error" && (
           <button type="button" className={secondaryButton} onClick={player.retry}>
             {t("player.retry")}

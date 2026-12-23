@@ -396,3 +396,11 @@ async fn guests_who_left_make_room_for_new_ones() {
         }
     );
 }
+
+#[test]
+fn a_track_that_is_not_on_youtube_never_reaches_the_room() {
+    assert!(clean_track(track("abc")).is_some());
+    for id in ["local:1", "pod:1:2", "book:47:1", "radio:x"] {
+        assert!(clean_track(track(id)).is_none(), "{id}");
+    }
+}

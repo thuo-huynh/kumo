@@ -88,6 +88,9 @@ pub fn candidates(library: &LibraryRepo) -> Result<Vec<Candidate>> {
         })?;
         for row in rows {
             let row = row?;
+            if !crate::origin::is_music(&row.track.video_id) {
+                continue;
+            }
             all.insert(row.track.video_id.clone(), row);
         }
     }

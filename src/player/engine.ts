@@ -1,3 +1,4 @@
+import { feed, type Feed } from "./live";
 import type { ErrorCode, Transition } from "../lib/api";
 
 export type EngineEvent =
@@ -13,6 +14,15 @@ export type EngineEvent =
 
 /** What an engine tells; only "advanced" says more than that it happened. */
 export type EngineHandler = (url?: string) => void;
+
+/** Audio on this computer, by Kumo's own address. */
+export const isOwn = (url: string) => /^(kumo-audio:|http:\/\/kumo-audio\.localhost\/)/.test(url);
+
+/** Audio in a format the WebView has no decoder for; Rust says so in the address. */
+export const needsNative = (url: string) => isOwn(url) && url.endsWith("?native");
+
+/** A Station: it never ends, and only the WebView plays it. Rust says so in the address. */
+export const isLive = (url: string) => url.endsWith("#live");
 
 export interface AudioEngine {
   load(url: string): void;
@@ -39,24 +49,44 @@ export interface AudioEngine {
   prepare?(url: string | null, transition?: Transition): void;
 }
 
-/** HTML5 audio. The WebView streams with HTTP Range requests; nothing is written to disk. */
+/** HTML5 audio. The WebView streams with HTTP Range requests. */
 export class HtmlAudioEngine implements AudioEngine {
   private audio = new Audio();
+  private live: Feed | null = null;
 
   constructor() {
     this.audio.preload = "none";
   }
 
   load(url: string) {
+    this.leave();
+    if (isLive(url) && typeof MediaSource !== "undefined") {
+      this.live = feed(this.audio, url);
+      return;
+    }
     this.audio.src = url;
     this.audio.load();
   }
 
-  play() {
-    return this.audio.play();
+  async play() {
+    const live = this.live;
+    await live?.ready;
+    // Let go of while it was being opened.
+    if (live !== this.live) return;
+    const before = live?.isPlain();
+    await this.audio.play().catch((error) => {
+      if (!live || live !== this.live || before === live.isPlain()) throw error;
+      return this.audio.play();
+    });
+  }
+
+  private leave() {
+    this.live?.stop();
+    this.live = null;
   }
 
   pause() {
+    this.leave();
     this.audio.pause();
   }
 
@@ -79,6 +109,7 @@ export class HtmlAudioEngine implements AudioEngine {
   }
 
   release() {
+    this.leave();
     this.audio.removeAttribute("src");
     this.audio.load();
   }

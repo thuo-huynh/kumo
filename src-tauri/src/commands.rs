@@ -1,16 +1,25 @@
 //! Thin IPC wrappers: validate, call a service, return `{ code, message }` errors.
 
 use serde::{de::DeserializeOwned, Serialize};
-use tauri::{Manager, State};
+use tauri::{AppHandle, Manager, State};
 
 use crate::accent::{self, Accent, Mode};
 use crate::backup;
 use crate::catalog::Filter;
 use crate::credits::{self, Credits};
+use crate::discord;
+use crate::download_commands::{library_changed, Wake};
 use crate::error::{AppError, Code, Result};
+use crate::export;
 use crate::library::{Block, Playlist, PlaylistPage};
+use crate::lyrics::LyricsSource;
 use crate::lyrics::{self, Candidate, Lyrics};
 use crate::model::*;
+use crate::netease::NetEase;
+use crate::origin::{is_youtube, Origin};
+use crate::publish;
+use crate::romanize;
+use crate::settings::LyricsOrder;
 use crate::settings::Settings;
 use crate::sponsor::{self, Segment};
 use crate::stream::StreamInfo;
@@ -90,21 +99,51 @@ async fn catalog_playlist(
     remember(&state, &format!("playlist:{id}"), page)
 }
 
+/// Whether the video whose audio plays for a Track has a moving picture.
+#[tauri::command]
+async fn video_has_picture(state: State<'_, AppState>, video_id: String) -> Result<bool> {
+    let source = source_with_video(&state, &video_id)?;
+    crate::videos::has_picture(&state.catalog, &source).await
+}
+
+/// Only a picture, without sound; the engine goes on playing that (ADR-0021).
+#[tauri::command]
+async fn video_stream(
+    state: State<'_, AppState>,
+    video_id: String,
+    fresh: bool,
+) -> Result<StreamInfo> {
+    let source = source_with_video(&state, &video_id)?;
+    state.pictures.resolve(&source, fresh).await
+}
+
+#[tauri::command]
+async fn video_find(state: State<'_, AppState>, track: Track) -> Result<crate::videos::Found> {
+    crate::videos::find(&state.catalog, &track).await
+}
+
+fn source_with_video(state: &AppState, id: &str) -> Result<String> {
+    let source = state.library.source_of(required(id, "videoId")?)?;
+    if crate::origin::is_youtube(&source) {
+        return Ok(source);
+    }
+    Err(AppError::new(Code::NotFound, "This is not a video"))
+}
+
 #[tauri::command]
 async fn stream_resolve(
+    app: AppHandle,
     state: State<'_, AppState>,
+    shows: State<'_, crate::playback::Shows>,
     video_id: String,
     fresh: Option<bool>,
 ) -> Result<StreamInfo> {
     let id = required(&video_id, "videoId")?;
-    let source = state.library.source_of(id)?;
-    let on = state.settings.get().max_quality;
-    let result = state
-        .max
-        .resolve(&state.streams, on, &source, fresh.unwrap_or(false))
-        .await;
+    let result = crate::playback::resolve(&state, &shows, id, fresh.unwrap_or(false)).await;
     if let Err(error) = &result {
         tracing::warn!(video_id = id, "playback failed: {error:?}");
+    } else if Origin::of(id) == Origin::Spotify {
+        crate::spotify::commands::library_changed(&app);
     }
     result
 }
@@ -121,12 +160,13 @@ struct Liked {
 }
 
 #[tauri::command]
-fn library_liked_toggle(state: State<AppState>, track: Track) -> Result<Liked> {
+fn library_liked_toggle(app: AppHandle, state: State<AppState>, track: Track) -> Result<Liked> {
     let liked = state.library.toggle_liked(&track)?;
     // A Like made during a Private session does not teach the taste.
     state
         .library
         .teach_taste("like", &track.video_id, state.history.is_private())?;
+    library_changed(&app);
     Ok(Liked { liked })
 }
 
@@ -156,22 +196,34 @@ fn library_playlist_rename(state: State<AppState>, id: String, name: String) -> 
 }
 
 #[tauri::command]
-fn library_playlist_delete(state: State<AppState>, id: String) -> Result<()> {
-    state.library.delete_playlist(&id)
+fn library_playlist_delete(app: AppHandle, state: State<AppState>, id: String) -> Result<()> {
+    state.library.delete_playlist(&id)?;
+    library_changed(&app);
+    Ok(())
 }
 
 #[tauri::command]
-fn library_playlist_add_track(state: State<AppState>, id: String, track: Track) -> Result<bool> {
-    state.library.add_track(&id, &track)
+fn library_playlist_add_track(
+    app: AppHandle,
+    state: State<AppState>,
+    id: String,
+    track: Track,
+) -> Result<bool> {
+    let added = state.library.add_track(&id, &track)?;
+    library_changed(&app);
+    Ok(added)
 }
 
 #[tauri::command]
 fn library_playlist_remove_track(
+    app: AppHandle,
     state: State<AppState>,
     id: String,
     video_id: String,
 ) -> Result<()> {
-    state.library.remove_track(&id, &video_id)
+    state.library.remove_track(&id, &video_id)?;
+    library_changed(&app);
+    Ok(())
 }
 
 #[tauri::command]
@@ -209,14 +261,24 @@ fn source_get(state: State<AppState>, video_id: String) -> Result<String> {
 }
 
 #[tauri::command]
-fn source_set(state: State<AppState>, video_id: String, source_id: Option<String>) -> Result<()> {
+fn source_set(
+    app: AppHandle,
+    state: State<AppState>,
+    video_id: String,
+    source_id: Option<String>,
+) -> Result<()> {
     let source = match &source_id {
         Some(source) => Some(required(source, "sourceId")?),
         None => None,
     };
-    state
-        .library
-        .set_source(required(&video_id, "videoId")?, source)
+    let id = required(&video_id, "videoId")?;
+    state.library.set_source(id, source)?;
+    // A download of the other audio is fetched again.
+    if let Some(old) = state.library.redo_download(id)? {
+        crate::downloads::delete(&old);
+        app.state::<Wake>().wake();
+    }
+    Ok(())
 }
 
 #[tauri::command]
@@ -245,7 +307,11 @@ fn block_remove(state: State<AppState>, kind: String, id: String) -> Result<()> 
 
 #[tauri::command]
 async fn song_credits(video_id: String) -> Result<Option<Credits>> {
-    credits::fetch(required(&video_id, "videoId")?).await
+    let id = required(&video_id, "videoId")?;
+    if !is_youtube(id) {
+        return Ok(None);
+    }
+    credits::fetch(id).await
 }
 
 /// One artist a call: MusicBrainz asks for a second between requests.
@@ -255,12 +321,12 @@ async fn upcoming_releases(state: State<'_, AppState>, artist: String) -> Result
 }
 
 #[tauri::command]
-async fn update_check(app: tauri::AppHandle) -> Result<Option<crate::update::Available>> {
+async fn update_check(app: AppHandle) -> Result<Option<crate::update::Available>> {
     crate::update::check(&app).await
 }
 
 #[tauri::command]
-async fn update_install(app: tauri::AppHandle) -> Result<()> {
+async fn update_install(app: AppHandle) -> Result<()> {
     crate::update::install(&app).await
 }
 
@@ -270,7 +336,7 @@ fn settings_get(state: State<AppState>) -> Settings {
 }
 
 #[tauri::command]
-fn settings_set(app: tauri::AppHandle, state: State<AppState>, settings: Settings) -> Result<()> {
+fn settings_set(app: AppHandle, state: State<AppState>, settings: Settings) -> Result<()> {
     let upstream = match settings.proxy.as_str() {
         "" => None,
         value => Some(crate::proxy::parse(value)?),
@@ -281,6 +347,10 @@ fn settings_set(app: tauri::AppHandle, state: State<AppState>, settings: Setting
         relay.set(upstream);
     }
     crate::engine::ipc::apply(&app);
+    app.state::<Wake>().wake();
+    state
+        .library
+        .trim_cache(crate::playback::cache_limit(&settings))?;
     // Saved either way: a tray or autostart problem must not lose the choice.
     let applied = crate::desktop::apply(&app, &settings);
     if let Err(e) = crate::desktop::hotkeys(&app, settings.global_hotkeys) {
@@ -304,7 +374,7 @@ async fn proxy_test(proxy: String) -> Result<()> {
 /// A notification for the Track that just started, with its cover where possible.
 #[tauri::command]
 async fn notify_track(
-    app: tauri::AppHandle,
+    app: AppHandle,
     state: State<'_, AppState>,
     title: String,
     artists: String,
@@ -338,7 +408,7 @@ async fn notify_track(
 #[cfg(windows)]
 async fn toast_cover(state: &AppState, url: &str) -> Result<std::path::PathBuf> {
     // Only the sizes in `SIZES` are served.
-    let bytes = state.covers.get(url, crate::covers::SIZES[2]).await?;
+    let bytes = crate::playback::cover(&state, url, crate::covers::SIZES[2]).await?;
     let path = state.data_dir.join("cache").join("toast.png");
     image::load_from_memory(&bytes)
         .and_then(|image| image.save(&path))
@@ -348,7 +418,7 @@ async fn toast_cover(state: &AppState, url: &str) -> Result<std::path::PathBuf> 
 
 /// What the taskbar buttons should look like.
 #[tauri::command]
-fn playback_state(app: tauri::AppHandle, playing: bool, has_track: bool) {
+fn playback_state(app: AppHandle, playing: bool, has_track: bool) {
     #[cfg(windows)]
     crate::win::taskbar::update(&app, playing, has_track);
     #[cfg(not(windows))]
@@ -357,7 +427,7 @@ fn playback_state(app: tauri::AppHandle, playing: bool, has_track: bool) {
 
 /// Colours the window and tray icons with the Accent.
 #[tauri::command]
-fn icon_accent(app: tauri::AppHandle, color: String) -> Result<()> {
+fn icon_accent(app: AppHandle, color: String) -> Result<()> {
     let color = accent::parse_hex(&color)
         .ok_or_else(|| AppError::new(Code::InvalidInput, "Not a colour"))?;
     crate::desktop::tint_icons(&app, color)
@@ -380,7 +450,7 @@ async fn accent_from_cover(
     if let Some(accent) = cached {
         return Ok(accent);
     }
-    let bytes = state.covers.get(&key.0, 120).await?;
+    let bytes = crate::playback::cover(&state, &key.0, 120).await?;
     let accent = accent::extract(&bytes, mode)?;
     state
         .accents
@@ -390,21 +460,64 @@ async fn accent_from_cover(
     Ok(accent)
 }
 
+/// The lyrics services in the user's order.
+fn sources(state: &AppState) -> Vec<Box<dyn LyricsSource>> {
+    let lrclib = || Box::new(lyrics::Lrclib(state.lyrics.0.clone())) as Box<dyn LyricsSource>;
+    let netease = || Box::new(NetEase(state.lyrics.0.clone())) as Box<dyn LyricsSource>;
+    match state.settings.get().lyrics_order {
+        LyricsOrder::Lrclib => vec![lrclib()],
+        LyricsOrder::LrclibNetease => vec![lrclib(), netease()],
+        LyricsOrder::NeteaseLrclib => vec![netease(), lrclib()],
+    }
+}
+
 #[tauri::command]
 async fn lyrics_get(state: State<'_, AppState>, track: Track) -> Result<Lyrics> {
     required(&track.video_id, "videoId")?;
-    lyrics::load(&state.lyrics, &state.library, &track).await
+    lyrics::load(&sources(&state), &state.library, &track).await
+}
+
+/// Puts a download's lyrics where they are found without a network.
+pub(crate) async fn keep_lyrics(state: &AppState, track: &Track) -> Result<()> {
+    lyrics::load(&sources(state), &state.library, track)
+        .await
+        .map(drop)
+}
+
+/// Lines in Latin letters; reading the dictionary is kept off the async threads.
+#[tauri::command]
+async fn lyrics_romanize(lines: Vec<String>) -> Result<Vec<Option<String>>> {
+    if lines.len() > 2000 || lines.iter().map(String::len).sum::<usize>() > 100_000 {
+        return Err(AppError::new(Code::InvalidInput, "Too much text"));
+    }
+    tauri::async_runtime::spawn_blocking(move || romanize::romanize(&lines))
+        .await
+        .map_err(|e| AppError::new(Code::Internal, e.to_string()))
+}
+
+/// Publishes the stored synced lyrics of `track` for everyone; the UI asks first.
+#[tauri::command]
+async fn lyrics_publish(state: State<'_, AppState>, track: Track) -> Result<()> {
+    let id = required(&track.video_id, "videoId")?;
+    let stored = state.library.lyrics(id)?.unwrap_or_default();
+    publish::publish(&state.web, &track, &stored).await
 }
 
 #[tauri::command]
 async fn lyrics_candidates(state: State<'_, AppState>, track: Track) -> Result<Vec<Candidate>> {
-    lyrics::candidates(&state.lyrics, &track).await
+    lyrics::candidates(&sources(&state), &track).await
 }
 
 #[tauri::command]
 async fn lyrics_choose(state: State<'_, AppState>, video_id: String, id: i64) -> Result<()> {
     let video_id = required(&video_id, "videoId")?;
-    lyrics::choose(&state.lyrics, &state.library, video_id, id).await
+    let netease = NetEase(state.lyrics.0.clone());
+    let source: &dyn LyricsSource = if NetEase::owns(id) {
+        &netease
+    } else {
+        &state.lyrics
+    };
+    lyrics::choose(source, &state.library, video_id, id).await
 }
 
 #[tauri::command]
@@ -423,7 +536,7 @@ fn lyrics_set_disabled(state: State<AppState>, video_id: String, disabled: bool)
 }
 
 /// Writes a share card into Pictures\Kumo and returns where it went.
-pub(crate) fn save_card(app: &tauri::AppHandle, png: &[u8], name: &str) -> Result<String> {
+pub(crate) fn save_card(app: &AppHandle, png: &[u8], name: &str) -> Result<String> {
     if png.len() > 8 * 1024 * 1024 || !png.starts_with(b"\x89PNG\r\n\x1a\n") {
         return Err(AppError::new(Code::InvalidInput, "Not a share card image"));
     }
@@ -440,7 +553,7 @@ pub(crate) fn save_card(app: &tauri::AppHandle, png: &[u8], name: &str) -> Resul
 }
 
 #[tauri::command]
-fn lyrics_save_card(app: tauri::AppHandle, png: Vec<u8>) -> Result<String> {
+fn lyrics_save_card(app: AppHandle, png: Vec<u8>) -> Result<String> {
     save_card(&app, &png, "lyrics")
 }
 
@@ -459,17 +572,25 @@ async fn catalog_releases(
 
 #[tauri::command]
 async fn catalog_track(state: State<'_, AppState>, video_id: String) -> Result<Track> {
-    state.catalog.track(required(&video_id, "videoId")?).await
+    let id = required(&video_id, "videoId")?;
+    if !is_youtube(id) {
+        return Err(AppError::new(Code::InvalidInput, "Not a YouTube video"));
+    }
+    state.catalog.track(id).await
 }
 
 #[tauri::command]
 async fn sponsor_segments(state: State<'_, AppState>, video_id: String) -> Result<Vec<Segment>> {
-    sponsor::segments(&state.web, required(&video_id, "videoId")?).await
+    let id = required(&video_id, "videoId")?;
+    if !is_youtube(id) {
+        return Ok(Vec::new());
+    }
+    sponsor::segments(&state.web, id).await
 }
 
 /// Saves a backup into Documents\Kumo and returns where it went.
 #[tauri::command]
-fn backup_export(app: tauri::AppHandle, state: State<AppState>) -> Result<String> {
+fn backup_export(app: AppHandle, state: State<AppState>) -> Result<String> {
     let dir = app
         .path()
         .document_dir()
@@ -479,12 +600,62 @@ fn backup_export(app: tauri::AppHandle, state: State<AppState>) -> Result<String
     Ok(path.to_string_lossy().into_owned())
 }
 
+/// Writes a list of Tracks into Documents\Kumo for another app and returns where it went.
 #[tauri::command]
-fn backup_restore(app: tauri::AppHandle, state: State<AppState>, data: Vec<u8>) -> Result<()> {
+async fn export_tracks(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    name: String,
+    format: export::Format,
+    mut tracks: Vec<Track>,
+) -> Result<String> {
+    // Such a file is nothing but addresses; the others say what a song is by its name.
+    if format == export::Format::M3u8 {
+        let spotify = |t: &&mut Track| Origin::of(&t.video_id) == Origin::Spotify;
+        for track in tracks.iter_mut().filter(spotify) {
+            match crate::spotify::find(&state.library, &state.catalog, &track.video_id).await {
+                Ok(found) => *track = found,
+                Err(e) if e.code == Code::NotFound => {}
+                Err(e) => return Err(e),
+            }
+        }
+        crate::spotify::commands::library_changed(&app);
+    }
+    let dir = app
+        .path()
+        .document_dir()
+        .map_err(|e| AppError::new(Code::Internal, e.to_string()))?
+        .join("Kumo");
+    let path = export::save(&dir, format, &name, &tracks)?;
+    Ok(path.to_string_lossy().into_owned())
+}
+
+/// What Discord should show now; `None` while paused or stopped.
+#[tauri::command]
+fn discord_update(
+    state: State<AppState>,
+    presence: State<discord::Presence>,
+    activity: Option<discord::Activity>,
+) {
+    let settings = state.settings.get();
+    let app_id = settings.discord_app_id.trim();
+    if !settings.discord_presence || app_id.is_empty() || state.history.is_private() {
+        presence.clear();
+    } else {
+        presence.show(app_id, activity);
+    }
+}
+
+#[tauri::command]
+fn backup_restore(app: AppHandle, state: State<AppState>, data: Vec<u8>) -> Result<()> {
     let restored = backup::restore(&state.library, &state.settings, &data, &state.data_dir)?;
     // The output, crossfeed and the device's headphone profile, as they now are.
     crate::engine::ipc::apply(&app);
     crate::engine::ipc::retune(&app);
+    library_changed(&app);
+    if let Err(e) = crate::local_commands::folders_changed(&app) {
+        tracing::warn!("restored, but music folders are not watched: {e}");
+    }
     if let Err(e) = crate::desktop::apply(&app, &restored) {
         tracing::warn!("restored, but could not apply Windows settings: {e}");
     }
@@ -518,6 +689,9 @@ pub fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static 
         catalog_album,
         catalog_playlist,
         stream_resolve,
+        video_has_picture,
+        video_stream,
+        video_find,
         playback_failed,
         library_liked_toggle,
         library_liked_list,
@@ -550,7 +724,46 @@ pub fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static 
         icon_accent,
         accent_from_cover,
         lyrics_get,
+        crate::station_commands::station_search,
+        crate::station_commands::station_countries,
+        crate::station_commands::station_favourites,
+        crate::station_commands::station_save,
+        crate::station_commands::station_on_air,
+        crate::station_commands::station_listen,
+        crate::station_commands::station_leave,
+        crate::spoken_commands::spoken_search,
+        crate::spoken_commands::spoken_books,
+        crate::spoken_commands::spoken_open,
+        crate::spoken_commands::spoken_show,
+        crate::spoken_commands::spoken_save,
+        crate::spoken_commands::spoken_shelf,
+        crate::spoken_commands::spoken_heard,
+        crate::spoken_commands::spoken_set_heard,
+        crate::spoken_commands::spoken_details,
+        crate::spoken_commands::open_link,
+        crate::local_commands::local_list,
+        crate::local_commands::local_add_folder,
+        crate::local_commands::local_remove_folder,
+        crate::local_commands::local_rescan,
+        crate::local_commands::local_edit,
+        crate::local_commands::library_search,
+        crate::download_commands::downloads_list,
+        crate::download_commands::downloads_offline,
+        crate::download_commands::downloads_add,
+        crate::download_commands::downloads_remove,
+        crate::download_commands::downloads_retry,
+        crate::download_commands::downloads_lists,
+        crate::download_commands::downloads_keep_list,
+        crate::download_commands::downloads_release_list,
+        crate::download_commands::downloads_clear,
+        crate::download_commands::downloads_usage,
+        crate::download_commands::song_cache_clear,
+        crate::download_commands::pick_folder,
         lyrics_candidates,
+        lyrics_romanize,
+        lyrics_publish,
+        crate::recognize::recognize_start,
+        crate::recognize::recognize_stop,
         lyrics_choose,
         lyrics_import,
         lyrics_set_offset,
@@ -560,6 +773,24 @@ pub fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static 
         catalog_track,
         sponsor_segments,
         backup_export,
+        export_tracks,
+        discord_update,
+        crate::scrobble_commands::scrobble_status,
+        crate::scrobble_commands::scrobble_sign_in,
+        crate::scrobble_commands::scrobble_sign_out,
+        crate::scrobble_commands::scrobble_now_playing,
+        crate::scrobble_commands::lastfm_start,
+        crate::scrobble_commands::lastfm_finish,
+        crate::import_commands::import_file,
+        crate::import_commands::import_link,
+        crate::import_commands::import_current,
+        crate::import_commands::import_step,
+        crate::import_commands::import_choose,
+        crate::import_commands::import_save,
+        crate::import_commands::import_spotify,
+        crate::import_commands::import_lists,
+        crate::import_commands::import_save_lists,
+        crate::import_commands::import_discard,
         backup_restore,
         crate::engine::ipc::engine_load,
         crate::engine::ipc::engine_prepare,
@@ -578,6 +809,7 @@ pub fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static 
         crate::system_media::media_controls,
         crate::data_commands::history_record,
         crate::data_commands::history_clear,
+        crate::data_commands::history_import,
         crate::data_commands::history_private_get,
         crate::data_commands::history_private_set,
         crate::data_commands::queues_load,
@@ -621,5 +853,12 @@ pub fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static 
         crate::premium::commands::premium_status,
         crate::premium::commands::premium_sign_in,
         crate::premium::commands::premium_sign_out,
+        crate::spotify::commands::spotify_status,
+        crate::spotify::commands::spotify_sign_in,
+        crate::spotify::commands::spotify_use_cookie,
+        crate::spotify::commands::spotify_sign_out,
+        crate::spotify::commands::spotify_sync,
+        crate::spotify::commands::spotify_find,
+        crate::spotify::commands::spotify_found,
     ]
 }

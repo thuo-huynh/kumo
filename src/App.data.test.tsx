@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Providers, routes } from "./App";
@@ -62,6 +62,14 @@ describe("Listening history", () => {
     fireEvent.click(await button(/Private session is on/));
     await vi.waitFor(() => expect(screen.queryByRole("button", { name: /Private session is on/ })).toBeNull());
     expect(called("history_private_set")).toEqual([{ on: true }, { on: false }]);
+  });
+
+  it("brings in a history and says what came of it", async () => {
+    replies.history_import = () => ({ added: 12, known: 3, skipped: ["user.json"] });
+    open("/settings");
+    fireEvent.click(await button("Import listening history"));
+    expect(await screen.findByText("Added 12 listens; 3 were here already.")).toBeInTheDocument();
+    expect(screen.getByText("Not a listening history: user.json")).toBeInTheDocument();
   });
 
   it("deletes all of the history, or a range of days, after asking", async () => {
@@ -361,5 +369,98 @@ describe("Made for you", () => {
     fireEvent.click(await screen.findByRole("link", { name: /Discovery/ }));
     expect(await screen.findByText("Song n")).toBeInTheDocument();
     expect(called("smart_lists_discovery")).toHaveLength(1);
+  });
+});
+
+describe("Export", () => {
+  it("saves a playlist in the chosen format and says where it went", async () => {
+    const track = { videoId: "a", title: "Song", artists: ["X"], durationSec: 90 };
+    replies.library_playlist_get = { playlist: { id: "p1", name: "Road", isLiked: false, trackCount: 1 }, tracks: [track] };
+    replies.export_tracks = "C:\\Documents\\Kumo\\Road.csv";
+    open("/library/playlist/p1");
+    fireEvent.keyDown(await button("Export"), { key: "Enter" });
+    fireEvent.click(await screen.findByRole("menuitem", { name: "CSV" }));
+    await vi.waitFor(() => expect(called("export_tracks")).toEqual([{ name: "Road", format: "csv", tracks: [track] }]));
+    await vi.waitFor(() => expect(useUi.getState().toasts.map((x) => x.text).join()).toContain("Road.csv"));
+  });
+});
+
+describe("Import", () => {
+  const song = (videoId: string, title: string) => ({ videoId, title, artists: ["X"], durationSec: 90 });
+  const waiting = (title: string) => ({ title, artists: ["X"], status: "pending", candidates: [], choice: null });
+
+  it("matches a file, lets the user pick again, and saves", async () => {
+    replies.import_file = { id: "j", name: "Road", items: [waiting("One"), waiting("Two")] };
+    const found = [
+      { index: 0, item: { ...waiting("One"), status: "unsure", candidates: [song("a", "One live"), song("b", "One")], choice: 0 } },
+      { index: 1, item: { ...waiting("Two"), status: "missing" } },
+    ];
+    replies.import_step = () => found.shift() ?? null;
+    replies.import_save = { id: "p", name: "Road", isLiked: false, trackCount: 1 };
+    replies.library_playlist_get = { playlist: replies.import_save, tracks: [] };
+    const router = open("/library/import");
+    fireEvent.change(await screen.findByLabelText("Choose a file"), {
+      target: { files: [new File(["#EXTM3U"], "Road.m3u")] },
+    });
+    fireEvent.click(await button("Match Tracks"));
+    const pick = await screen.findByRole("combobox", { name: "Track for One" });
+    await button("Not found (1)");
+    fireEvent.change(pick, { target: { value: "1" } });
+    await vi.waitFor(() => expect(called("import_choose")).toEqual([{ id: "j", index: 0, choice: 1 }]));
+    fireEvent.click(await button("Save 1 Track"));
+    await vi.waitFor(() => expect(router.state.location.pathname).toBe("/library/playlist/p"));
+    expect(called("import_save")).toEqual([{ id: "j", name: "Road" }]);
+  });
+
+  it("brings in a Spotify library, without the lists left out", async () => {
+    const at = (item: object, ...places: [number, number][]) => ({ ...item, places: places.map(([list, at]) => ({ list, at })) });
+    const list = (kind: string, name = "") => ({ kind, name, on: true });
+    replies.import_spotify = {
+      id: "s",
+      name: "Spotify",
+      lists: [list("liked"), list("playlist", "Road"), list("artists")],
+      items: [at(waiting("One"), [0, 0], [1, 1]), at(waiting("Two"), [1, 0]), at(waiting("Ana"), [2, 0])],
+    };
+    const found = [{ index: 0, item: at({ ...waiting("One"), status: "sure", candidates: [song("a", "One")], choice: 0 }, [0, 0], [1, 1]) }];
+    replies.import_step = () => found.shift() ?? null;
+    replies.import_save_lists = { tracks: 1, playlists: 0, albums: 0, artists: 0 };
+    const router = open("/library/import");
+    fireEvent.click(await button("Zip file from Spotify"));
+    await screen.findByText("Matched 0 of 3");
+    fireEvent.click(await screen.findByRole("checkbox", { name: "Road (2)" }));
+    fireEvent.click(await screen.findByRole("checkbox", { name: "Artists (1)" }));
+    expect(called("import_lists").at(-1)).toEqual({ id: "s", on: [true, false, false] });
+    await screen.findByText("Matched 0 of 1");
+    fireEvent.click(await button("Match Tracks"));
+    fireEvent.click(await button("Add 1 item to the Library"));
+    await vi.waitFor(() => expect(router.state.location.pathname).toBe("/library"));
+    expect(called("import_save_lists")).toEqual([{ id: "s" }]);
+  });
+
+  it("picks up an import left earlier", async () => {
+    replies.import_current = { id: "j", name: "Old", items: [waiting("One")] };
+    open("/library/import");
+    await screen.findByText("Matched 0 of 1");
+    await button("Match Tracks");
+  });
+});
+
+describe("Last.fm", () => {
+  const status = (userName: string | null) => ({ supported: true, userName, waiting: 0, refused: false });
+
+  it("connects with the user's own key once they said yes in the browser", async () => {
+    replies.scrobble_status = status(null);
+    open("/settings");
+    const lastfm = within(await screen.findByRole("region", { name: "Last.fm" }));
+    fireEvent.change(await lastfm.findByLabelText("API key"), { target: { value: "k" } });
+    fireEvent.change(lastfm.getByLabelText("Shared secret"), { target: { value: "s" } });
+    fireEvent.click(lastfm.getByRole("button", { name: "Connect" }));
+    const finish = await lastfm.findByRole("button", { name: "I allowed it" });
+    expect(called("lastfm_start")).toEqual([{ key: "k", secret: "s" }]);
+    replies.lastfm_finish = status("ana");
+    fireEvent.click(finish);
+    expect(await lastfm.findByText("Connected as ana")).toBeTruthy();
+    fireEvent.click(lastfm.getByRole("button", { name: "Disconnect" }));
+    await waitFor(() => expect(called("scrobble_sign_out")).toEqual([{ service: "lastfm" }]));
   });
 });

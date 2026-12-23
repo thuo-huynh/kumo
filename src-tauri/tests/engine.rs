@@ -18,6 +18,13 @@ const QUIET: &[u8] = include_bytes!("fixtures/audio/quiet.webm");
 const TAILED: &[u8] = include_bytes!("fixtures/audio/tail.webm");
 const BEAT122: &[u8] = include_bytes!("fixtures/audio/beat122.webm");
 const BEAT128: &[u8] = include_bytes!("fixtures/audio/beat128.webm");
+const MP3: &[u8] = include_bytes!("fixtures/audio/local.mp3");
+const MP3_44: &[u8] = include_bytes!("fixtures/audio/steps.mp3");
+const MP3_22: &[u8] = include_bytes!("fixtures/audio/steps-22.mp3");
+const FLAC: &[u8] = include_bytes!("fixtures/audio/local.flac");
+const M4A: &[u8] = include_bytes!("fixtures/audio/local.m4a");
+const ALAC: &[u8] = include_bytes!("fixtures/audio/local-alac.m4a");
+const WAV: &[u8] = include_bytes!("fixtures/audio/local.wav");
 const RATE: u32 = 48_000;
 const LIMITS: Limits = Limits {
     chunk: 4096,
@@ -42,6 +49,13 @@ impl Network for Files {
             "tail" => TAILED,
             "beat122" => BEAT122,
             "beat128" => BEAT128,
+            "mp3" => MP3,
+            "mp3-44" => MP3_44,
+            "mp3-22" => MP3_22,
+            "flac" => FLAC,
+            "m4a" => M4A,
+            "alac" => ALAC,
+            "wav" => WAV,
             "junk" => &[7u8; 9000],
             _ => return Err(FetchError::Failed("no such file".into())),
         };
@@ -170,6 +184,73 @@ fn seeks_forward_and_back_to_the_asked_position() {
         core.seek(99.0);
         let (_, events) = render(&mut core, 1.0);
         assert!(has(&events, |e| matches!(e, Event::Ended)), "{url}");
+    }
+}
+
+/// Files of the listener's own: three seconds of the same steps, at 16 kHz.
+#[test]
+fn decodes_and_seeks_the_formats_of_local_files() {
+    for url in ["mp3", "flac", "m4a", "alac", "wav"] {
+        let mut core = playing(url);
+        let (frames, events) = render(&mut core, 5.0);
+        let seconds = frames.len() as f64 / 2.0 / f64::from(RATE);
+        println!("{url}: {seconds} {}", core.duration());
+        assert!((seconds - 3.0).abs() < 0.03, "{url}: {seconds}");
+        assert!((core.duration() - 3.0).abs() < 0.1, "{url}");
+        assert!(matches!(events.last(), Some(Event::Ended)), "{events:?}");
+        for target in [2.3, 1.3, 0.0] {
+            core.seek(target);
+            core.play();
+            let (frames, _) = render(&mut core, 0.5);
+            let expected = 200.0 * (target.floor() + 1.0);
+            let heard = hertz(&frames, 0.2);
+            assert!((heard - expected).abs() <= 10.0, "{url} {target}: {heard}");
+        }
+        // The next one runs on without a gap.
+        let mut core = playing(url);
+        core.prepare(Some(url.into()), Transition::default());
+        let (joined, _) = render(&mut core, 8.0);
+        assert!(joined == [whole(url), whole(url)].concat(), "{url}");
+        // Nor does the encoder's delay come first.
+        assert!(joined[..96].iter().any(|s| s.abs() > 0.1), "{url}");
+    }
+}
+
+/// A podcast is long: going on in the middle must not read all that comes before.
+#[test]
+fn an_mp3_of_one_bitrate_is_entered_right_where_it_is_wanted() {
+    struct Gap(Files);
+    impl Network for Gap {
+        fn fetch(&self, url: &str, start: u64, len: u64) -> Result<Part, FetchError> {
+            if (12_000..24_000).contains(&start) {
+                return Err(FetchError::Network("not here".into()));
+            }
+            self.0.fetch(url, start, len)
+        }
+        fn refresh(&self, url: &str) -> Result<String, AppError> {
+            self.0.refresh(url)
+        }
+    }
+    for url in ["mp3-44", "mp3-22"] {
+        let mut core = core(Arc::new(Gap(Files::default())));
+        core.load(url.into());
+        core.seek(9.7);
+        core.play();
+        let (frames, events) = render(&mut core, 0.6);
+        assert!(
+            !has(&events, |e| matches!(e, Event::Failed(_))),
+            "{url}: {events:?}"
+        );
+        assert!(
+            (core.duration() - 12.0).abs() < 0.2,
+            "{url}: {}",
+            core.duration()
+        );
+        // The tone changes at 10 s, to within a few hundredths.
+        for (from, expected) in [(0.05, 2000.0), (0.34, 2200.0)] {
+            let heard = hertz(&frames, from);
+            assert!((heard - expected).abs() <= 20.0, "{url} {from}: {heard}");
+        }
     }
 }
 
@@ -982,4 +1063,72 @@ fn the_archive_is_never_used_on_the_thread_that_makes_sound() {
     }
     let here = std::thread::current().id();
     assert!(!asked.0.lock().unwrap().contains(&here));
+}
+
+/// A WAV file: a tone for one second, `pause` seconds of a quiet room, a tone again.
+fn talk(pause: f64) -> Vec<u8> {
+    let rate = 16_000u32;
+    let total = ((2.0 + pause) * f64::from(rate)) as u32;
+    let mut out = Vec::new();
+    out.extend(b"RIFF");
+    out.extend((36 + total * 2).to_le_bytes());
+    out.extend(b"WAVEfmt ");
+    out.extend(16u32.to_le_bytes());
+    out.extend([1, 0, 1, 0]);
+    out.extend(rate.to_le_bytes());
+    out.extend((rate * 2).to_le_bytes());
+    out.extend([2, 0, 16, 0]);
+    out.extend(b"data");
+    out.extend((total * 2).to_le_bytes());
+    for i in 0..total {
+        let t = f64::from(i) / f64::from(rate);
+        let level = if (1.0..1.0 + pause).contains(&t) {
+            0.003
+        } else {
+            0.5
+        };
+        let sample = level * (std::f64::consts::TAU * 300.0 * t).sin();
+        out.extend(((sample * 32767.0) as i16).to_le_bytes());
+    }
+    out
+}
+
+struct Bytes(Vec<u8>);
+
+impl Network for Bytes {
+    fn fetch(&self, _: &str, start: u64, len: u64) -> Result<Part, FetchError> {
+        let from = (start as usize).min(self.0.len());
+        let to = (from + len as usize).min(self.0.len());
+        Ok(Part {
+            bytes: self.0[from..to].to_vec(),
+            total: self.0.len() as u64,
+        })
+    }
+
+    fn refresh(&self, _: &str) -> Result<String, AppError> {
+        Err(AppError::new(Code::Stream, "no other URL"))
+    }
+}
+
+#[test]
+fn trimming_cuts_long_pauses_and_keeps_track_time() {
+    let length = |trim_silence: bool, pause: f64| {
+        let mut core = core(Arc::new(Bytes(talk(pause))));
+        core.set_sound(&Sound {
+            trim_silence,
+            ..Sound::default()
+        });
+        core.load("talk.wav".into());
+        core.play();
+        let (frames, events) = render(&mut core, 60.0);
+        assert!(has(&events, |e| matches!(e, Event::Ended)));
+        // Where it is in the Track, not how long it took to get there.
+        assert!((core.position() - (2.0 + pause)).abs() < 0.05);
+        frames.len() as f64 / 2.0 / f64::from(RATE)
+    };
+    assert!((length(false, 3.0) - 5.0).abs() < 0.05);
+    let trimmed = length(true, 3.0);
+    assert!((trimmed - 2.4).abs() < 0.05, "{trimmed}");
+    // The pause between two sentences is left alone.
+    assert!((length(true, 0.3) - 2.3).abs() < 0.05);
 }

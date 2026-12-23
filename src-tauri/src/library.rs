@@ -10,7 +10,7 @@ use serde::Serialize;
 use crate::error::{AppError, Code, Result};
 use crate::model::{AlbumRef, AlbumSummary, ArtistSummary, Track};
 
-const LIKED_ID: &str = "liked";
+pub(crate) const LIKED_ID: &str = "liked";
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -19,6 +19,8 @@ pub struct Playlist {
     pub name: String,
     pub is_liked: bool,
     pub track_count: u32,
+    /// Spotify's picture of it, or the cover of its first Track.
+    pub thumbnail_url: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -58,7 +60,7 @@ pub(crate) fn now() -> i64 {
         .unwrap_or(0)
 }
 
-fn artists_json(artists: &[String]) -> String {
+pub(crate) fn artists_json(artists: &[String]) -> String {
     serde_json::to_string(artists).unwrap_or_else(|_| "[]".into())
 }
 
@@ -84,7 +86,7 @@ pub(crate) fn track_from(row: &Row) -> rusqlite::Result<Track> {
     })
 }
 
-fn save_track(db: &Connection, t: &Track) -> Result<()> {
+pub(crate) fn save_track(db: &Connection, t: &Track) -> Result<()> {
     if t.video_id.is_empty() {
         return Err(AppError::new(Code::InvalidInput, "Track has no videoId"));
     }
@@ -116,7 +118,7 @@ fn save_track(db: &Connection, t: &Track) -> Result<()> {
 }
 
 /// Appends a Track unless the playlist already has it.
-fn append(db: &Connection, playlist_id: &str, video_id: &str) -> Result<bool> {
+pub(crate) fn append(db: &Connection, playlist_id: &str, video_id: &str) -> Result<bool> {
     let added = db.execute(
         "INSERT OR IGNORE INTO playlist_tracks (playlist_id, video_id, position, added_at)
          SELECT ?1, ?2, COALESCE(MAX(position) + 1, 0), ?3
@@ -179,7 +181,11 @@ fn require(db: &Connection, id: &str, editable: bool) -> Result<()> {
 }
 
 const PLAYLIST_SELECT: &str = "SELECT p.id, p.name, p.is_liked,
-        (SELECT COUNT(*) FROM playlist_tracks t WHERE t.playlist_id = p.id)
+        (SELECT COUNT(*) FROM playlist_tracks t WHERE t.playlist_id = p.id),
+        COALESCE(
+            (SELECT cover FROM spotify_lists s WHERE s.playlist_id = p.id),
+            (SELECT t.thumbnail_url FROM playlist_tracks e JOIN tracks t ON t.video_id = e.video_id
+             WHERE e.playlist_id = p.id ORDER BY e.position LIMIT 1))
      FROM playlists p";
 
 fn playlist_from(row: &Row) -> rusqlite::Result<Playlist> {
@@ -188,6 +194,7 @@ fn playlist_from(row: &Row) -> rusqlite::Result<Playlist> {
         name: row.get(1)?,
         is_liked: row.get(2)?,
         track_count: row.get(3)?,
+        thumbnail_url: row.get(4)?,
     })
 }
 
@@ -230,6 +237,17 @@ const MIGRATIONS: &[&str] = &[
     crate::headphones::SCHEMA,
     crate::radio::taste::SCHEMA,
     crate::radio::taste::UNTAUGHT_SCHEMA,
+    crate::import::SCHEMA,
+    crate::scrobble::SCHEMA,
+    crate::downloads::SCHEMA,
+    crate::local::SCHEMA,
+    crate::spoken::SCHEMA,
+    crate::stations::SCHEMA,
+    crate::scrobble::SERVICES,
+    crate::spotify::SCHEMA,
+    crate::spotify::MATCHES,
+    crate::spotify::SYNC,
+    crate::spotify::COVERS,
 ];
 
 /// A database as an older Kumo left it, with only the first `steps` of the schema.
@@ -345,6 +363,7 @@ impl LibraryRepo {
             name: name.to_string(),
             is_liked: false,
             track_count: 0,
+            thumbnail_url: None,
         })
     }
 
@@ -571,6 +590,12 @@ impl LibraryRepo {
                 "headphone_devices",
                 "taste_reset",
                 "untaught",
+                "local_folders",
+                "local_files",
+                "shows",
+                "episodes",
+                "heard_until",
+                "stations",
             ];
             for table in TABLES.iter().rev().filter(|t| held(t)) {
                 tx.execute(&format!("DELETE FROM main.{table}"), [])?;

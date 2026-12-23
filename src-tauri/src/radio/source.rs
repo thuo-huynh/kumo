@@ -31,6 +31,13 @@ pub enum Seed {
     },
 }
 
+impl Seed {
+    /// False only for a Track that is not a YouTube video (ADR-0019).
+    pub fn is_known_to_youtube(&self) -> bool {
+        !matches!(self, Self::Track { video_id } if !crate::origin::is_youtube(video_id))
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Category {
     /// The Catalog's heading, such as genres or moods.

@@ -22,6 +22,8 @@ export const useUi = create(() => ({
   /** The Track whose audio is being changed. */
   sourceTrack: null as Track | null,
   creditsTrack: null as Track | null,
+  /** The local file whose tags are being edited. */
+  taggingId: null as string | null,
 }));
 
 export function toast(text: string, tone: Toast["tone"] = "info") {
