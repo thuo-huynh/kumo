@@ -32,6 +32,7 @@ Remove-Item -Recurse -Force $portable -ErrorAction SilentlyContinue
 New-Item -ItemType Directory -Force $portable | Out-Null
 Copy-Item "$release\kumo.exe" "$portable\Kumo.exe"
 New-Item -ItemType File "$portable\portable" | Out-Null
+Copy-Item "LICENSE" "$portable\LICENSE.txt"
 Copy-Item -Recurse "LICENSES" "$portable\LICENSES"
 Copy-Item "assets\fonts\OFL.txt" "$portable\LICENSES\Fonts-OFL-1.1.txt"
 Copy-Item "THIRD_PARTY_NOTICES.md" $portable

@@ -2,6 +2,7 @@
   "bundle": {
     "targets": ["nsis"],
     "resources": {
+      "../LICENSE": "LICENSE.txt",
       "../LICENSES/": "LICENSES/",
       "../assets/fonts/OFL.txt": "LICENSES/Fonts-OFL-1.1.txt",
       "../THIRD_PARTY_NOTICES.md": "THIRD_PARTY_NOTICES.md"

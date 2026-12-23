@@ -71,8 +71,8 @@ Build bộ cài và phát hành: [`docs/RELEASE.md`](docs/RELEASE.md). Kumo vi�
 
 ## License
 
-Mã nguồn Kumo chưa có license, nên hiện chưa cho phép sao chép hay phát hành lại.
+Mã nguồn Kumo theo giấy phép [MIT](LICENSE).
 
-Kumo lấy cảm hứng và dùng lại một số thành phần của [ShadeTube](https://github.com/shadesofdeath/ShadeTube) (BSD-4-Clause). This product includes software developed by shadesofdeath. Các thành phần khác: [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
+Kumo lấy cảm hứng và dùng lại một số thành phần của [ShadeTube](https://github.com/shadesofdeath/ShadeTube) ; các phần đó theo BSD-4-Clause. This product includes software developed by shadesofdeath. Các thành phần khác: [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
 
 Kumo là dự án độc lập, không liên kết với Google, YouTube hay Spotify. Bạn tự chịu trách nhiệm tuân thủ điều khoản của các dịch vụ mình dùng.
