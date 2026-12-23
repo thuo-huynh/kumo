@@ -3,7 +3,10 @@
 Trình phát nhạc desktop cho Windows: nghe catalog YouTube Music không cần tài khoản, thư viện lưu trên máy.
 Backend Rust (Tauri 2), giao diện React 19 + TypeScript.
 
-> **Trạng thái**: đã chốt thiết kế, bắt đầu M1 (scaffold + spike YouTube).
+![Trang chủ của Kumo với theme Volt](docs/screenshots/home-volt.jpg)
+![Trang album với theme Giấy](docs/screenshots/album-paper.jpg)
+
+> **Trạng thái**: M1 đến M4 đã xong. M5 là giao diện mới cho toàn app (#138): 12 theme, tự tạo theme, 7 tab cài đặt, trang Lịch sử nghe, Duyệt thể loại và sắp xếp Trang chủ. Bài hát, nghệ sĩ và bìa trong ảnh là dữ liệu mẫu.
 
 ## Phạm vi M1
 

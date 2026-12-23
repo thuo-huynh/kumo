@@ -18,13 +18,14 @@ Cột **Kumo** ghi mốc dự kiến:
 | Catalog MusicBrainz (thay thế / chuyển trong Settings) | **Sau** | |
 | Search: top result + songs / albums / artists / playlists, cập nhật khi gõ | **M1** | |
 | Search kinds (chọn loại kết quả, xem tất cả) | **M2** | |
+| Duyệt theo thể loại và tâm trạng, tìm gần đây lưu trên máy | **M5** | Private session không ghi |
 | Trang Artist: top songs, album, single, toàn bộ đĩa nhạc | **M1** | Đĩa nhạc đầy đủ để M2 |
 | Trang Search, trang Album, Catalog playlist | **M1** | |
 | Dán link YouTube / YouTube Music / MusicBrainz (Ctrl+V) để mở hoặc phát | **M2** | |
 | Trang chủ (Home feed), ẩn/hiện & sắp xếp shelf, ghim album/playlist/artist | **M1** feed / **M2** tuỳ biến | |
-| Phát hiện bài sai (Wrong match?), đổi nguồn YouTube, nhớ lựa chọn | **M2** | |
+| Phát hiện bài sai (Wrong match?), đổi nguồn YouTube, nhớ lựa chọn | **M2** | M5 thêm ô tìm tự do, tìm cả video và dán link (#134) |
 | Song credits (performer, writer, producer, label) | **M2** | |
-| Upcoming releases (album sắp phát hành, đếm ngược) | **M2** | |
+| Upcoming releases (album sắp phát hành, đếm ngược) | **M2** | Tắt mặc định trên Trang chủ từ M5, vì phải gửi tên nghệ sĩ ra ngoài |
 | About the song (Genius, sample / cover / remix) | **Sau** | |
 | Lịch sử nghe YouTube Music | **M2** | Cần đăng nhập YouTube Music |
 | Đăng nhập YouTube Music (lịch sử, like, playlist đồng bộ) | **M2** | |
@@ -83,7 +84,7 @@ Cột **Kumo** ghi mốc dự kiến:
 | Engine audio Rust native (thay WebView2) | **M3** | cpal + symphonia (dự kiến), sau cùng interface `AudioEngine` |
 | Equalizer 10 dải + preset | **M3** | |
 | Crossfade thông minh, album gapless, bỏ khoảng lặng cuối bài | **M3** | |
-| Volume normalization | **M3** | |
+| Volume normalization | **M3** | M5 thêm 4 mức: -19, -14, -11 và -7 LUFS (#133) |
 | Playback speed không đổi cao độ | **M3** | |
 | Chọn thiết bị đầu ra | **M3** | |
 | Opus / Vorbis decoder riêng | **M3** | |
@@ -106,6 +107,7 @@ Cột **Kumo** ghi mốc dự kiến:
 | Listening stats (7 ngày, 30 ngày, tất cả; top bài / artist / album) | **M3** | |
 | Year in review (Wrapped) + share card | **M3** | |
 | Heatmap giờ nghe | **M3** | |
+| Lịch sử nghe trên máy: theo ngày, lọc theo nguồn, tìm | **M5** | |
 | Artist world map + country charts | **Sau** | |
 | Import lịch sử nghe (Spotify, Last.fm, ListenBrainz) | **M4** | |
 
@@ -161,7 +163,7 @@ Cột **Kumo** ghi mốc dự kiến:
 | Song-change notification | **M2** | |
 | Command palette (Ctrl+K), điều hướng bàn phím toàn app, phím tắt tuỳ chỉnh, global hotkeys | **M2** | |
 | Media keys, lock-screen controls, taskbar buttons & progress | **M2** | |
-| Tray icon, start with Windows (tuỳ chọn chạy ẩn tray) | **M2** | |
+| Tray icon, start with Windows (tuỳ chọn chạy ẩn tray) | **M2** | M5 thêm icon khay một màu (#135) |
 | Ngôn ngữ | **M1** vi / en | Thêm ngôn ngữ khác: **Sau** |
 | Settings page đầy đủ (Catalog, Playback, Appearance, Language, About…) | **M1** cơ bản / **M2** đầy đủ | |
 | Welcome screen (chọn catalog / import) | **M2** | |
