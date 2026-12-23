@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { api, toApiError, type Lyrics, type Track } from "../lib/api";
 import { activeLine } from "../lib/lyrics";
+import { LyricsTiming, PublishDialog } from "./LyricsTiming";
 import { shareCard } from "../lib/shareCard";
 import { usePlayer, useProgress } from "../player/store";
 import { updateSettings, useSettings } from "../stores/settings";
@@ -18,7 +19,10 @@ const OTHER_SCRIPT = /[\u3041-\u30ff\uac00-\ud7a3\u0400-\u04ff]/;
 /** Which Tracks to pick from, loaded only when the menu opens. */
 function Candidates({ track, choose }: { track: Track; choose: (id: number) => void }) {
   const { t } = useTranslation();
-  const found = useQuery({ queryKey: ["lyricsCandidates", track.videoId], queryFn: () => api.lyricsCandidates(track) });
+  const found = useQuery({
+    queryKey: ["lyricsCandidates", track.videoId],
+    queryFn: () => api.lyricsCandidates(track),
+  });
   if (found.isPending) return <div className="px-3 py-2">{t("lyrics.loading")}</div>;
   if (found.isError) return <div className="px-3 py-2">{t(`error.${toApiError(found.error).code}`)}</div>;
   if (found.data.length === 0) return <div className="px-3 py-2">{t("lyrics.noOther")}</div>;
@@ -52,11 +56,17 @@ function Synced({
   useEffect(() => {
     if (picked) return;
     const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    list.current?.children[Math.max(active, 0)]?.scrollIntoView({ block: "center", behavior: calm ? "auto" : "smooth" });
+    list.current?.children[Math.max(active, 0)]?.scrollIntoView({
+      block: "center",
+      behavior: calm ? "auto" : "smooth",
+    });
   }, [active, karaoke, picked]);
 
   return (
-    <ol ref={list} className={`py-[20vh] ${karaoke ? "text-center text-[40px]" : "text-[22px]"} leading-snug font-bold`}>
+    <ol
+      ref={list}
+      className={`py-[20vh] ${karaoke ? "text-center text-[40px]" : "text-[22px]"} leading-snug font-bold`}
+    >
       {lyrics.lines.map((line, i) => (
         <li key={i}>
           <button
@@ -66,7 +76,9 @@ function Synced({
             className={`w-full rounded-control px-3 py-1.5 hover:bg-overlay-hover ${karaoke ? "text-center" : "text-left"} ${
               picked?.includes(i) ? "bg-overlay-selected" : ""
             } ${i === active ? "text-accent" : "text-fg-tertiary"}`}
-            onClick={() => (picked ? onPick(i) : usePlayer.getState().seek(Math.max(line.timeMs + lyrics.offsetMs, 0) / 1000))}
+            onClick={() =>
+              picked ? onPick(i) : usePlayer.getState().seek(Math.max(line.timeMs + lyrics.offsetMs, 0) / 1000)
+            }
           >
             {line.text || "♪"}
             {latin?.[i] && <span className="block text-[0.7em] font-normal opacity-80">{latin[i]}</span>}
@@ -92,9 +104,18 @@ export function LyricsPanel({
   const { t } = useTranslation();
   const client = useQueryClient();
   const key = ["lyrics", track.videoId];
-  const lyrics = useQuery({ queryKey: key, queryFn: () => api.lyrics(track), retry: 1, staleTime: Infinity });
+  const lyrics = useQuery({
+    queryKey: key,
+    queryFn: () => api.lyrics(track),
+    retry: 1,
+    staleTime: Infinity,
+  });
   const [picked, setPicked] = useState<number[] | null>(null);
   const file = useRef<HTMLInputElement>(null);
+  const [timing, setTiming] = useState(false);
+  const [publishing, setPublishing] = useState(false);
+  /** The Track whose lines were timed here: only those are offered to LRCLIB, not its own back to it. */
+  const [mine, setMine] = useState<string | null>(null);
   const change = useMutation({
     mutationFn: (write: () => Promise<void>) => write(),
     onSuccess: () => client.invalidateQueries({ queryKey: key }),
@@ -145,30 +166,44 @@ export function LyricsPanel({
 
   return (
     <section aria-label={t("lyrics.title")} className="flex min-h-0 w-full max-w-2xl flex-col">
+      <PublishDialog track={track} open={publishing} onClose={() => setPublishing(false)} />
       <div data-scroll className="min-h-0 flex-1 overflow-y-auto">
-        {lyrics.isPending && <p className="text-fg-secondary">{t("lyrics.loading")}</p>}
-        {lyrics.isError && (
-          <div role="alert">
-            <p>{t(`error.${toApiError(lyrics.error).code}`)}</p>
-            <button type="button" className={`mt-2 ${secondaryButton}`} onClick={() => void lyrics.refetch()}>
-              {t("state.retry")}
-            </button>
-          </div>
+        {timing && (
+          <LyricsTiming
+            track={track}
+            words={lines.join("\n")}
+            times={synced ? data.lines.map((l) => l.timeMs + data.offsetMs) : []}
+            saved={() => setMine(track.videoId)}
+            done={() => setTiming(false)}
+          />
         )}
-        {(data?.status === "none" || data?.status === "instrumental" || data?.status === "disabled") && (
-          <p className="text-fg-secondary">{t(`lyrics.${data.status}`)}</p>
+        {!timing && (
+          <>
+            {lyrics.isPending && <p className="text-fg-secondary">{t("lyrics.loading")}</p>}
+            {lyrics.isError && (
+              <div role="alert">
+                <p>{t(`error.${toApiError(lyrics.error).code}`)}</p>
+                <button type="button" className={`mt-2 ${secondaryButton}`} onClick={() => void lyrics.refetch()}>
+                  {t("state.retry")}
+                </button>
+              </div>
+            )}
+            {(data?.status === "none" || data?.status === "instrumental" || data?.status === "disabled") && (
+              <p className="text-fg-secondary">{t(`lyrics.${data.status}`)}</p>
+            )}
+            {data?.status === "plain" && (
+              <p className="text-[18px] leading-relaxed whitespace-pre-line">
+                {shownLatin
+                  ? lines.map((line, i) => (shownLatin[i] ? `${line}\n${shownLatin[i]}` : line)).join("\n")
+                  : data.plain}
+              </p>
+            )}
+            {synced && <Synced lyrics={data} latin={shownLatin} karaoke={karaoke} picked={picked} onPick={pick} />}
+          </>
         )}
-        {data?.status === "plain" && (
-          <p className="text-[18px] leading-relaxed whitespace-pre-line">
-            {shownLatin
-              ? lines.map((line, i) => (shownLatin[i] ? `${line}\n${shownLatin[i]}` : line)).join("\n")
-              : data.plain}
-          </p>
-        )}
-        {synced && <Synced lyrics={data} latin={shownLatin} karaoke={karaoke} picked={picked} onPick={pick} />}
       </div>
 
-      <div className={compact ? "hidden" : "flex flex-wrap items-center justify-center gap-2 pt-3"}>
+      <div className={compact || timing ? "hidden" : "flex flex-wrap items-center justify-center gap-2 pt-3"}>
         {picked ? (
           <>
             <span className="text-[13px] text-fg-secondary">{t("lyrics.pick", { max: SHARE_MAX })}</span>
@@ -200,7 +235,9 @@ export function LyricsPanel({
                   −0.5s
                 </button>
                 <span className="font-mono text-[12px] text-fg-tertiary">
-                  {t("lyrics.offset", { value: (data.offsetMs / 1000).toFixed(1) })}
+                  {t("lyrics.offset", {
+                    value: (data.offsetMs / 1000).toFixed(1),
+                  })}
                 </span>
                 <button
                   type="button"
@@ -241,6 +278,21 @@ export function LyricsPanel({
                 </DropdownMenu.Content>
               </DropdownMenu.Portal>
             </DropdownMenu.Root>
+            <button
+              type="button"
+              className={secondaryButton}
+              onClick={() => {
+                onKaraoke(false);
+                setTiming(true);
+              }}
+            >
+              {t("timing.open")}
+            </button>
+            {synced && mine === track.videoId && (
+              <button type="button" className={secondaryButton} onClick={() => setPublishing(true)}>
+                {t("timing.publish")}
+              </button>
+            )}
             <button type="button" className={secondaryButton} onClick={() => file.current?.click()}>
               {t("lyrics.import")}
             </button>

@@ -229,3 +229,29 @@ async fn radios_of_every_kind_and_the_categories() {
         assert!(tracks.len() > 10, "{seed:?}");
     }
 }
+
+#[tokio::test]
+#[ignore = "needs network access to YouTube"]
+async fn a_line_of_the_lyrics_finds_the_song() {
+    let catalog = CatalogService::new(YtMusicSource::new().unwrap());
+    for (line, title) in [
+        (
+            "is this the real life is this just fantasy",
+            "Bohemian Rhapsody",
+        ),
+        ("em của ngày hôm qua xa rồi tìm lại", "Em Của Ngày Hôm Qua"),
+    ] {
+        let found = catalog
+            .search(line, Some(Filter::Songs))
+            .await
+            .expect("search");
+        assert!(
+            found
+                .songs
+                .iter()
+                .take(5)
+                .any(|s| format!("{s:?}").contains(title)),
+            "{line}"
+        );
+    }
+}

@@ -14,6 +14,7 @@ use crate::library::{Block, Playlist, PlaylistPage};
 use crate::lyrics::{self, Candidate, Lyrics};
 use crate::model::*;
 use crate::origin::is_youtube;
+use crate::publish;
 use crate::romanize;
 use crate::settings::Settings;
 use crate::sponsor::{self, Segment};
@@ -422,6 +423,14 @@ async fn lyrics_romanize(lines: Vec<String>) -> Result<Vec<Option<String>>> {
         .map_err(|e| AppError::new(Code::Internal, e.to_string()))
 }
 
+/// Publishes the stored synced lyrics of `track` for everyone; the UI asks first.
+#[tauri::command]
+async fn lyrics_publish(state: State<'_, AppState>, track: Track) -> Result<()> {
+    let id = required(&track.video_id, "videoId")?;
+    let stored = state.library.lyrics(id)?.unwrap_or_default();
+    publish::publish(&state.web, &track, &stored).await
+}
+
 #[tauri::command]
 async fn lyrics_candidates(state: State<'_, AppState>, track: Track) -> Result<Vec<Candidate>> {
     lyrics::candidates(&state.lyrics, &track).await
@@ -619,6 +628,7 @@ pub fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static 
         lyrics_get,
         lyrics_candidates,
         lyrics_romanize,
+        lyrics_publish,
         lyrics_choose,
         lyrics_import,
         lyrics_set_offset,

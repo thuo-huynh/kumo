@@ -9,7 +9,7 @@ const vi = {
   search: {
     title: "Tìm kiếm",
     placeholder: "Tìm bài hát, album, nghệ sĩ, playlist…",
-    hint: "Gõ từ khoá để tìm trong Catalog.",
+    hint: "Gõ từ khoá để tìm trong Catalog. Quên tên bài thì gõ một câu hát.",
     empty: "Không có kết quả.",
     top: "Kết quả hàng đầu",
     all: "Tất cả",
@@ -254,7 +254,7 @@ const en: typeof vi = {
   search: {
     title: "Search",
     placeholder: "Search songs, albums, artists, playlists…",
-    hint: "Type to search the Catalog.",
+    hint: "Type to search the Catalog. Forgot the title? Type a line of the lyrics.",
     empty: "No results.",
     top: "Top result",
     all: "All",

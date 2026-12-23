@@ -12,6 +12,12 @@ const vi = {
     discard: "Huỷ lần nhập này", saved: "Đã lưu {{name}}",
   },
   lyrics: { romanize: "Phiên âm" },
+  timing: {
+    open: "Canh thời gian", words: "Lời, mỗi dòng một câu", start: "Bắt đầu canh", mark: "Đánh dấu dòng này", undo: "Lùi một dòng",
+    restart: "Làm lại từ đầu", save: "Lưu", time: "Thời gian của “{{line}}”", saved: "Đã lưu lời.",
+    publish: "Gửi lên LRCLIB", confirm: "Gửi lời đã canh của “{{title}}” lên LRCLIB? Ai cũng xem và dùng được, và không rút lại được.",
+    send: "Gửi", sending: "Đang gửi…", sent: "Đã gửi lên LRCLIB.",
+  },
   discord: {
     show: "Hiện bài đang nghe trên Discord", appId: "Application ID",
     hint: "Tạo một ứng dụng ở discord.com/developers/applications rồi dán Application ID vào đây. Tên ứng dụng là tên Discord hiện sau “Đang nghe”.",
@@ -35,6 +41,12 @@ const en: typeof vi = {
     discard: "Discard this import", saved: "Saved {{name}}",
   },
   lyrics: { romanize: "Romanize" },
+  timing: {
+    open: "Time the lines", words: "Lyrics, one line each", start: "Start timing", mark: "Mark this line", undo: "Back one line",
+    restart: "Start over", save: "Save", time: "Time of “{{line}}”", saved: "Lyrics saved.",
+    publish: "Publish to LRCLIB", confirm: "Publish your synced lyrics of “{{title}}” to LRCLIB? Anyone can see and use them, and they cannot be taken back.",
+    send: "Publish", sending: "Publishing…", sent: "Published to LRCLIB.",
+  },
   discord: {
     show: "Show what I listen to on Discord", appId: "Application ID",
     hint: "Create an application at discord.com/developers/applications and paste its Application ID here. Discord shows its name after “Listening to”.",

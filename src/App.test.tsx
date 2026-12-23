@@ -397,6 +397,38 @@ describe("Now Playing", () => {
     expect(called("lyrics_romanize")).toEqual([{ lines: ["사랑해"] }]);
   });
 
+  it("times typed lines by tapping and saves them", async () => {
+    replies.lyrics_get = { status: "none", lines: [], offsetMs: 0 };
+    await show();
+    fireEvent.click(await button("Time the lines"));
+    fireEvent.change(screen.getByLabelText("Lyrics, one line each"), {
+      target: { value: "one\ntwo" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Start timing" }));
+    expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "Mark this line" }));
+    fireEvent.click(screen.getByRole("button", { name: "Mark this line" }));
+    fireEvent.change(screen.getByLabelText("Time of “two”"), {
+      target: { value: "0:05.5" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await vi.waitFor(() => expect(called("lyrics_set_offset")).toEqual([{ videoId: "a", offsetMs: 0 }]));
+    expect(called("lyrics_import")[0]).toMatchObject({ videoId: "a" });
+    expect((called("lyrics_import")[0] as { text: string }).text).toMatch(/^\[00:..\...\] one\n\[00:05\.50\] two$/);
+  });
+
+  it("publishes lyrics only after a confirmation", async () => {
+    await show();
+    fireEvent.click(await button("Time the lines"));
+    expect(screen.queryByRole("button", { name: "Publish to LRCLIB" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Start timing" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    fireEvent.click(await button("Publish to LRCLIB"));
+    expect(called("lyrics_publish")).toEqual([]);
+    fireEvent.click(await screen.findByRole("button", { name: "Publish" }));
+    await vi.waitFor(() => expect(called("lyrics_publish")).toHaveLength(1));
+  });
+
   it("says when there are no lyrics", async () => {
     replies.lyrics_get = { status: "none", lines: [], offsetMs: 0 };
     await show();

@@ -26,6 +26,7 @@ pub mod output;
 pub mod premium;
 pub mod profile;
 pub mod proxy;
+pub mod publish;
 pub mod queues;
 pub mod radio;
 pub mod remote;
