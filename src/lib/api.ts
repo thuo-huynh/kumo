@@ -25,6 +25,8 @@ export interface DiscordActivity {
   durationSec: number;
 }
 
+export type ScrobbleService = "listenbrainz" | "lastfm";
+
 export interface ScrobbleStatus {
   supported: boolean;
   userName: string | null;
@@ -474,9 +476,12 @@ export const api = {
   chooseImport: (id: string, index: number, choice: number | null) => call<void>("import_choose", { id, index, choice }),
   saveImport: (id: string, name: string) => call<Playlist>("import_save", { id, name }),
   discardImport: () => call<void>("import_discard"),
-  scrobbleStatus: () => call<ScrobbleStatus>("scrobble_status"),
+  scrobbleStatus: (service: ScrobbleService) => call<ScrobbleStatus>("scrobble_status", { service }),
   scrobbleSignIn: (token: string) => call<ScrobbleStatus>("scrobble_sign_in", { token }),
-  scrobbleSignOut: () => call<ScrobbleStatus>("scrobble_sign_out"),
+  scrobbleSignOut: (service: ScrobbleService) => call<ScrobbleStatus>("scrobble_sign_out", { service }),
+  /** Opens the page of Last.fm that asks the user. */
+  lastfmStart: (key: string, secret: string) => call<void>("lastfm_start", { key, secret }),
+  lastfmFinish: () => call<ScrobbleStatus>("lastfm_finish"),
   nowPlaying: (track: Track) => call<void>("scrobble_now_playing", { track }),
   discordUpdate: (activity: DiscordActivity | null) => call<void>("discord_update", { activity }),
   exportTracks: (name: string, format: ExportFormat, tracks: Track[]) =>

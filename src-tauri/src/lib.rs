@@ -22,6 +22,7 @@ pub mod history;
 pub mod import;
 mod import_commands;
 pub mod jam;
+pub mod lastfm;
 pub mod library;
 pub mod local;
 mod local_commands;
@@ -261,10 +262,7 @@ pub fn run() {
                 webview_proxy: webview_proxy.clone(),
             });
             app.manage(scrobble_commands::Scrobbling::new(
-                scrobble::Store::new(
-                    app.state::<AppState>().data_dir.join("listenbrainz.bin"),
-                    Box::new(premium::commands::Dpapi),
-                ),
+                &app.state::<AppState>().data_dir,
                 app.state::<AppState>().web.clone(),
             ));
             tauri::async_runtime::spawn(scrobble_commands::keep_sending(app.handle().clone()));

@@ -490,7 +490,11 @@ mod tests {
         let small = br#"[{"endTime":"2024-01-01 10:03","artistName":"Ana","trackName":"Rain","msPlayed":200000}]"#;
         let small = write(&dir, "StreamingHistory_music_0.json", small);
         assert_eq!(repo.import_history(&[small]).unwrap().known, 1);
-        assert!(repo.scrobbles_waiting().unwrap() == 0);
+        assert!(
+            repo.scrobbles_waiting(crate::scrobble::Name::LastFm)
+                .unwrap()
+                == 0
+        );
     }
 
     #[test]

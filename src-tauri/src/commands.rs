@@ -727,6 +727,8 @@ pub fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static 
         crate::scrobble_commands::scrobble_sign_in,
         crate::scrobble_commands::scrobble_sign_out,
         crate::scrobble_commands::scrobble_now_playing,
+        crate::scrobble_commands::lastfm_start,
+        crate::scrobble_commands::lastfm_finish,
         crate::import_commands::import_file,
         crate::import_commands::import_link,
         crate::import_commands::import_current,

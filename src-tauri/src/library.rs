@@ -236,6 +236,7 @@ const MIGRATIONS: &[&str] = &[
     crate::local::SCHEMA,
     crate::spoken::SCHEMA,
     crate::stations::SCHEMA,
+    crate::scrobble::SERVICES,
 ];
 
 /// A database as an older Kumo left it, with only the first `steps` of the schema.

@@ -7,7 +7,7 @@ import { HistorySettings } from "../components/History";
 import { DownloadSettings } from "../components/Downloads";
 import { Blocked, Proxy } from "../components/Network";
 import { Premium } from "../components/Premium";
-import { Scrobbling } from "../components/Scrobbling";
+import { LastFm, Scrobbling } from "../components/Scrobbling";
 import { ThemeStudio } from "../components/ThemeStudio";
 import { JamSettings } from "../components/Jam";
 import { RadioSettings } from "../components/RadioSettings";
@@ -299,6 +299,8 @@ export default function Settings() {
       <Premium />
       <Group title="ListenBrainz" />
       <Scrobbling />
+      <Group title="Last.fm" />
+      <LastFm />
       <Group title={t("lyricsOrder.title")} />
       <LyricsOrder />
       <Group title="Discord" />

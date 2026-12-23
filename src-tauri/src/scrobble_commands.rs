@@ -1,34 +1,85 @@
-//! IPC and the background sending for `scrobble.rs`.
+//! IPC and the background sending for `scrobble.rs` and `lastfm.rs`.
 
+use std::path::Path;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Mutex, PoisonError};
 use std::time::Duration;
 
 use serde::Serialize;
 use tauri::{AppHandle, Manager, State};
+use tauri_plugin_opener::OpenerExt;
 
 use crate::error::{AppError, Code, Result};
+use crate::history::Play;
+use crate::lastfm::{self, LastFm};
+use crate::library::LibraryRepo;
 use crate::model::Track;
-use crate::scrobble::{self, Account, ListenBrainz, Outcome, Service, Store};
+use crate::premium::commands::Dpapi;
+use crate::scrobble::{self, Account, ListenBrainz, Name, Outcome, Service, Store};
 use crate::AppState;
 
 /// How often listens that are waiting are tried again.
 const RETRY: Duration = Duration::from_secs(5 * 60);
+const SERVICES: [Name; 2] = [Name::ListenBrainz, Name::LastFm];
 
 pub struct Scrobbling {
-    pub store: Store,
-    pub service: ListenBrainz,
+    listenbrainz: Store<Account>,
+    lastfm: Store<lastfm::Account>,
+    client: reqwest::Client,
+    /// A sign-in to Last.fm that waits for a yes in the browser.
+    asked: Mutex<Option<(lastfm::Key, String)>>,
     /// One sending at a time, so no listen goes twice.
     sending: tokio::sync::Mutex<()>,
-    refused: std::sync::atomic::AtomicBool,
+    refused: [AtomicBool; 2],
 }
 
 impl Scrobbling {
-    pub fn new(store: Store, client: reqwest::Client) -> Self {
+    pub fn new(dir: &Path, client: reqwest::Client) -> Self {
         Self {
-            store,
-            service: ListenBrainz(client),
+            listenbrainz: Store::new(dir.join("listenbrainz.bin"), Box::new(Dpapi)),
+            lastfm: Store::new(dir.join("lastfm.bin"), Box::new(Dpapi)),
+            client,
+            asked: Default::default(),
             sending: Default::default(),
             refused: Default::default(),
         }
+    }
+
+    /// The service with the user's account, if there is one.
+    fn service(&self, name: Name) -> Option<Box<dyn Service>> {
+        let client = self.client.clone();
+        Some(match name {
+            Name::ListenBrainz => Box::new(ListenBrainz {
+                client,
+                token: self.listenbrainz.load()?.token,
+            }),
+            Name::LastFm => Box::new(LastFm {
+                client,
+                account: self.lastfm.load()?,
+            }),
+        })
+    }
+
+    fn user_name(&self, name: Name) -> Option<String> {
+        match name {
+            Name::ListenBrainz => self.listenbrainz.load().map(|a| a.user_name),
+            Name::LastFm => self.lastfm.load().map(|a| a.user_name),
+        }
+    }
+
+    fn refused(&self, name: Name) -> &AtomicBool {
+        &self.refused[name as usize]
+    }
+
+    /// Puts a listen in line for each account; says whether anything is new there.
+    pub fn queue(&self, library: &LibraryRepo, play: &Play) -> Result<bool> {
+        let mut new = false;
+        for name in SERVICES {
+            if self.user_name(name).is_some() {
+                new |= library.queue_scrobble(name, play)?;
+            }
+        }
+        Ok(new)
     }
 }
 
@@ -38,19 +89,17 @@ pub struct Status {
     supported: bool,
     user_name: Option<String>,
     waiting: u32,
-    /// The token stopped working.
+    /// The token or key stopped working.
     refused: bool,
 }
 
-fn status(app: &AppHandle) -> Result<Status> {
+fn status(app: &AppHandle, name: Name) -> Result<Status> {
     let scrobbling = app.state::<Scrobbling>();
     Ok(Status {
-        supported: scrobbling.store.supported(),
-        user_name: scrobbling.store.load().map(|a| a.user_name),
-        waiting: app.state::<AppState>().library.scrobbles_waiting()?,
-        refused: scrobbling
-            .refused
-            .load(std::sync::atomic::Ordering::Relaxed),
+        supported: scrobbling.listenbrainz.supported(),
+        user_name: scrobbling.user_name(name),
+        waiting: app.state::<AppState>().library.scrobbles_waiting(name)?,
+        refused: scrobbling.refused(name).load(Ordering::Relaxed),
     })
 }
 
@@ -58,16 +107,17 @@ fn status(app: &AppHandle) -> Result<Status> {
 pub async fn send_waiting(app: AppHandle) {
     let scrobbling = app.state::<Scrobbling>();
     let _one = scrobbling.sending.lock().await;
-    let Some(account) = scrobbling.store.load() else {
-        return;
-    };
     let library = &app.state::<AppState>().library;
-    match scrobble::flush(library, &scrobbling.service, &account.token).await {
-        Ok(outcome) => scrobbling.refused.store(
-            outcome == Outcome::Unauthorized,
-            std::sync::atomic::Ordering::Relaxed,
-        ),
-        Err(e) => tracing::warn!("scrobbling: {e:?}"),
+    for name in SERVICES {
+        let Some(service) = scrobbling.service(name) else {
+            continue;
+        };
+        match scrobble::flush(library, name, service.as_ref()).await {
+            Ok(outcome) => scrobbling
+                .refused(name)
+                .store(outcome == Outcome::Unauthorized, Ordering::Relaxed),
+            Err(e) => tracing::warn!("scrobbling: {e:?}"),
+        }
     }
 }
 
@@ -80,8 +130,8 @@ pub async fn keep_sending(app: AppHandle) {
 }
 
 #[tauri::command]
-pub fn scrobble_status(app: AppHandle) -> Result<Status> {
-    status(&app)
+pub fn scrobble_status(app: AppHandle, service: Name) -> Result<Status> {
+    status(&app, service)
 }
 
 #[tauri::command]
@@ -91,23 +141,76 @@ pub async fn scrobble_sign_in(app: AppHandle, token: String) -> Result<Status> {
         return Err(AppError::new(Code::InvalidInput, "Not a user token"));
     }
     let scrobbling = app.state::<Scrobbling>();
-    let user_name = scrobbling
-        .service
-        .validate(&token)
+    let service = ListenBrainz {
+        client: scrobbling.client.clone(),
+        token,
+    };
+    let user_name = service
+        .validate()
         .await?
         .ok_or_else(|| AppError::new(Code::InvalidInput, "ListenBrainz refused this token"))?;
-    scrobbling.store.save(&Account { token, user_name })?;
+    let token = service.token;
     scrobbling
-        .refused
-        .store(false, std::sync::atomic::Ordering::Relaxed);
-    status(&app)
+        .listenbrainz
+        .save(&Account { token, user_name })?;
+    signed_in(&app, Name::ListenBrainz)
+}
+
+fn signed_in(app: &AppHandle, name: Name) -> Result<Status> {
+    app.state::<Scrobbling>()
+        .refused(name)
+        .store(false, Ordering::Relaxed);
+    status(app, name)
+}
+
+/// Opens the page of Last.fm on which the user lets Kumo scrobble for them.
+#[tauri::command]
+pub async fn lastfm_start(app: AppHandle, key: String, secret: String) -> Result<()> {
+    let scrobbling = app.state::<Scrobbling>();
+    if !scrobbling.lastfm.supported() {
+        return Err(AppError::new(Code::Internal, "Scrobbling needs Windows"));
+    }
+    let key = lastfm::Key::new(&key, &secret)
+        .ok_or_else(|| AppError::new(Code::InvalidInput, "Not an API key and its secret"))?;
+    let token = lastfm::token(&scrobbling.client, &key).await?;
+    app.opener()
+        .open_url(key.allow_address(&token), None::<&str>)
+        .map_err(|e| AppError::new(Code::Internal, e.to_string()))?;
+    *scrobbling
+        .asked
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner) = Some((key, token));
+    Ok(())
+}
+
+/// After the user said yes there.
+#[tauri::command]
+pub async fn lastfm_finish(app: AppHandle) -> Result<Status> {
+    let scrobbling = app.state::<Scrobbling>();
+    let asked = || {
+        scrobbling
+            .asked
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+    };
+    let (key, token) = asked()
+        .clone()
+        .ok_or_else(|| AppError::new(Code::InvalidInput, "Nothing was started"))?;
+    let account = lastfm::session(&scrobbling.client, &key, &token).await?;
+    scrobbling.lastfm.save(&account)?;
+    *asked() = None;
+    signed_in(&app, Name::LastFm)
 }
 
 #[tauri::command]
-pub fn scrobble_sign_out(app: AppHandle) -> Result<Status> {
-    app.state::<Scrobbling>().store.clear()?;
-    app.state::<AppState>().library.forget_scrobbles()?;
-    status(&app)
+pub fn scrobble_sign_out(app: AppHandle, service: Name) -> Result<Status> {
+    let scrobbling = app.state::<Scrobbling>();
+    match service {
+        Name::ListenBrainz => scrobbling.listenbrainz.clear()?,
+        Name::LastFm => scrobbling.lastfm.clear()?,
+    }
+    app.state::<AppState>().library.forget_scrobbles(service)?;
+    status(&app, service)
 }
 
 #[tauri::command]
@@ -119,9 +222,19 @@ pub async fn scrobble_now_playing(
     if state.history.is_private() {
         return Ok(());
     }
+    let Some(metadata) = scrobble::metadata(&track) else {
+        return Ok(());
+    };
     let scrobbling = app.state::<Scrobbling>();
-    if let (Some(account), Some(body)) = (scrobbling.store.load(), scrobble::playing_now(&track)) {
-        scrobbling.service.submit(&account.token, &body).await;
-    }
+    let tell = |name| {
+        let service = scrobbling.service(name);
+        let metadata = &metadata;
+        async move {
+            if let Some(service) = service {
+                service.playing_now(metadata).await;
+            }
+        }
+    };
+    tokio::join!(tell(Name::ListenBrainz), tell(Name::LastFm));
     Ok(())
 }

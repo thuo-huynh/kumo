@@ -38,6 +38,11 @@ const vi = {
     needsWindows: "Cần Windows để giữ token an toàn.", token: "User token", connect: "Kết nối", disconnect: "Ngắt kết nối",
     connected: "Đã kết nối: {{name}}", waiting_one: "{{count}} lượt nghe đang chờ gửi.", waiting_other: "{{count}} lượt nghe đang chờ gửi.",
     refused: "ListenBrainz không nhận token này nữa. Hãy kết nối lại.",
+    lastfmAbout: "Gửi lượt nghe lên Last.fm bằng API key của chính bạn. Private session không gửi gì. Bài từ 30 giây trở xuống không được Last.fm tính.",
+    makeKey: "Tạo API key trên Last.fm", badKey: "Last.fm không nhận API key hoặc shared secret này.",
+    sayYes: "Trang Last.fm vừa mở trong trình duyệt. Bấm cho phép ở đó, rồi quay lại đây.", saidYes: "Tôi đã cho phép", again: "Nhập lại key",
+    notYet: "Last.fm chưa nhận được lời cho phép. Hãy bấm cho phép trên trang vừa mở rồi thử lại.",
+    lastfmRefused: "Last.fm không nhận kết nối này nữa. Hãy ngắt rồi kết nối lại.",
   },
 };
 
@@ -78,6 +83,11 @@ const en: typeof vi = {
     needsWindows: "Keeping the token safe needs Windows.", token: "User token", connect: "Connect", disconnect: "Disconnect",
     connected: "Connected as {{name}}", waiting_one: "{{count}} listen waiting to be sent.", waiting_other: "{{count}} listens waiting to be sent.",
     refused: "ListenBrainz no longer takes this token. Connect again.",
+    lastfmAbout: "Sends what you listen to Last.fm with an API key of your own. A Private session sends nothing. Last.fm does not count songs of 30 seconds or less.",
+    makeKey: "Create an API key at Last.fm", badKey: "Last.fm refused this API key or shared secret.",
+    sayYes: "A page of Last.fm opened in your browser. Allow access there, then come back here.", saidYes: "I allowed it", again: "Enter the key again",
+    notYet: "Last.fm has not been told yes yet. Allow access on the page that opened, then try again.",
+    lastfmRefused: "Last.fm no longer takes this connection. Disconnect, then connect again.",
   },
 };
 
