@@ -54,7 +54,7 @@ function Names({ track, large }: { track: Track; large?: boolean }) {
   );
 }
 
-/** Covers the Shell below the title bar. The cover's colours are a small canvas, not a blur (ADR-0004). */
+/** Covers the Shell, and lies behind the title bar so that both are one colour. The cover's colours are a small canvas, not a blur (ADR-0004). */
 export function NowPlaying() {
   const { t } = useTranslation();
   const track = useNowTrack();
@@ -87,7 +87,7 @@ export function NowPlaying() {
   const spoken = !!track && isSpoken(track.videoId);
   const music = !!track && isMusic(track.videoId);
   const tabs = [
-    ...(music ? [["lyrics", t("lyrics.title")] as const] : spoken ? [["lyrics", t("shows.notes")] as const] : []),
+    ...(music ? [["lyrics", t("lyrics.title")] as const] : spoken ? [["lyrics", t("shows.content")] as const] : []),
     ["queue", t("player.queue")] as const,
     ...(track && canWatch(track) ? [["video", t("video.title")] as const] : []),
   ];
@@ -102,7 +102,7 @@ export function NowPlaying() {
         role="dialog"
         aria-label={t("nowPlaying.title")}
         tabIndex={-1}
-        className="absolute inset-0 isolate z-30 flex flex-col bg-bg-base outline-none"
+        className="absolute inset-x-0 -top-[50px] bottom-0 isolate z-30 flex flex-col bg-bg-base pt-[50px] outline-none"
         style={{
           backgroundImage: wash
             ? `radial-gradient(75% 85% at 4% 0%, ${wash}, transparent), radial-gradient(60% 70% at 100% 100%, ${wash}, transparent)`
