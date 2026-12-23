@@ -197,6 +197,11 @@ export interface Settings {
   autoMix: boolean;
   /** Percent of normal speed; 0 means 100. */
   playbackSpeed: number;
+  /** The same for podcasts and audiobooks. */
+  spokenSpeed: number;
+  /** Both only for spoken words, in the native engine. */
+  trimSilence: boolean;
+  voiceBoost: boolean;
   /** The native engine's output device; empty follows Windows. */
   outputDevice: string;
   wasapiExclusive: boolean;
@@ -228,6 +233,8 @@ export interface Transition {
 export interface EngineSound {
   eq: number[];
   normalize: boolean;
+  trimSilence: boolean;
+  voiceBoost: boolean;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -265,6 +272,9 @@ export const DEFAULT_SETTINGS: Settings = {
   crossfadeSec: 0,
   autoMix: false,
   playbackSpeed: 100,
+  spokenSpeed: 100,
+  trimSilence: false,
+  voiceBoost: false,
   outputDevice: "",
   wasapiExclusive: false,
   crossfeed: false,

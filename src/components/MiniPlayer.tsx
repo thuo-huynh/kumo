@@ -3,6 +3,7 @@ import { getCurrentWindow, LogicalSize } from "@tauri-apps/api/window";
 import { useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import CloseIcon from "../assets/icons/expand.svg?react";
+import { isMusic } from "../lib/origin";
 import { useNowTrack } from "../lib/useNowTrack";
 import { useUi, type MiniSize } from "../stores/ui";
 import { Cover } from "./Cover";
@@ -99,7 +100,7 @@ export function MiniPlayer({ size }: { size: MiniSize }) {
           <Transport />
           {size !== "strip" && <Progress />}
         </div>
-        {size === "wide" && track && (
+        {size === "wide" && track && isMusic(track.videoId) && (
           <div className="flex w-1/2 min-w-0">
             <LyricsPanel key={track.videoId} track={track} karaoke={false} onKaraoke={() => {}} compact />
           </div>

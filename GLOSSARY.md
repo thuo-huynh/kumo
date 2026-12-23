@@ -176,6 +176,28 @@ _Avoid_: Quick search, launcher
 Bộ màu và phong cách giao diện: dark, light hoặc system (theo Windows).
 _Avoid_: Chế độ tối, skin, palette
 
+### Podcast và sách nói
+
+**Show**:
+Một podcast hoặc một audiobook: thứ có trang riêng và gồm nhiều phần. Theo dõi podcast (subscribe) hay thêm sách vào tủ đều là giữ Show đó.
+_Avoid_: Series, channel, program
+
+**Episode** (Tập) / **Part** (Phần):
+Một tập podcast / tên chung cho tập podcast và chương sách. Mỗi phần phát như một Track, có vị trí nghe dở riêng, và không vào lịch sử nghe hay stats.
+_Avoid_: Bài, item
+
+**Chapter**:
+Đoạn có tên bên trong một tập podcast, bấm để nhảy tới. Chương của audiobook là Phần, không phải Chapter.
+_Avoid_: Section, marker
+
+**Trim silence**:
+Cắt ngắn khoảng lặng dài khi phát lời nói; thời gian trên thanh tiến trình vẫn là thời gian của bản gốc.
+_Avoid_: Skip silence, smart speed
+
+**Voice boost**:
+Làm giọng nói rõ và đều hơn. Chỉ áp dụng cho podcast và audiobook.
+_Avoid_: Normalize (cái đó chỉnh độ lớn cả Track)
+
 ### Thiết bị khác
 
 **Phone remote**:

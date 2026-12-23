@@ -32,6 +32,19 @@ pub fn is_youtube(id: &str) -> bool {
     Origin::of(id) == Origin::Youtube
 }
 
+/// Songs, as against spoken words and radio stations.
+pub fn is_music(id: &str) -> bool {
+    matches!(
+        Origin::of(id),
+        Origin::Youtube | Origin::Local | Origin::Heard
+    )
+}
+
+/// An episode of a podcast or a chapter of an audiobook.
+pub fn is_spoken(id: &str) -> bool {
+    matches!(Origin::of(id), Origin::Podcast | Origin::Audiobook)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

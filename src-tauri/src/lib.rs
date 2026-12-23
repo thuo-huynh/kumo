@@ -47,6 +47,8 @@ mod scrobble_commands;
 pub mod settings;
 pub mod smart_lists;
 pub mod song_cache;
+pub mod spoken;
+mod spoken_commands;
 pub mod sponsor;
 pub mod stats;
 pub mod stream;
@@ -76,6 +78,8 @@ pub struct AppState {
     settings: SettingsRepo,
     covers: CoverCache<Http>,
     cache: song_cache::SongCache,
+    /// Covers of what a directory found, which nothing keeps yet.
+    shown: covers::Shown,
     lyrics: lyrics::Lrclib,
     web: reqwest::Client,
     accents: std::sync::Mutex<std::collections::HashMap<(String, bool), accent::Accent>>,
@@ -190,6 +194,7 @@ pub fn run() {
         ))
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .setup(move |app| {
@@ -239,6 +244,7 @@ pub fn run() {
                         }
                     },
                 ),
+                shown: covers::Shown::default(),
                 lyrics: lyrics::Lrclib(
                     reqwest::Client::builder()
                         .timeout(Duration::from_secs(15))
@@ -261,6 +267,8 @@ pub fn run() {
             ));
             tauri::async_runtime::spawn(scrobble_commands::keep_sending(app.handle().clone()));
             app.manage(discord::Presence::local());
+            app.manage(playback::Shows::new()?);
+            tauri::async_runtime::spawn(spoken_commands::keep_up(app.handle().clone()));
             app.manage(download_commands::Wake::default());
             tauri::async_runtime::spawn(download_commands::work(app.handle().clone()));
             app.manage(local_commands::Watching::default());

@@ -1022,3 +1022,71 @@ fn the_archive_is_never_used_on_the_thread_that_makes_sound() {
     let here = std::thread::current().id();
     assert!(!asked.0.lock().unwrap().contains(&here));
 }
+
+/// A WAV file: a tone for one second, `pause` seconds of a quiet room, a tone again.
+fn talk(pause: f64) -> Vec<u8> {
+    let rate = 16_000u32;
+    let total = ((2.0 + pause) * f64::from(rate)) as u32;
+    let mut out = Vec::new();
+    out.extend(b"RIFF");
+    out.extend((36 + total * 2).to_le_bytes());
+    out.extend(b"WAVEfmt ");
+    out.extend(16u32.to_le_bytes());
+    out.extend([1, 0, 1, 0]);
+    out.extend(rate.to_le_bytes());
+    out.extend((rate * 2).to_le_bytes());
+    out.extend([2, 0, 16, 0]);
+    out.extend(b"data");
+    out.extend((total * 2).to_le_bytes());
+    for i in 0..total {
+        let t = f64::from(i) / f64::from(rate);
+        let level = if (1.0..1.0 + pause).contains(&t) {
+            0.003
+        } else {
+            0.5
+        };
+        let sample = level * (std::f64::consts::TAU * 300.0 * t).sin();
+        out.extend(((sample * 32767.0) as i16).to_le_bytes());
+    }
+    out
+}
+
+struct Bytes(Vec<u8>);
+
+impl Network for Bytes {
+    fn fetch(&self, _: &str, start: u64, len: u64) -> Result<Part, FetchError> {
+        let from = (start as usize).min(self.0.len());
+        let to = (from + len as usize).min(self.0.len());
+        Ok(Part {
+            bytes: self.0[from..to].to_vec(),
+            total: self.0.len() as u64,
+        })
+    }
+
+    fn refresh(&self, _: &str) -> Result<String, AppError> {
+        Err(AppError::new(Code::Stream, "no other URL"))
+    }
+}
+
+#[test]
+fn trimming_cuts_long_pauses_and_keeps_track_time() {
+    let length = |trim_silence: bool, pause: f64| {
+        let mut core = core(Arc::new(Bytes(talk(pause))));
+        core.set_sound(&Sound {
+            trim_silence,
+            ..Sound::default()
+        });
+        core.load("talk.wav".into());
+        core.play();
+        let (frames, events) = render(&mut core, 60.0);
+        assert!(has(&events, |e| matches!(e, Event::Ended)));
+        // Where it is in the Track, not how long it took to get there.
+        assert!((core.position() - (2.0 + pause)).abs() < 0.05);
+        frames.len() as f64 / 2.0 / f64::from(RATE)
+    };
+    assert!((length(false, 3.0) - 5.0).abs() < 0.05);
+    let trimmed = length(true, 3.0);
+    assert!((trimmed - 2.4).abs() < 0.05, "{trimmed}");
+    // The pause between two sentences is left alone.
+    assert!((length(true, 0.3) - 2.3).abs() < 0.05);
+}

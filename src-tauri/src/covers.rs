@@ -12,6 +12,8 @@ use crate::error::{AppError, Code, Result};
 pub const SIZES: [u32; 4] = [60, 120, 226, 544];
 pub const CACHE_LIMIT: u64 = 256 * 1024 * 1024;
 const MAX_IMAGE: usize = 8 * 1024 * 1024;
+/// Podcasts have covers of 3000 by 3000 pixels.
+const MAX_REMOTE: usize = 24 * 1024 * 1024;
 
 #[async_trait]
 pub trait Fetch: Send + Sync {
@@ -48,6 +50,27 @@ pub(crate) fn allowed(url: &str) -> bool {
         && [".googleusercontent.com", ".ggpht.com", ".ytimg.com"]
             .iter()
             .any(|suffix| host.ends_with(suffix))
+}
+
+/// Addresses of covers in the last answers of a directory. The WebView may have these
+/// fetched; the scheme cannot be used to reach anything else.
+#[derive(Default)]
+pub struct Shown(std::sync::Mutex<std::collections::VecDeque<String>>);
+
+impl Shown {
+    const MOST: usize = 500;
+
+    pub fn add<'a>(&self, urls: impl IntoIterator<Item = &'a String>) {
+        let mut shown = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        shown.extend(urls.into_iter().cloned());
+        let over = shown.len().saturating_sub(Self::MOST);
+        shown.drain(..over);
+    }
+
+    pub fn has(&self, url: &str) -> bool {
+        let shown = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        shown.iter().any(|known| known == url)
+    }
 }
 
 /// Asks Google's image host for the wanted size; other URLs are left alone.
@@ -136,6 +159,20 @@ impl<F: Fetch> CoverCache<F> {
         Ok(bytes)
     }
 
+    /// A cover from any host, made small here: only YouTube's sends the size asked for.
+    /// The caller has checked that the address is one Kumo was given for a cover.
+    pub async fn from_web(&self, url: &str, size: u32) -> Result<Vec<u8>> {
+        if let Ok(bytes) = std::fs::read(self.dir.join(name(&format!("{url} {size}")))) {
+            return Ok(bytes);
+        }
+        let bytes = match self.fetch.fetch(url).await {
+            Ok(bytes) if bytes.len() <= MAX_REMOTE => bytes,
+            Ok(_) => return Err(AppError::new(Code::Parse, "Cover is too large")),
+            Err(e) => return tokio::fs::read(self.kept(url)).await.map_err(|_| e),
+        };
+        self.made(url, size, || Ok(bytes))
+    }
+
     fn kept(&self, url: &str) -> PathBuf {
         self.kept.join(name(&sized(url, SIZES[3])))
     }
@@ -144,7 +181,11 @@ impl<F: Fetch> CoverCache<F> {
     pub async fn keep(&self, url: &str) -> Result<()> {
         let path = self.kept(url);
         if !path.is_file() {
-            let bytes = self.get(url, SIZES[3]).await?;
+            let bytes = if allowed(url) {
+                self.get(url, SIZES[3]).await?
+            } else {
+                self.from_web(url, SIZES[3]).await?
+            };
             tokio::fs::create_dir_all(&self.kept).await?;
             tokio::fs::write(path, bytes).await?;
         }

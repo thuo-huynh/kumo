@@ -24,3 +24,4 @@ pub mod sound;
 pub mod spectrum;
 mod stream;
 mod stretch;
+mod voice;

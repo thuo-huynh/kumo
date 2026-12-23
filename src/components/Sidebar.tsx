@@ -4,6 +4,8 @@ import { NavLink, useNavigate } from "react-router";
 import HomeIcon from "../assets/icons/home.svg?react";
 import SearchIcon from "../assets/icons/search.svg?react";
 import LibraryIcon from "../assets/icons/library.svg?react";
+import BookIcon from "../assets/icons/book.svg?react";
+import PodcastIcon from "../assets/icons/podcast.svg?react";
 import LocalIcon from "../assets/icons/folder.svg?react";
 import SettingsIcon from "../assets/icons/settings.svg?react";
 import SidebarIcon from "../assets/icons/sidebar.svg?react";
@@ -73,6 +75,8 @@ export function Sidebar() {
     ["/search", "nav.search", SearchIcon],
     ["/library", "nav.library", LibraryIcon],
     ["/local", "local.title", LocalIcon],
+    ["/podcasts", "shows.podcasts", PodcastIcon],
+    ["/audiobooks", "shows.books", BookIcon],
     ["/smart-lists", "smartLists.title", SmartListsIcon],
     ["/radio", "radio.title", RadioIcon],
     ["/stats", "stats.title", StatsIcon],

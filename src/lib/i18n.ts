@@ -237,7 +237,7 @@ const vi = {
   error: {
     network: "Lỗi mạng. Hãy kiểm tra kết nối.",
     not_found: "Không tìm thấy.",
-    parse: "Không đọc được dữ liệu từ YouTube Music.",
+    parse: "Không đọc được dữ liệu nhận về.",
     db: "Lỗi cơ sở dữ liệu.",
     stream: "Không phát được bài này.",
     invalid_input: "Dữ liệu không hợp lệ.",
@@ -482,7 +482,7 @@ const en: typeof vi = {
   error: {
     network: "Network error. Check your connection.",
     not_found: "Not found.",
-    parse: "Could not read the data from YouTube Music.",
+    parse: "Could not read the data that came back.",
     db: "Database error.",
     stream: "This Track cannot be played.",
     invalid_input: "Invalid input.",

@@ -622,3 +622,57 @@ describe("crossfade", () => {
     expect(prepare.mock.calls.at(-1)![1].crossfade).toBe(3);
   });
 });
+
+describe("bookmarks", () => {
+  function marked() {
+    const engine = new FakeAudioEngine();
+    const bookmark = {
+      startOf: vi.fn((track: Track) => (track.videoId === "pod:b" ? 40 : 0)),
+      tick: vi.fn(),
+      finished: vi.fn(),
+      flush: vi.fn(),
+    };
+    const prepare = vi.fn();
+    Object.assign(engine, { prepare });
+    const player = createPlayer(
+      engine,
+      async (id: string) => ({ url: `u:${id}`, mimeType: "audio/mpeg" }),
+      vi.fn(),
+      undefined,
+      undefined,
+      () => ({ crossfade: 8, autoMix: false }),
+      undefined,
+      bookmark,
+    );
+    const items = ["pod:a", "pod:b"].map((id) => ({ videoId: id, title: id, artists: [], durationSec: 100 }));
+    return { engine, bookmark, prepare, items, ...player };
+  }
+
+  it("starts where a Track was left, and says how far it got", async () => {
+    const { engine, bookmark, usePlayer, items } = marked();
+    usePlayer.getState().playQueue(items, 1);
+    await flush();
+    engine.emit("loadedmetadata");
+    expect(engine.position).toBe(40);
+    engine.position = 60;
+    engine.emit("timeupdate");
+    expect(bookmark.tick).toHaveBeenLastCalledWith(items[1], 60);
+    usePlayer.getState().toggle();
+    expect(bookmark.flush).toHaveBeenCalled();
+  });
+
+  it("marks the end, and does not hand over a Track that goes on midway", async () => {
+    const { engine, bookmark, prepare, usePlayer, items } = marked();
+    usePlayer.getState().playQueue(items);
+    await flush();
+    engine.position = 95;
+    engine.emit("timeupdate");
+    await flush();
+    await flush();
+    expect(prepare).not.toHaveBeenCalledWith("u:pod:b", expect.anything());
+    engine.emit("ended");
+    expect(bookmark.finished).toHaveBeenCalledWith(items[0]);
+    await flush();
+    expect(engine.url).toBe("u:pod:b");
+  });
+});

@@ -44,6 +44,8 @@ function Palette() {
     ["/library", "nav.library"],
     ["/liked", "library.liked"],
     ["/local", "local.title"],
+    ["/podcasts", "shows.podcasts"],
+    ["/audiobooks", "shows.books"],
     ["/settings", "nav.settings"],
   ];
   const wanted = text.trim().toLowerCase();

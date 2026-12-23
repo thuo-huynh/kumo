@@ -6,10 +6,8 @@ import CastIcon from "../assets/icons/cast.svg?react";
 import { toApiError } from "../lib/api";
 import { cast, useCast, type CastDevice } from "../player/cast";
 import { usePlayer } from "../player/store";
-import { useSettings } from "../stores/settings";
+import { useSpeed } from "../player/speed";
 import { toast } from "../stores/ui";
-import { speedOf } from "../lib/speed";
-import { useJam } from "../player/jamState";
 import { dialogContent, dialogOverlay, IconButton, secondaryButton } from "./ui";
 
 function Devices({ close }: { close: () => void }) {
@@ -90,9 +88,7 @@ export function CastBanner() {
   const { t } = useTranslation();
   const name = useCast((s) => s.name);
   const lost = useCast((s) => s.lost);
-  const own = useSettings((s) => s.playbackSpeed);
-  const hosts = useJam((s) => s.speed);
-  const unapplied = (hosts ?? speedOf(own)) !== 1;
+  const unapplied = useSpeed((s) => s.speed) !== 1;
   if (name === null && lost === null) return null;
   return (
     <div

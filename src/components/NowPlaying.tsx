@@ -3,11 +3,14 @@ import { useTranslation } from "react-i18next";
 import CloseIcon from "../assets/icons/close.svg?react";
 import LyricsIcon from "../assets/icons/lyrics.svg?react";
 import VisualizerIcon from "../assets/icons/visualizer.svg?react";
+import { isMusic } from "../lib/origin";
+import { isSpoken } from "../lib/shows";
 import { useNowTrack } from "../lib/useNowTrack";
 import { useUi } from "../stores/ui";
 import { Cover } from "./Cover";
 import { LyricsPanel } from "./Lyrics";
 import { Progress, Transport } from "./PlayerBar";
+import { SpokenPanel } from "./Spoken";
 import { IconButton } from "./ui";
 import { Visualizer } from "./Visualizer";
 
@@ -77,7 +80,8 @@ export function NowPlaying() {
             </div>
           </div>
         )}
-        {track && (showLyrics || karaoke) && (
+        {track && showLyrics && isSpoken(track.videoId) && <SpokenPanel key={track.videoId} track={track} />}
+        {track && (showLyrics || karaoke) && isMusic(track.videoId) && (
           <LyricsPanel key={track.videoId} track={track} karaoke={karaoke} onKaraoke={setKaraoke} />
         )}
       </div>

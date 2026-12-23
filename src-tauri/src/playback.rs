@@ -1,7 +1,7 @@
 //! From a Track's id to its audio: on this computer first, else from its source.
 
 use std::path::PathBuf;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use async_trait::async_trait;
 use futures_util::StreamExt;
@@ -11,10 +11,11 @@ use crate::downloads;
 use crate::engine::media::{FetchError, Part};
 use crate::error::{AppError, Code, Result};
 use crate::files::{self, Audio, OnDisk};
-use crate::origin::Origin;
+use crate::origin::{is_spoken, Origin};
 use crate::premium;
 use crate::remote::server;
 use crate::settings::Settings;
+use crate::spoken;
 use crate::stream::{MaxState, StreamInfo};
 use crate::AppState;
 
@@ -38,10 +39,25 @@ impl Live {
 impl downloads::Origin for Live {
     async fn stream(&self, source: &str, fresh: bool) -> Result<StreamInfo> {
         let state = self.app.state::<AppState>();
+        if is_spoken(source) {
+            let part = state.library.stored_part(source)?;
+            return Ok(StreamInfo {
+                url: part.url,
+                mime_type: part.mime,
+                bitrate: None,
+                max: None,
+            });
+        }
         state.streams.resolve(source, fresh).await
     }
 
     async fn part(&self, url: &str, start: u64, len: u64) -> std::result::Result<Part, FetchError> {
+        if !crate::remote::playable(url) {
+            let web = &self.app.state::<Shows>().web;
+            return spoken::web::part(web, url, start, len)
+                .await
+                .map(|(part, _)| part);
+        }
         crate::engine::http::get(&self.client, url, start, len).await
     }
 }
@@ -73,8 +89,43 @@ fn on_disk(state: &AppState, id: &str, source: &str) -> Result<Option<OnDisk>> {
     state.library.cached_song(source)
 }
 
+/// Podcasts and audiobooks as they are fetched while playing.
+pub struct Shows {
+    pub web: reqwest::Client,
+    /// The last few heard, so that the way to each is found only once.
+    open: Mutex<Vec<(String, Arc<spoken::web::Remote>)>>,
+}
+
+/// The one playing, the one after it, and a few for a phone.
+const OPEN: usize = 6;
+
+impl Shows {
+    pub fn new() -> Result<Self> {
+        Ok(Self {
+            web: spoken::web::client()?,
+            open: Mutex::default(),
+        })
+    }
+
+    fn remote(&self, state: &AppState, id: &str) -> Result<Arc<spoken::web::Remote>> {
+        let mut open = self.open.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some((_, remote)) = open.iter().find(|(known, _)| known == id) {
+            return Ok(remote.clone());
+        }
+        let part = state.library.stored_part(id)?;
+        let remote = spoken::web::Remote::new(self.web.clone(), part.url, part.mime);
+        let remote = Arc::new(remote);
+        if open.len() >= OPEN {
+            open.remove(0);
+        }
+        open.push((id.to_string(), remote.clone()));
+        Ok(remote)
+    }
+}
+
 /// What is behind the address of `id`.
-pub fn open(state: &AppState, id: &str) -> Result<Option<Arc<dyn Audio>>> {
+pub fn open(app: &AppHandle, id: &str) -> Result<Option<Arc<dyn Audio>>> {
+    let state = &app.state::<AppState>();
     if Origin::of(id) == Origin::Local {
         let file = state.library.local_path(id)?;
         return Ok(file.map(|file| Arc::new(file) as Arc<dyn Audio>));
@@ -82,6 +133,9 @@ pub fn open(state: &AppState, id: &str) -> Result<Option<Arc<dyn Audio>>> {
     let source = state.library.source_of(id)?;
     if let Some(file) = on_disk(state, id, &source)? {
         return Ok(Some(Arc::new(file)));
+    }
+    if is_spoken(id) {
+        return Ok(Some(app.state::<Shows>().remote(state, id)?));
     }
     Ok(state.cache.reader(&source))
 }
@@ -98,10 +152,16 @@ fn own(id: &str, mime_type: String) -> StreamInfo {
 
 /// A cover at one of the sizes in `covers::SIZES`: from the web, or out of a local file.
 pub async fn cover(state: &AppState, url: &str, size: u32) -> Result<Vec<u8>> {
-    if Origin::of(url) != Origin::Local {
+    let none = || AppError::new(Code::NotFound, "No picture");
+    if crate::covers::allowed(url) {
         return state.covers.get(url, size).await;
     }
-    let none = || AppError::new(Code::NotFound, "No picture");
+    if Origin::of(url) != Origin::Local {
+        if !state.shown.has(url) && !state.library.knows_cover(url)? {
+            return Err(none());
+        }
+        return state.covers.from_web(url, size).await;
+    }
     let id = url.split('?').next().unwrap_or_default();
     let file = state.library.local_path(id)?.ok_or_else(none)?;
     state.covers.made(url, size, || {
@@ -122,6 +182,13 @@ pub async fn resolve(state: &AppState, id: &str, fresh: bool) -> Result<StreamIn
             stream.url.push_str("?native");
         }
         return Ok(stream);
+    }
+    if is_spoken(id) {
+        let mime = match (fresh, on_disk(state, id, id)?) {
+            (false, Some(file)) => file.mime,
+            _ => state.library.stored_part(id)?.mime,
+        };
+        return Ok(own(id, mime));
     }
     let source = match Origin::of(id) {
         Origin::Youtube => state.library.source_of(id)?,
@@ -163,7 +230,7 @@ pub fn video_of(state: &AppState, url: &str) -> Option<String> {
 /// `url`, or for one of Kumo's own addresses what is behind it.
 pub fn local(app: &AppHandle, url: &str) -> Option<Arc<dyn Audio>> {
     let id = files::id_of(url)?;
-    open(&app.state::<AppState>(), &id).unwrap_or_else(|e| {
+    open(app, &id).unwrap_or_else(|e| {
         tracing::warn!("local audio: {e}");
         None
     })

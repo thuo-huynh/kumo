@@ -14,9 +14,12 @@ import { MAX_QUEUES, newSlot, singleQueue, snapshot, type Queues, type QueueSlot
 
 export { singleQueue };
 import { OutputEngine } from "./outputs";
-import { isYoutube } from "../lib/origin";
+import { isMusic, isYoutube } from "../lib/origin";
+import { isSpoken, resumeAt } from "../lib/shows";
+import { createBookmark } from "./spoken";
 import { radioApi } from "../lib/radio";
 import { useJam } from "./jamState";
+import { useSpeed } from "./speed";
 
 export type PlayerStatus = "idle" | "loading" | "playing" | "paused" | "error";
 
@@ -73,6 +76,13 @@ export function createPlayer(
   mixing: () => Transition = () => STRAIGHT,
   /** Tracks like `seed` for Autoplay; absent or empty, the Queue just ends. */
   similar?: (seed: Track, exclude: string[]) => Promise<Track[]>,
+  /** Where a Track goes on, and who is told how far it got: podcasts and audiobooks. */
+  bookmark?: {
+    startOf(track: Track): number;
+    tick(track: Track, position: number): void;
+    finished(track: Track): void;
+    flush(): void;
+  },
 ) {
   /** Kept apart so a new second does not re-render the Queue or Library (ADR-0004). */
   const useProgress = create(() => ({ positionSec: 0, durationSec: 0 }));
@@ -117,6 +127,8 @@ export function createPlayer(
       armed = false;
       ready = null;
       parked = false;
+      // From the beginning means from where it was left, for what is remembered.
+      if (track && !at && !fresh) at = bookmark?.startOf(track) ?? 0;
       startAt = at;
       engine.pause();
       set({ stream: null });
@@ -207,7 +219,11 @@ export function createPlayer(
 
     /** Nothing is mixed where one Track is meant to run into the next. */
     const fadeInto = (queue: q.QueueState, next: q.QueueState) =>
-      queue.repeat === "one" || q.runsOn(queue, next) ? STRAIGHT : mixing();
+      queue.repeat === "one" ||
+      q.runsOn(queue, next) ||
+      [queue, next].some((side) => !isMusic(q.currentTrack(side)?.videoId ?? ""))
+        ? STRAIGHT
+        : mixing();
 
     /**
      * Keeps the resolver and the engine ready for what the current Track leads to. An
@@ -228,6 +244,8 @@ export function createPlayer(
       resolve(id).then(
         (stream) => {
           if (ready !== wanted || mine !== generation) return;
+          // One that goes on midway is loaded and sought when its turn comes.
+          if (bookmark?.startOf(q.currentTrack(next!)!)) return;
           wanted.stream = stream;
           engine.prepare?.(stream.url, transition);
         },
@@ -287,6 +305,11 @@ export function createPlayer(
       });
     };
 
+    const heardOut = () => {
+      const track = q.currentTrack(get().queue);
+      if (track) bookmark?.finished(track);
+    };
+
     const syncProgress = () => {
       useProgress.setState({
         positionSec: engine.getPosition(),
@@ -301,7 +324,10 @@ export function createPlayer(
       if (!document.hidden) syncProgress();
       const duration = engine.getDuration();
       const playing = q.currentTrack(get().queue);
-      if (playing && get().status === "playing") listen.tick(playing, engine.getPosition(), duration);
+      if (playing && get().status === "playing") {
+        listen.tick(playing, engine.getPosition(), duration);
+        bookmark?.tick(playing, engine.getPosition());
+      }
       if (!armed && duration > 0 && engine.getPosition() / duration >= 0.5) {
         armed = true;
         // What Autoplay adds is prepared like any Track the Queue already held.
@@ -313,6 +339,7 @@ export function createPlayer(
     engine.on("advanced", (url) => {
       if (!loaded) return;
       listen.end(true);
+      heardOut();
       const next = following(get().queue);
       const expected = ready?.stream;
       armed = false;
@@ -345,6 +372,7 @@ export function createPlayer(
     engine.on("ended", () => {
       if (!loaded) return;
       listen.end(true);
+      heardOut();
       const { queue } = get();
       if (queue.repeat === "one") {
         engine.seek(0);
@@ -512,7 +540,10 @@ export function createPlayer(
     };
   });
 
-  usePlayer.subscribe((state, before) => state.queue !== before.queue && onQueue());
+  usePlayer.subscribe((state, before) => {
+    if (state.queue !== before.queue) onQueue();
+    if (state.status !== "playing" && before.status === "playing") bookmark?.flush();
+  });
 
   return { usePlayer, useProgress };
 }
@@ -525,7 +556,13 @@ const engine = new SwitchableEngine({
 export const output = new OutputEngine(engine);
 
 /** A Jam guest plays at the host's speed, not its own. */
-const applySpeed = () => output.setSpeed(useJam.getState().speed ?? speedOf(useSettings.getState().playbackSpeed));
+const applySpeed = () => {
+  const { playbackSpeed, spokenSpeed } = useSettings.getState();
+  const spoken = isSpoken(q.currentTrack(usePlayer.getState().queue)?.videoId ?? "");
+  const speed = useJam.getState().speed ?? speedOf(spoken ? spokenSpeed : playbackSpeed);
+  useSpeed.setState({ speed });
+  output.setSpeed(speed);
+};
 useSettings.subscribe((settings) => {
   engine.select(settings.audioEngine);
   applySpeed();
@@ -549,4 +586,6 @@ export const { usePlayer, useProgress } = createPlayer(
     if (!isYoutube(seed.videoId)) return [];
     return radioApi.radio({ kind: "track", videoId: seed.videoId }, exclude);
   },
+  { startOf: resumeAt, ...createBookmark() },
 );
+usePlayer.subscribe((state, before) => state.queue !== before.queue && applySpeed());

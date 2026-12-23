@@ -5,12 +5,10 @@ import { create } from "zustand";
 import { toApiError } from "../lib/api";
 import i18n from "../lib/i18n";
 import { currentTrack } from "../lib/queue";
-import { useSettings } from "../stores/settings";
 import { toast } from "../stores/ui";
-import { speedOf } from "../lib/speed";
-import { useJam } from "./jamState";
 import { RemoteEngine, type AudioReport, type DeskAudio, type OutputEngine } from "./outputs";
 import { useRemoteOutput } from "./remote";
+import { useSpeed } from "./speed";
 import type { createPlayer } from "./store";
 
 type Player = ReturnType<typeof createPlayer>;
@@ -72,7 +70,7 @@ class CastEngine extends RemoteEngine {
 
 /** The speed the sound is really heard at. */
 export const speedPlayed = () =>
-  useCast.getState().name !== null ? 1 : (useJam.getState().speed ?? speedOf(useSettings.getState().playbackSpeed));
+  useCast.getState().name !== null ? 1 : useSpeed.getState().speed;
 
 interface Control {
   discover(): Promise<CastDevice[]>;

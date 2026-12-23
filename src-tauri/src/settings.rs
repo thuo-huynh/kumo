@@ -106,6 +106,12 @@ pub struct Settings {
     pub auto_mix: bool,
     /// Percent of normal speed; 0 means 100.
     pub playback_speed: u16,
+    /// The same for podcasts and audiobooks.
+    pub spoken_speed: u16,
+    /// Cut pauses in spoken words short (native engine).
+    pub trim_silence: bool,
+    /// Even out voices in spoken words (native engine).
+    pub voice_boost: bool,
     /// The native engine's output device; empty follows Windows.
     pub output_device: String,
     /// WASAPI exclusive mode, native engine only.

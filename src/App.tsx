@@ -24,6 +24,7 @@ import "./lib/i18nCast";
 import "./lib/i18nContent";
 import "./lib/i18nData";
 import "./lib/i18nLocal";
+import "./lib/i18nShows";
 import "./lib/i18nDownloads";
 import "./lib/i18nSound";
 import "./lib/i18nPremium";
@@ -124,6 +125,8 @@ export const routes: RouteObject[] = [
       { path: "album/:browseId", lazy: page(() => import("./pages/Album")) },
       { path: "artist/:channelId", lazy: page(() => import("./pages/Artist")) },
       { path: "playlist/:playlistId", lazy: page(() => import("./pages/CatalogPlaylist")) },
+      { path: "podcasts", lazy: page(() => import("./pages/Podcasts")) },
+      { path: "audiobooks", lazy: page(() => import("./pages/Audiobooks")) },
       { path: "local", lazy: page(() => import("./pages/Local")) },
       { path: "library", lazy: page(() => import("./pages/Library")) },
       { path: "library/import", lazy: page(() => import("./pages/Import")) },

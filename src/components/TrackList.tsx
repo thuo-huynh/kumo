@@ -2,7 +2,7 @@ import { DropdownMenu } from "radix-ui";
 import { useTranslation } from "react-i18next";
 import { Link, useNavigate } from "react-router";
 import { toApiError, type Track } from "../lib/api";
-import { isYoutube, originOf } from "../lib/origin";
+import { isMusic, isYoutube, originOf } from "../lib/origin";
 import { canDownload, downloadsApi, needsNetwork, useDownloads } from "../lib/downloads";
 import { addBlock, artistKey } from "../lib/blocks";
 import { useLiked, useToggleLiked } from "../lib/queries";
@@ -86,9 +86,11 @@ export function TrackMenu({ track }: { track: Track }) {
           <DropdownMenu.Item className={menuItem} onSelect={() => useUi.setState({ addingTrack: track })}>
             {t("track.addToPlaylist")}
           </DropdownMenu.Item>
-          <DropdownMenu.Item className={menuItem} onSelect={() => toggle.mutate(track)}>
-            {t(liked ? "track.unlike" : "track.like")}
-          </DropdownMenu.Item>
+          {isMusic(track.videoId) && (
+            <DropdownMenu.Item className={menuItem} onSelect={() => toggle.mutate(track)}>
+              {t(liked ? "track.unlike" : "track.like")}
+            </DropdownMenu.Item>
+          )}
           {canDownload(track) && (
             <DropdownMenu.Item
               className={menuItem}
@@ -305,7 +307,7 @@ export function TrackList({
                   <CloseIcon className="size-4" />
                 </IconButton>
               )}
-              <LikeButton track={track} liked={liked.has(track.videoId)} />
+              {isMusic(track.videoId) && <LikeButton track={track} liked={liked.has(track.videoId)} />}
               <span className="w-12 text-right font-mono text-[12px] text-fg-tertiary">
                 {track.durationSec ? formatTime(track.durationSec) : ""}
               </span>

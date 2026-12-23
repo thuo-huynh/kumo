@@ -315,3 +315,27 @@ async fn words_from_netease() {
     assert!(lines.iter().any(|l| l.words.len() > 3));
     assert!(source.get(worded.id).await.unwrap().has_word_sync);
 }
+
+#[tokio::test]
+#[ignore = "needs network access to the Apple directory and LibriVox"]
+async fn shows_from_apple_and_librivox() {
+    use kumo_lib::spoken::{books, directory, web};
+    let client = web::client().unwrap();
+    let page = web::text(&client, &directory::address("history"))
+        .await
+        .unwrap();
+    let podcasts = directory::parse(&page);
+    println!("{:?}", podcasts.first());
+    assert!(podcasts.len() > 5);
+    let address = books::search_address("", 0, 2, 1);
+    let page = web::text(&client, &address).await.unwrap();
+    let found = books::parse_search(&page).unwrap();
+    println!("{:?}", found.first());
+    let source = &found.first().expect("a French book").source;
+    let page = web::text(&client, source).await.unwrap();
+    let number = books::number(&page).expect("a number");
+    let book = web::text(&client, &books::book_address(number))
+        .await
+        .unwrap();
+    assert!(books::parse_book(&book).is_ok());
+}

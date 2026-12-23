@@ -12,7 +12,7 @@ use tokio::sync::Notify;
 use crate::downloads::{self, Download, Job, KeptList, Outcome, ALONE};
 use crate::error::{Code, Result};
 use crate::model::Track;
-use crate::origin::is_youtube;
+use crate::origin::{is_spoken, is_youtube};
 use crate::playback::{download_dir, Live};
 use crate::AppState;
 
@@ -44,7 +44,8 @@ pub fn changed(app: &AppHandle) {
 
 /// Audio a download can be made of.
 fn fetchable(track: &Track) -> bool {
-    is_youtube(&track.video_id) && !track.video_id.is_empty()
+    let id = &track.video_id;
+    (is_youtube(id) && !id.is_empty()) || is_spoken(id)
 }
 
 /// Deletes what nothing keeps any more, and fetches what is missing.
@@ -133,7 +134,12 @@ async fn fetch(app: &AppHandle, origin: &Live, job: &Job, passed: &mut HashSet<S
                     tracing::info!("cover not kept: {e}");
                 }
             }
-            if let Err(e) = crate::commands::keep_lyrics(&state, &job.track).await {
+            let words = if is_spoken(id) {
+                crate::spoken_commands::texts(&state, id).await.map(drop)
+            } else {
+                crate::commands::keep_lyrics(&state, &job.track).await
+            };
+            if let Err(e) = words {
                 tracing::info!("lyrics not kept: {e}");
             }
         }

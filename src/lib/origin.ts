@@ -14,5 +14,8 @@ export function originOf(id: string): Origin {
   return (colon > 0 && PREFIXES[id.slice(0, colon)]) || "youtube";
 }
 
+/** Songs, as against spoken words and radio stations. */
+export const isMusic = (id: string) => ["youtube", "local", "heard"].includes(originOf(id));
+
 /** Only these ids may be sent to YouTube, or to a service that speaks in YouTube ids. */
 export const isYoutube = (id: string) => originOf(id) === "youtube";

@@ -12,7 +12,7 @@ use crate::error::{AppError, Code, Result};
 use crate::history::{counts, Play};
 use crate::library::LibraryRepo;
 use crate::model::Track;
-use crate::origin::{is_youtube, Origin};
+use crate::origin::{is_music, is_youtube};
 use crate::premium::Vault;
 
 /// Schema step: listens on their way out. Sent ones stay a while, so that one listen,
@@ -138,11 +138,6 @@ impl Service for ListenBrainz {
             _ => Outcome::Later,
         }
     }
-}
-
-/// Spoken words and radio stations are not scrobbled.
-fn is_music(video_id: &str) -> bool {
-    matches!(Origin::of(video_id), Origin::Youtube | Origin::Local)
 }
 
 /// `track_metadata`, or `None` where ListenBrainz's two required names are not both there.

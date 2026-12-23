@@ -11,10 +11,14 @@ import { PlayButtons, TrackList } from "../components/TrackList";
 import { RadioButton } from "../components/RadioButton";
 import { secondaryButton } from "../components/ui";
 import { isYoutube } from "../lib/origin";
+import { isSpoken } from "../lib/shows";
 import { LocalAlbum } from "./Local";
+import Show from "./Show";
 
 export default function Album() {
-  return isYoutube(useParams().browseId!) ? <CatalogAlbum /> : <LocalAlbum />;
+  const id = useParams().browseId!;
+  if (isSpoken(id)) return <Show />;
+  return isYoutube(id) ? <CatalogAlbum /> : <LocalAlbum />;
 }
 
 function CatalogAlbum() {

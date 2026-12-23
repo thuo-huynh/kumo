@@ -18,6 +18,7 @@ import QueueIcon from "../assets/icons/queue.svg?react";
 import { CodecBadge } from "./CodecBadge";
 import { CastButton } from "./Cast";
 import { Cover } from "./Cover";
+import { isMusic } from "../lib/origin";
 import { useNowTrack } from "../lib/useNowTrack";
 import { formatTime, LikeButton } from "./TrackList";
 import { IconButton, secondaryButton, Tip } from "./ui";
@@ -165,7 +166,7 @@ export function PlayerBar() {
             </div>
           )}
         </div>
-        {track && <LikeButton track={track} liked={liked} />}
+        {track && isMusic(track.videoId) && <LikeButton track={track} liked={liked} />}
         {status === "error" && (
           <button type="button" className={secondaryButton} onClick={player.retry}>
             {t("player.retry")}
