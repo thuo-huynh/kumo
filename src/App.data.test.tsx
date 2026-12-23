@@ -376,3 +376,38 @@ describe("Export", () => {
     await vi.waitFor(() => expect(useUi.getState().toasts.map((x) => x.text).join()).toContain("Road.csv"));
   });
 });
+
+describe("Import", () => {
+  const song = (videoId: string, title: string) => ({ videoId, title, artists: ["X"], durationSec: 90 });
+  const waiting = (title: string) => ({ title, artists: ["X"], status: "pending", candidates: [], choice: null });
+
+  it("matches a file, lets the user pick again, and saves", async () => {
+    replies.import_file = { id: "j", name: "Road", items: [waiting("One"), waiting("Two")] };
+    const found = [
+      { index: 0, item: { ...waiting("One"), status: "unsure", candidates: [song("a", "One live"), song("b", "One")], choice: 0 } },
+      { index: 1, item: { ...waiting("Two"), status: "missing" } },
+    ];
+    replies.import_step = () => found.shift() ?? null;
+    replies.import_save = { id: "p", name: "Road", isLiked: false, trackCount: 1 };
+    replies.library_playlist_get = { playlist: replies.import_save, tracks: [] };
+    const router = open("/library/import");
+    fireEvent.change(await screen.findByLabelText("Choose a file"), {
+      target: { files: [new File(["#EXTM3U"], "Road.m3u")] },
+    });
+    fireEvent.click(await button("Match Tracks"));
+    const pick = await screen.findByRole("combobox", { name: "Track for One" });
+    await button("Not found (1)");
+    fireEvent.change(pick, { target: { value: "1" } });
+    await vi.waitFor(() => expect(called("import_choose")).toEqual([{ id: "j", index: 0, choice: 1 }]));
+    fireEvent.click(await button("Save 1 Track"));
+    await vi.waitFor(() => expect(router.state.location.pathname).toBe("/library/playlist/p"));
+    expect(called("import_save")).toEqual([{ id: "j", name: "Road" }]);
+  });
+
+  it("picks up an import left earlier", async () => {
+    replies.import_current = { id: "j", name: "Old", items: [waiting("One")] };
+    open("/library/import");
+    await screen.findByText("Matched 0 of 1");
+    await button("Match Tracks");
+  });
+});

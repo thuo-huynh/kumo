@@ -230,6 +230,7 @@ const MIGRATIONS: &[&str] = &[
     crate::headphones::SCHEMA,
     crate::radio::taste::SCHEMA,
     crate::radio::taste::UNTAUGHT_SCHEMA,
+    crate::import::SCHEMA,
 ];
 
 /// A database as an older Kumo left it, with only the first `steps` of the schema.

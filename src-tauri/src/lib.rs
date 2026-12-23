@@ -14,6 +14,8 @@ pub mod error;
 pub mod export;
 pub mod headphones;
 pub mod history;
+pub mod import;
+mod import_commands;
 pub mod jam;
 pub mod library;
 pub mod lyrics;

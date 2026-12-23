@@ -18,6 +18,20 @@ export interface Track {
 
 export type ExportFormat = "m3u8" | "csv" | "xspf" | "json";
 
+export interface ImportItem {
+  title: string;
+  artists: string[];
+  status: "pending" | "sure" | "unsure" | "missing";
+  candidates: Track[];
+  choice: number | null;
+}
+
+export interface ImportJob {
+  id: string;
+  name: string;
+  items: ImportItem[];
+}
+
 export interface AlbumSummary {
   browseId: string;
   title: string;
@@ -401,6 +415,13 @@ export const api = {
   track: (videoId: string) => call<Track>("catalog_track", { videoId }),
   sponsorSegments: (videoId: string) => call<Segment[]>("sponsor_segments", { videoId }),
   exportBackup: () => call<string>("backup_export"),
+  importFile: (name: string, text: string) => call<ImportJob>("import_file", { name, text }),
+  importLink: (playlistId: string) => call<ImportJob>("import_link", { playlistId }),
+  currentImport: () => call<ImportJob | null>("import_current"),
+  importStep: (id: string) => call<{ index: number; item: ImportItem } | null>("import_step", { id }),
+  chooseImport: (id: string, index: number, choice: number | null) => call<void>("import_choose", { id, index, choice }),
+  saveImport: (id: string, name: string) => call<Playlist>("import_save", { id, name }),
+  discardImport: () => call<void>("import_discard"),
   exportTracks: (name: string, format: ExportFormat, tracks: Track[]) =>
     call<string>("export_tracks", { name, format, tracks }),
   restoreBackup: (data: Uint8Array) => call<void>("backup_restore", { data: Array.from(data) }),
