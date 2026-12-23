@@ -18,6 +18,11 @@ const QUIET: &[u8] = include_bytes!("fixtures/audio/quiet.webm");
 const TAILED: &[u8] = include_bytes!("fixtures/audio/tail.webm");
 const BEAT122: &[u8] = include_bytes!("fixtures/audio/beat122.webm");
 const BEAT128: &[u8] = include_bytes!("fixtures/audio/beat128.webm");
+const MP3: &[u8] = include_bytes!("fixtures/audio/local.mp3");
+const FLAC: &[u8] = include_bytes!("fixtures/audio/local.flac");
+const M4A: &[u8] = include_bytes!("fixtures/audio/local.m4a");
+const ALAC: &[u8] = include_bytes!("fixtures/audio/local-alac.m4a");
+const WAV: &[u8] = include_bytes!("fixtures/audio/local.wav");
 const RATE: u32 = 48_000;
 const LIMITS: Limits = Limits {
     chunk: 4096,
@@ -42,6 +47,11 @@ impl Network for Files {
             "tail" => TAILED,
             "beat122" => BEAT122,
             "beat128" => BEAT128,
+            "mp3" => MP3,
+            "flac" => FLAC,
+            "m4a" => M4A,
+            "alac" => ALAC,
+            "wav" => WAV,
             "junk" => &[7u8; 9000],
             _ => return Err(FetchError::Failed("no such file".into())),
         };
@@ -170,6 +180,35 @@ fn seeks_forward_and_back_to_the_asked_position() {
         core.seek(99.0);
         let (_, events) = render(&mut core, 1.0);
         assert!(has(&events, |e| matches!(e, Event::Ended)), "{url}");
+    }
+}
+
+/// Files of the listener's own: three seconds of the same steps, at 16 kHz.
+#[test]
+fn decodes_and_seeks_the_formats_of_local_files() {
+    for url in ["mp3", "flac", "m4a", "alac", "wav"] {
+        let mut core = playing(url);
+        let (frames, events) = render(&mut core, 5.0);
+        let seconds = frames.len() as f64 / 2.0 / f64::from(RATE);
+        println!("{url}: {seconds} {}", core.duration());
+        assert!((seconds - 3.0).abs() < 0.03, "{url}: {seconds}");
+        assert!((core.duration() - 3.0).abs() < 0.1, "{url}");
+        assert!(matches!(events.last(), Some(Event::Ended)), "{events:?}");
+        for target in [2.3, 1.3, 0.0] {
+            core.seek(target);
+            core.play();
+            let (frames, _) = render(&mut core, 0.5);
+            let expected = 200.0 * (target.floor() + 1.0);
+            let heard = hertz(&frames, 0.2);
+            assert!((heard - expected).abs() <= 10.0, "{url} {target}: {heard}");
+        }
+        // The next one runs on without a gap.
+        let mut core = playing(url);
+        core.prepare(Some(url.into()), Transition::default());
+        let (joined, _) = render(&mut core, 8.0);
+        assert!(joined == [whole(url), whole(url)].concat(), "{url}");
+        // Nor does the encoder's delay come first.
+        assert!(joined[..96].iter().any(|s| s.abs() > 0.1), "{url}");
     }
 }
 

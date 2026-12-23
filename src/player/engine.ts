@@ -14,6 +14,12 @@ export type EngineEvent =
 /** What an engine tells; only "advanced" says more than that it happened. */
 export type EngineHandler = (url?: string) => void;
 
+/** Audio on this computer, by Kumo's own address. */
+export const isOwn = (url: string) => /^(kumo-audio:|http:\/\/kumo-audio\.localhost\/)/.test(url);
+
+/** Audio in a format the WebView has no decoder for; Rust says so in the address. */
+export const needsNative = (url: string) => isOwn(url) && url.endsWith("?native");
+
 export interface AudioEngine {
   load(url: string): void;
   play(): Promise<void>;
@@ -39,7 +45,7 @@ export interface AudioEngine {
   prepare?(url: string | null, transition?: Transition): void;
 }
 
-/** HTML5 audio. The WebView streams with HTTP Range requests; nothing is written to disk. */
+/** HTML5 audio. The WebView streams with HTTP Range requests. */
 export class HtmlAudioEngine implements AudioEngine {
   private audio = new Audio();
 

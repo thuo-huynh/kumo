@@ -76,6 +76,14 @@ _Avoid_: Sync, pin
 Chỗ Kumo tự giữ lại bài vừa phát trong một giới hạn dung lượng; đầy thì bỏ bài lâu chưa nghe nhất. Không bao giờ đụng tới Download.
 _Avoid_: Download, bộ nhớ tạm
 
+**Local file** (File trên máy):
+Một file nhạc của người dùng, đọc tại chỗ từ một Local folder. Khác Download ở chỗ Kumo không tạo ra và không bao giờ xoá nó.
+_Avoid_: Download, import
+
+**Local folder**:
+Thư mục người dùng chỉ cho Kumo để tìm Local file; Kumo theo dõi nó khi đang chạy.
+_Avoid_: Library folder, watch folder
+
 ### Phát nhạc
 
 **Player**:

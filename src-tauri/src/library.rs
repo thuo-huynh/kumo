@@ -233,6 +233,7 @@ const MIGRATIONS: &[&str] = &[
     crate::import::SCHEMA,
     crate::scrobble::SCHEMA,
     crate::downloads::SCHEMA,
+    crate::local::SCHEMA,
 ];
 
 /// A database as an older Kumo left it, with only the first `steps` of the schema.
@@ -574,6 +575,8 @@ impl LibraryRepo {
                 "headphone_devices",
                 "taste_reset",
                 "untaught",
+                "local_folders",
+                "local_files",
             ];
             for table in TABLES.iter().rev().filter(|t| held(t)) {
                 tx.execute(&format!("DELETE FROM main.{table}"), [])?;

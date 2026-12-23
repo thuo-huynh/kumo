@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tansta
 import { useTranslation } from "react-i18next";
 import { api, toApiError, type AlbumSummary, type ArtistSummary, type CatalogItem, type Track } from "./api";
 import { toast } from "../stores/ui";
+import { isYoutube } from "./origin";
 
 const STALE = 5 * 60 * 1000;
 
@@ -38,7 +39,7 @@ export const catalogKeys = {
 export function prefetchItem(client: QueryClient, item: CatalogItem) {
   const query = (key: string, queryFn: () => Promise<unknown>) =>
     void client.prefetchQuery({ queryKey: ["catalog", key], queryFn, staleTime: STALE });
-  if (item.type === "album") query(catalogKeys.album(item.browseId), () => api.album(item.browseId));
+  if (item.type === "album" && isYoutube(item.browseId)) query(catalogKeys.album(item.browseId), () => api.album(item.browseId));
   if (item.type === "artist") query(catalogKeys.artist(item.channelId), () => api.artist(item.channelId));
   if (item.type === "playlist")
     query(catalogKeys.playlist(item.playlistId), () => api.catalogPlaylist(item.playlistId));

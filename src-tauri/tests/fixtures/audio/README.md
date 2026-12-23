@@ -11,3 +11,14 @@ ffmpeg -f lavfi -i "$SRC" -ar 44100 -c:a aac -b:a 48k -movflags +frag_keyframe+e
 
 `beat128.webm` (A minor, clicks at 1 kHz, first downbeat at 0.2 s) and `beat122.webm` (C major, clicks at
 3 kHz, first downbeat at 0.35 s) are 34 s with a low thump on every fourth beat.
+
+`local.*` stand for the files of a Local folder: 3 s of the same steps at 16 kHz.
+
+```sh
+SRC="aevalsrc=0.5*sin(2*PI*200*(1+floor(t))*t):s=16000:d=3"
+ffmpeg -f lavfi -i "$SRC" -b:a 32k local.mp3      # with tags and a cover
+ffmpeg -f lavfi -i "$SRC" -c:a flac local.flac
+ffmpeg -f lavfi -i "$SRC" -c:a aac -b:a 32k local.m4a
+ffmpeg -f lavfi -i "$SRC" -c:a alac local-alac.m4a
+ffmpeg -f lavfi -i "$SRC" -c:a pcm_s16le local.wav
+```

@@ -40,7 +40,7 @@ dirs = "7.0.0"
 base64 = "0.23.1"
 percent-encoding = "2.3.2"
 tauri-plugin-updater = "2"
-symphonia = { version = "0.6.1", default-features = false, features = ["mkv", "isomp4", "aac"] }
+symphonia = { version = "0.6.1", default-features = false, features = ["mkv", "isomp4", "aac", "alac", "mp3", "flac", "wav", "pcm"] }
 symphonia-adapter-libopus = "0.3.0"
 cpal = "0.18.2"
 rubato = "5.1.1"
@@ -58,6 +58,8 @@ tokio-rustls = "0.26"
 mdns-sd = "0.23.1"
 roxmltree = "0.21.3"
 lindera = { version = "7.4.2", default-features = false, features = ["embed-ipadic"] }
+lofty = "0.26"
+notify = "8"
 
 # The native engine's DSP runs on a real-time thread; unoptimised it can barely keep up.
 [profile.dev.package.kumo]

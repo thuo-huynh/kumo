@@ -15,6 +15,7 @@ import { QueuePanel } from "./components/QueuePanel";
 import { RemoteBanner } from "./components/Remote";
 import { Sidebar } from "./components/Sidebar";
 import { SourceDialog } from "./components/SourceDialog";
+import { TagEditor } from "./components/TagEditor";
 import { Welcome } from "./components/Welcome";
 import { Skeleton } from "./components/PageState";
 import { useAccentFromCover } from "./lib/accent";
@@ -22,6 +23,7 @@ import i18n from "./lib/i18n";
 import "./lib/i18nCast";
 import "./lib/i18nContent";
 import "./lib/i18nData";
+import "./lib/i18nLocal";
 import "./lib/i18nDownloads";
 import "./lib/i18nSound";
 import "./lib/i18nPremium";
@@ -90,6 +92,7 @@ export function Shell() {
       <AddToPlaylistDialog />
       <SourceDialog />
       <CreditsDialog />
+      <TagEditor />
       <CommandPalette />
       <Welcome />
       <PrivateBadge />
@@ -121,6 +124,7 @@ export const routes: RouteObject[] = [
       { path: "album/:browseId", lazy: page(() => import("./pages/Album")) },
       { path: "artist/:channelId", lazy: page(() => import("./pages/Artist")) },
       { path: "playlist/:playlistId", lazy: page(() => import("./pages/CatalogPlaylist")) },
+      { path: "local", lazy: page(() => import("./pages/Local")) },
       { path: "library", lazy: page(() => import("./pages/Library")) },
       { path: "library/import", lazy: page(() => import("./pages/Import")) },
       { path: "library/playlist/:id", lazy: page(() => import("./pages/LibraryPlaylist")) },

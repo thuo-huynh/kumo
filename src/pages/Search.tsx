@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 import { useSearchParams } from "react-router";
 import { api, toApiError, type CatalogItem, type SearchFilter, type SearchResults } from "../lib/api";
 import { Recognize } from "../components/Recognize";
+import { localApi } from "../lib/local";
 import { Card, Grid } from "../components/Card";
 import { Empty, ErrorState, Skeleton } from "../components/PageState";
 import { TrackList } from "../components/TrackList";
@@ -42,6 +43,19 @@ function Results({ results, tab }: { results: SearchResults; tab: SearchFilter |
           ),
       )}
     </>
+  );
+}
+
+/** What the user already has comes first, and is found without a network. */
+function Own({ query }: { query: string }) {
+  const { t } = useTranslation();
+  const own = useQuery({ queryKey: ["library", "search", query], queryFn: () => localApi.search(query) });
+  if (!own.data?.length) return null;
+  return (
+    <section className="mt-6" aria-label={t("local.own")}>
+      <h2 className="mb-2 font-display text-[22px] font-bold">{t("local.own")}</h2>
+      <TrackList tracks={own.data.slice(0, 10)} />
+    </section>
   );
 }
 
@@ -100,6 +114,7 @@ export default function Search() {
           ))}
         </Tabs.List>
         <Tabs.Content value={tab}>
+          {query.trim() !== "" && (tab === "all" || tab === "songs") && <Own query={query} />}
           {query.trim() === "" ? (
             <Empty text={t("search.hint")} />
           ) : search.isError ? (

@@ -373,7 +373,7 @@ async fn notify_track(
 #[cfg(windows)]
 async fn toast_cover(state: &AppState, url: &str) -> Result<std::path::PathBuf> {
     // Only the sizes in `SIZES` are served.
-    let bytes = state.covers.get(url, crate::covers::SIZES[2]).await?;
+    let bytes = crate::playback::cover(&state, url, crate::covers::SIZES[2]).await?;
     let path = state.data_dir.join("cache").join("toast.png");
     image::load_from_memory(&bytes)
         .and_then(|image| image.save(&path))
@@ -415,7 +415,7 @@ async fn accent_from_cover(
     if let Some(accent) = cached {
         return Ok(accent);
     }
-    let bytes = state.covers.get(&key.0, 120).await?;
+    let bytes = crate::playback::cover(&state, &key.0, 120).await?;
     let accent = accent::extract(&bytes, mode)?;
     state
         .accents
@@ -605,6 +605,9 @@ fn backup_restore(app: AppHandle, state: State<AppState>, data: Vec<u8>) -> Resu
     crate::engine::ipc::apply(&app);
     crate::engine::ipc::retune(&app);
     library_changed(&app);
+    if let Err(e) = crate::local_commands::folders_changed(&app) {
+        tracing::warn!("restored, but music folders are not watched: {e}");
+    }
     if let Err(e) = crate::desktop::apply(&app, &restored) {
         tracing::warn!("restored, but could not apply Windows settings: {e}");
     }
@@ -670,6 +673,12 @@ pub fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static 
         icon_accent,
         accent_from_cover,
         lyrics_get,
+        crate::local_commands::local_list,
+        crate::local_commands::local_add_folder,
+        crate::local_commands::local_remove_folder,
+        crate::local_commands::local_rescan,
+        crate::local_commands::local_edit,
+        crate::local_commands::library_search,
         crate::download_commands::downloads_list,
         crate::download_commands::downloads_offline,
         crate::download_commands::downloads_add,

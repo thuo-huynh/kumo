@@ -2,7 +2,7 @@ import { DropdownMenu } from "radix-ui";
 import { useTranslation } from "react-i18next";
 import { Link, useNavigate } from "react-router";
 import { toApiError, type Track } from "../lib/api";
-import { isYoutube } from "../lib/origin";
+import { isYoutube, originOf } from "../lib/origin";
 import { canDownload, downloadsApi, needsNetwork, useDownloads } from "../lib/downloads";
 import { addBlock, artistKey } from "../lib/blocks";
 import { useLiked, useToggleLiked } from "../lib/queries";
@@ -107,6 +107,11 @@ export function TrackMenu({ track }: { track: Track }) {
           {isYoutube(track.videoId) && (
             <DropdownMenu.Item className={menuItem} onSelect={() => useUi.setState({ creditsTrack: track })}>
               {t("track.credits")}
+            </DropdownMenu.Item>
+          )}
+          {originOf(track.videoId) === "local" && (
+            <DropdownMenu.Item className={menuItem} onSelect={() => useUi.setState({ taggingId: track.videoId })}>
+              {t("local.edit")}
             </DropdownMenu.Item>
           )}
           <DropdownMenu.Item className={menuItem} onSelect={() => block("track", track.videoId, track.title, 30)}>

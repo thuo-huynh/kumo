@@ -23,6 +23,8 @@ pub mod import;
 mod import_commands;
 pub mod jam;
 pub mod library;
+pub mod local;
+mod local_commands;
 pub mod lyrics;
 pub mod model;
 pub mod netease;
@@ -138,7 +140,7 @@ async fn cover_response(app: tauri::AppHandle, uri: String) -> tauri::http::Resp
         .unwrap_or_default();
     let size = query.get("size").and_then(|s| s.parse().ok()).unwrap_or(0);
     let url = query.get("url").map(String::as_str).unwrap_or_default();
-    let result = app.state::<AppState>().covers.get(url, size).await;
+    let result = playback::cover(&app.state::<AppState>(), url, size).await;
     let builder = tauri::http::Response::builder().header("Access-Control-Allow-Origin", "*");
     match result {
         Ok(bytes) => {
@@ -260,6 +262,8 @@ pub fn run() {
             app.manage(discord::Presence::local());
             app.manage(download_commands::Wake::default());
             tauri::async_runtime::spawn(download_commands::work(app.handle().clone()));
+            app.manage(local_commands::Watching::default());
+            tauri::async_runtime::spawn(local_commands::keep_up(app.handle().clone()));
             app.manage(recognize::Listening::default());
             app.manage(engine::ipc::Handle::default());
             app.manage(data_commands::Analysing::default());

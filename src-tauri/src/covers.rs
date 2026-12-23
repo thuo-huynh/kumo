@@ -103,6 +103,39 @@ impl<F: Fetch> CoverCache<F> {
         Ok(bytes)
     }
 
+    /// A picture made on this computer, such as one out of a music file, at the wanted size.
+    /// `key` stands for the picture and changes when it does.
+    pub fn made(
+        &self,
+        key: &str,
+        size: u32,
+        make: impl FnOnce() -> Result<Vec<u8>>,
+    ) -> Result<Vec<u8>> {
+        if !SIZES.contains(&size) {
+            return Err(AppError::new(Code::InvalidInput, "Unsupported cover size"));
+        }
+        let path = self.dir.join(name(&format!("{key} {size}")));
+        if let Ok(bytes) = std::fs::read(&path) {
+            return Ok(bytes);
+        }
+        let broken = |e: image::ImageError| AppError::new(Code::Parse, e.to_string());
+        let mut bytes = Vec::new();
+        // JPEG has no transparency, so what is see-through is dropped.
+        image::load_from_memory(&make()?)
+            .map_err(broken)?
+            .thumbnail(size, size)
+            .to_rgb8()
+            .write_to(
+                &mut std::io::Cursor::new(&mut bytes),
+                image::ImageFormat::Jpeg,
+            )
+            .map_err(broken)?;
+        if std::fs::create_dir_all(&self.dir).is_ok() && std::fs::write(&path, &bytes).is_ok() {
+            evict(&self.dir, self.limit);
+        }
+        Ok(bytes)
+    }
+
     fn kept(&self, url: &str) -> PathBuf {
         self.kept.join(name(&sized(url, SIZES[3])))
     }
@@ -228,6 +261,19 @@ pub(crate) mod tests {
         assert_eq!(cache.get(URL, 60).await.unwrap(), PNG);
         cache.keep_only(&HashSet::new());
         assert!(cache.get(URL, 60).await.is_err());
+    }
+
+    #[test]
+    fn a_picture_from_a_file_is_made_small_once() {
+        let dir = tempfile::tempdir().unwrap();
+        let cache = CoverCache::new(dir.path().join("images"), 100_000, Fake::default());
+        let icon = || Ok(include_bytes!("../icons/128x128@2x.png").to_vec());
+        let small = cache.made("local:a?1", 60, icon).unwrap();
+        assert_eq!(image::load_from_memory(&small).unwrap().width(), 60);
+        let again = cache.made("local:a?1", 60, || panic!("made twice"));
+        assert_eq!(again.unwrap(), small);
+        assert!(cache.made("local:a?1", 61, icon).is_err());
+        assert!(cache.made("local:b?1", 60, || Ok(vec![1])).is_err());
     }
 
     #[tokio::test]

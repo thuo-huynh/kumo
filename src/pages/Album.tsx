@@ -10,8 +10,14 @@ import { ErrorState, Skeleton, StaleNotice } from "../components/PageState";
 import { PlayButtons, TrackList } from "../components/TrackList";
 import { RadioButton } from "../components/RadioButton";
 import { secondaryButton } from "../components/ui";
+import { isYoutube } from "../lib/origin";
+import { LocalAlbum } from "./Local";
 
 export default function Album() {
+  return isYoutube(useParams().browseId!) ? <CatalogAlbum /> : <LocalAlbum />;
+}
+
+function CatalogAlbum() {
   const { t } = useTranslation();
   const id = useParams().browseId!;
   const { data, loading, error, stale, retry } = useCatalog(catalogKeys.album(id), () => api.album(id));

@@ -11,7 +11,7 @@ use crate::downloads;
 use crate::engine::media::{FetchError, Part};
 use crate::error::{AppError, Code, Result};
 use crate::files::{self, Audio, OnDisk};
-use crate::origin::is_youtube;
+use crate::origin::{is_youtube, Origin};
 use crate::premium;
 use crate::remote::server;
 use crate::settings::Settings;
@@ -75,6 +75,10 @@ fn on_disk(state: &AppState, id: &str, source: &str) -> Result<Option<OnDisk>> {
 
 /// What is behind the address of `id`.
 pub fn open(state: &AppState, id: &str) -> Result<Option<Arc<dyn Audio>>> {
+    if Origin::of(id) == Origin::Local {
+        let file = state.library.local_path(id)?;
+        return Ok(file.map(|file| Arc::new(file) as Arc<dyn Audio>));
+    }
     let source = state.library.source_of(id)?;
     if let Some(file) = on_disk(state, id, &source)? {
         return Ok(Some(Arc::new(file)));
@@ -82,8 +86,43 @@ pub fn open(state: &AppState, id: &str) -> Result<Option<Arc<dyn Audio>>> {
     Ok(state.cache.reader(&source))
 }
 
+/// A stream from Kumo's own address.
+fn own(id: &str, mime_type: String) -> StreamInfo {
+    StreamInfo {
+        url: files::url(id),
+        mime_type,
+        bitrate: None,
+        max: None,
+    }
+}
+
+/// A cover at one of the sizes in `covers::SIZES`: from the web, or out of a local file.
+pub async fn cover(state: &AppState, url: &str, size: u32) -> Result<Vec<u8>> {
+    if Origin::of(url) != Origin::Local {
+        return state.covers.get(url, size).await;
+    }
+    let none = || AppError::new(Code::NotFound, "No picture");
+    let id = url.split('?').next().unwrap_or_default();
+    let file = state.library.local_path(id)?.ok_or_else(none)?;
+    state.covers.made(url, size, || {
+        crate::local::picture(&file.path)?.ok_or_else(none)
+    })
+}
+
 /// The one place an id becomes a stream (ADR-0019). `fresh` when the last one failed.
 pub async fn resolve(state: &AppState, id: &str, fresh: bool) -> Result<StreamInfo> {
+    if Origin::of(id) == Origin::Local {
+        let file = state
+            .library
+            .local_path(id)?
+            .ok_or_else(|| AppError::new(Code::NotFound, "The file is not here any more"))?;
+        let mut stream = own(id, file.mime);
+        // The WebView has no ALAC decoder; this tells the frontend to use the native engine.
+        if stream.mime_type.contains("alac") {
+            stream.url.push_str("?native");
+        }
+        return Ok(stream);
+    }
     if !is_youtube(id) {
         return Err(AppError::new(
             Code::NotFound,
@@ -93,12 +132,7 @@ pub async fn resolve(state: &AppState, id: &str, fresh: bool) -> Result<StreamIn
     let source = state.library.source_of(id)?;
     // A file that would not play is passed over.
     if let (false, Some(file)) = (fresh, on_disk(state, id, &source)?) {
-        return Ok(StreamInfo {
-            url: files::url(id),
-            mime_type: file.mime,
-            bitrate: None,
-            max: None,
-        });
+        return Ok(own(id, file.mime));
     }
     let settings = state.settings.get();
     let stream = state
