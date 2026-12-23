@@ -162,6 +162,7 @@ export interface Settings {
   notifyTrackChange: boolean;
   discordPresence: boolean;
   romanizeLyrics: boolean;
+  lyricsOrder: "lrclib" | "lrclibnetease" | "neteaselrclib";
   discordAppId: string;
   /** Ctrl+Alt+Space, → and ← while another app has focus. */
   globalHotkeys: boolean;
@@ -234,6 +235,7 @@ export const DEFAULT_SETTINGS: Settings = {
   notifyTrackChange: false,
   discordPresence: false,
   romanizeLyrics: false,
+  lyricsOrder: "lrclib",
   discordAppId: "",
   globalHotkeys: false,
   shortcuts: {},

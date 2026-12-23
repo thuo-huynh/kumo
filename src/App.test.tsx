@@ -327,6 +327,14 @@ describe("Library", () => {
 });
 
 describe("Settings", () => {
+  it("asks NetEase for lyrics only when it is chosen", async () => {
+    open("/settings");
+    const order = await screen.findByLabelText("Lyrics sources");
+    expect(order).toHaveValue("lrclib");
+    fireEvent.change(order, { target: { value: "neteaselrclib" } });
+    await vi.waitFor(() => expect(useSettings.getState().lyricsOrder).toBe("neteaselrclib"));
+  });
+
   it("applies language and Theme at once and saves them", async () => {
     open("/settings");
     fireEvent.click(await screen.findByRole("radio", { name: "Light" }));

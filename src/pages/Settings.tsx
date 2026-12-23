@@ -59,6 +59,30 @@ function Choice<K extends "language" | "theme" | "accentMode" | "audioEngine">({
   );
 }
 
+const ORDERS = ["lrclib", "lrclibnetease", "neteaselrclib"] as const;
+
+function LyricsOrder() {
+  const { t } = useTranslation();
+  const order = useSettings((s) => s.lyricsOrder);
+  return (
+    <div className="mt-3 max-w-xl">
+      <p className="text-[13px] text-fg-tertiary">{t("lyricsOrder.about")}</p>
+      <select
+        aria-label={t("lyricsOrder.title")}
+        className="mt-3 h-9 rounded-control border border-hairline-control bg-bg-base px-2 text-[13px]"
+        value={order}
+        onChange={(e) => void updateSettings({ lyricsOrder: e.target.value as Model["lyricsOrder"] })}
+      >
+        {ORDERS.map((value) => (
+          <option key={value} value={value}>
+            {t(`lyricsOrder.${value}`)}
+          </option>
+        ))}
+      </select>
+    </div>
+  );
+}
+
 function DiscordSettings() {
   const { t } = useTranslation();
   const on = useSettings((s) => s.discordPresence);
@@ -272,6 +296,8 @@ export default function Settings() {
       <Premium />
       <Group title="ListenBrainz" />
       <Scrobbling />
+      <Group title={t("lyricsOrder.title")} />
+      <LyricsOrder />
       <Group title="Discord" />
       <DiscordSettings />
       <Group title={t("remote.title")} />

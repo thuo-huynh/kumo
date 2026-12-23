@@ -22,6 +22,7 @@ pub mod jam;
 pub mod library;
 pub mod lyrics;
 pub mod model;
+pub mod netease;
 pub mod origin;
 pub mod output;
 pub mod premium;

@@ -11,6 +11,10 @@ const vi = {
     choice: "Bài thay cho {{title}}", skip: "Bỏ qua", name: "Tên playlist", save_one: "Lưu {{count}} bài", save_other: "Lưu {{count}} bài",
     discard: "Huỷ lần nhập này", saved: "Đã lưu {{name}}",
   },
+  lyricsOrder: {
+    title: "Nguồn lời bài hát", about: "Bản có lời theo từng từ được ưu tiên, sau đó tới thứ tự này. NetEase là dịch vụ ở Trung Quốc; bật lên thì nó thấy tên bài và nghệ sĩ bạn mở lời.",
+    lrclib: "Chỉ LRCLIB", lrclibnetease: "LRCLIB, rồi NetEase", neteaselrclib: "NetEase, rồi LRCLIB",
+  },
   recognize: {
     open: "Nhận diện bài đang phát", title: "Bài gì đang phát?",
     about: "Kumo chỉ ghi âm khi bạn bấm một nút dưới đây, tối đa 12 giây. Bản ghi không lưu lại và không gửi đi; chỉ dấu vân tay âm thanh được gửi tới Shazam.",
@@ -46,6 +50,10 @@ const en: typeof vi = {
     unsure: "Not sure ({{count}})", missing: "Not found ({{count}})", sure: "Matched ({{count}})", none: "No Tracks in this group.",
     choice: "Track for {{title}}", skip: "Leave out", name: "Playlist name", save_one: "Save {{count}} Track", save_other: "Save {{count}} Tracks",
     discard: "Discard this import", saved: "Saved {{name}}",
+  },
+  lyricsOrder: {
+    title: "Lyrics sources", about: "Lyrics timed word by word come first, then this order. NetEase is a service in China; when on, it sees the title and Artist of songs whose lyrics you open.",
+    lrclib: "LRCLIB only", lrclibnetease: "LRCLIB, then NetEase", neteaselrclib: "NetEase, then LRCLIB",
   },
   recognize: {
     open: "Recognize what is playing", title: "What song is this?",

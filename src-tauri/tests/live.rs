@@ -161,7 +161,7 @@ async fn discography_and_a_single_video() {
 async fn lyrics_from_lrclib() {
     let source = Lrclib(reqwest::Client::new());
     let found = source
-        .search("Instant Crush", "Daft Punk")
+        .search("Instant Crush", "Daft Punk", 337)
         .await
         .expect("search");
     println!("{} records", found.len());
@@ -285,7 +285,7 @@ async fn video_streams_without_sound() {
 }
 
 /// `KUMO_SONG` is a file of raw mono 32-bit floats at 16 kHz:
-/// `ffmpeg -i song.m4a -t 10 -ac 1 -ar 16000 -f f32le song.raw`.
+/// `ffmpeg -i song.m4a -t 10 -ac 1 -ar 16000 -f f32le song.raw`. `KUMO_RATE` for another rate.
 #[tokio::test]
 #[ignore = "needs network access to Shazam and a recording"]
 async fn shazam_names_a_recording() {
@@ -296,8 +296,22 @@ async fn shazam_names_a_recording() {
         .chunks_exact(4)
         .map(|b| f32::from_le_bytes(b.try_into().unwrap()))
         .collect();
-    let print = print_of(&samples, 16_000).unwrap();
+    let rate = std::env::var("KUMO_RATE").map_or(16_000, |r| r.parse().unwrap());
+    let print = print_of(&samples, rate).unwrap();
     let song = Shazam(reqwest::Client::new()).ask(&print).await.unwrap();
     println!("{song:?}");
     assert!(song.is_some());
+}
+
+#[tokio::test]
+#[ignore = "needs network access to NetEase"]
+async fn words_from_netease() {
+    use kumo_lib::netease::NetEase;
+    let source = NetEase(reqwest::Client::new());
+    let found = source.search("Hello", "Adele", 295).await.unwrap();
+    let worded = found.iter().find(|r| r.has_word_sync).expect("words");
+    let lines = parse_lrc(worded.synced_lyrics.as_deref().unwrap());
+    println!("{} records; {:?}", found.len(), lines[3]);
+    assert!(lines.iter().any(|l| l.words.len() > 3));
+    assert!(source.get(worded.id).await.unwrap().has_word_sync);
 }

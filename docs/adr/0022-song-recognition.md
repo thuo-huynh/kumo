@@ -25,4 +25,8 @@ Người dùng bấm nút, Kumo nghe micro hoặc tiếng của máy rồi hỏi
 
 Hỏi sau 4, 8 rồi 12 giây, dừng ngay khi có kết quả. Tiếng của máy dùng WASAPI loopback qua cpal, nên chỉ có trên Windows.
 
-**Status**: accepted (chờ thử với máy chủ thật và trên Windows)
+## Đã thử
+
+Ngày 2026-12-23, máy chủ Shazam thật nhận đúng 4/4 đoạn nghe thử 8 giây (Hello, Nơi Này Có Anh, Bohemian Rhapsody, Idol). Một đoạn thu ở 48 kHz, trộn thêm tiếng ồn, cũng nhận đúng. Đây là file nhạc, không phải thu qua micro.
+
+**Status**: accepted (chờ thử micro và tiếng của máy trên Windows)

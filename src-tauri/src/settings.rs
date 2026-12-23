@@ -39,6 +39,16 @@ pub enum AudioEngine {
     Native,
 }
 
+/// Where lyrics are looked for, in order. NetEase only when asked for: it learns the titles.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum LyricsOrder {
+    #[default]
+    Lrclib,
+    LrclibNetease,
+    NeteaseLrclib,
+}
+
 /// Equalizer gains the user saved under a name.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct EqPreset {
@@ -108,6 +118,7 @@ pub struct Settings {
     pub max_quality: bool,
     /// Show Latin letters under lyrics in other scripts.
     pub romanize_lyrics: bool,
+    pub lyrics_order: LyricsOrder,
     /// Show what is playing on the user's Discord status.
     pub discord_presence: bool,
     /// The Discord application that status is shown under.

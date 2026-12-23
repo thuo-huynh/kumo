@@ -11,11 +11,14 @@ use crate::discord;
 use crate::error::{AppError, Code, Result};
 use crate::export;
 use crate::library::{Block, Playlist, PlaylistPage};
+use crate::lyrics::LyricsSource;
 use crate::lyrics::{self, Candidate, Lyrics};
 use crate::model::*;
+use crate::netease::NetEase;
 use crate::origin::is_youtube;
 use crate::publish;
 use crate::romanize;
+use crate::settings::LyricsOrder;
 use crate::settings::Settings;
 use crate::sponsor::{self, Segment};
 use crate::stream::StreamInfo;
@@ -406,10 +409,21 @@ async fn accent_from_cover(
     Ok(accent)
 }
 
+/// The lyrics services in the user's order.
+fn sources(state: &AppState) -> Vec<Box<dyn LyricsSource>> {
+    let lrclib = || Box::new(lyrics::Lrclib(state.lyrics.0.clone())) as Box<dyn LyricsSource>;
+    let netease = || Box::new(NetEase(state.lyrics.0.clone())) as Box<dyn LyricsSource>;
+    match state.settings.get().lyrics_order {
+        LyricsOrder::Lrclib => vec![lrclib()],
+        LyricsOrder::LrclibNetease => vec![lrclib(), netease()],
+        LyricsOrder::NeteaseLrclib => vec![netease(), lrclib()],
+    }
+}
+
 #[tauri::command]
 async fn lyrics_get(state: State<'_, AppState>, track: Track) -> Result<Lyrics> {
     required(&track.video_id, "videoId")?;
-    lyrics::load(&state.lyrics, &state.library, &track).await
+    lyrics::load(&sources(&state), &state.library, &track).await
 }
 
 /// Lines in Latin letters; reading the dictionary is kept off the async threads.
@@ -433,13 +447,19 @@ async fn lyrics_publish(state: State<'_, AppState>, track: Track) -> Result<()> 
 
 #[tauri::command]
 async fn lyrics_candidates(state: State<'_, AppState>, track: Track) -> Result<Vec<Candidate>> {
-    lyrics::candidates(&state.lyrics, &track).await
+    lyrics::candidates(&sources(&state), &track).await
 }
 
 #[tauri::command]
 async fn lyrics_choose(state: State<'_, AppState>, video_id: String, id: i64) -> Result<()> {
     let video_id = required(&video_id, "videoId")?;
-    lyrics::choose(&state.lyrics, &state.library, video_id, id).await
+    let netease = NetEase(state.lyrics.0.clone());
+    let source: &dyn LyricsSource = if NetEase::owns(id) {
+        &netease
+    } else {
+        &state.lyrics
+    };
+    lyrics::choose(source, &state.library, video_id, id).await
 }
 
 #[tauri::command]

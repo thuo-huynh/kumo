@@ -10,7 +10,7 @@ use crate::model::Track;
 /// Longest `.lrc` file accepted.
 const MAX_LRC: usize = 200 * 1024;
 /// A record this far from the Track's duration is another recording.
-const MAX_DRIFT_SEC: f64 = 10.0;
+pub(crate) const MAX_DRIFT_SEC: f64 = 10.0;
 /// Words timed on another cut are worse than lines timed on this one.
 const WORD_DRIFT_SEC: f64 = 2.0;
 
@@ -39,7 +39,8 @@ pub struct Record {
 
 #[async_trait]
 pub trait LyricsSource: Send + Sync {
-    async fn search(&self, title: &str, artist: &str) -> Result<Vec<Record>>;
+    /// `seconds` is the Track's length, 0 when it is not known.
+    async fn search(&self, title: &str, artist: &str, seconds: u32) -> Result<Vec<Record>>;
     async fn get(&self, id: i64) -> Result<Record>;
 }
 
@@ -74,7 +75,7 @@ fn endpoint(path: &str) -> url::Url {
 
 #[async_trait]
 impl LyricsSource for Lrclib {
-    async fn search(&self, title: &str, artist: &str) -> Result<Vec<Record>> {
+    async fn search(&self, title: &str, artist: &str, _: u32) -> Result<Vec<Record>> {
         let mut url = endpoint("search");
         url.query_pairs_mut()
             .append_pair("track_name", title)
@@ -333,24 +334,52 @@ pub fn pick(records: Vec<Record>, duration_sec: u32) -> Option<Record> {
 }
 
 /// "Song (Remastered) [Live]" is searched again as "Song".
-fn bare_title(title: &str) -> &str {
+pub(crate) fn bare_title(title: &str) -> &str {
     title
         .find(['(', '['])
         .map_or(title, |at| title[..at].trim())
 }
 
-async fn search(source: &impl LyricsSource, track: &Track) -> Result<Vec<Record>> {
+async fn search(source: &dyn LyricsSource, track: &Track) -> Result<Vec<Record>> {
     let artist = track
         .artists
         .first()
         .map(String::as_str)
         .unwrap_or_default();
-    let found = source.search(&track.title, artist).await?;
+    let seconds = track.duration_sec;
+    let found = source.search(&track.title, artist, seconds).await?;
     let bare = bare_title(&track.title);
     if !found.is_empty() || bare.is_empty() || bare == track.title {
         return Ok(found);
     }
-    source.search(bare, artist).await
+    source.search(bare, artist, seconds).await
+}
+
+/// The first source with timed words wins, else the first with timed lines, else any words.
+/// A source that fails matters only when no other one knows the Track.
+async fn best(sources: &[Box<dyn LyricsSource>], track: &Track) -> Result<Option<Record>> {
+    let rank = |r: &Record| (!r.has_word_sync, !filled(&r.synced_lyrics));
+    let mut best: Option<Record> = None;
+    let mut failed = None;
+    for source in sources {
+        match search(source.as_ref(), track).await {
+            Ok(found) => {
+                if let Some(record) = pick(found, track.duration_sec) {
+                    if best.as_ref().is_none_or(|b| rank(&record) < rank(b)) {
+                        best = Some(record);
+                    }
+                }
+            }
+            Err(e) => failed = failed.or(Some(e)),
+        }
+        if best.as_ref().is_some_and(|b| b.has_word_sync) {
+            break;
+        }
+    }
+    match (best, failed) {
+        (None, Some(e)) => Err(e),
+        (best, _) => Ok(best),
+    }
 }
 
 fn show(stored: &StoredLyrics) -> Lyrics {
@@ -393,7 +422,7 @@ fn has_content(s: &StoredLyrics) -> bool {
 /// The saved lyrics, else the best match from the source. "Nothing found" is not saved,
 /// so a later visit asks again.
 pub async fn load(
-    source: &impl LyricsSource,
+    sources: &[Box<dyn LyricsSource>],
     library: &LibraryRepo,
     track: &Track,
 ) -> Result<Lyrics> {
@@ -401,16 +430,29 @@ pub async fn load(
     if stored.disabled || has_content(&stored) {
         return Ok(show(&stored));
     }
-    if let Some(record) = pick(search(source, track).await?, track.duration_sec) {
+    if let Some(record) = best(sources, track).await? {
         keep(&mut stored, record);
         library.save_lyrics(&track.video_id, &stored)?;
     }
     Ok(show(&stored))
 }
 
-pub async fn candidates(source: &impl LyricsSource, track: &Track) -> Result<Vec<Candidate>> {
-    Ok(search(source, track)
-        .await?
+pub async fn candidates(
+    sources: &[Box<dyn LyricsSource>],
+    track: &Track,
+) -> Result<Vec<Candidate>> {
+    let mut found = Vec::new();
+    let mut failed = None;
+    for source in sources {
+        match search(source.as_ref(), track).await {
+            Ok(records) => found.extend(records),
+            Err(e) => failed = failed.or(Some(e)),
+        }
+    }
+    if let (true, Some(e)) = (found.is_empty(), failed) {
+        return Err(e);
+    }
+    Ok(found
         .into_iter()
         .filter(|r| filled(&r.synced_lyrics) || filled(&r.plain_lyrics))
         .map(|r| Candidate {
@@ -436,7 +478,7 @@ fn update(
 }
 
 pub async fn choose(
-    source: &impl LyricsSource,
+    source: &dyn LyricsSource,
     library: &LibraryRepo,
     video_id: &str,
     id: i64,
@@ -474,14 +516,16 @@ pub fn set_disabled(library: &LibraryRepo, video_id: &str, disabled: bool) -> Re
 mod tests {
     use super::*;
     use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::Arc;
 
     const FIXTURE: &str = include_str!("../tests/fixtures/lrclib/search.json");
 
-    struct Fake(AtomicUsize);
+    #[derive(Clone, Default)]
+    struct Fake(Arc<AtomicUsize>);
 
     #[async_trait]
     impl LyricsSource for Fake {
-        async fn search(&self, title: &str, _artist: &str) -> Result<Vec<Record>> {
+        async fn search(&self, title: &str, _: &str, _: u32) -> Result<Vec<Record>> {
             self.0.fetch_add(1, Ordering::SeqCst);
             if title.contains('(') {
                 return Ok(Vec::new());
@@ -566,6 +610,48 @@ mod tests {
         assert_eq!(shown.lines[0].words[0].time_ms, 1005);
     }
 
+    /// Answers every search with these, or fails.
+    struct Fixed(Option<Vec<Record>>);
+
+    #[async_trait]
+    impl LyricsSource for Fixed {
+        async fn search(&self, _: &str, _: &str, _: u32) -> Result<Vec<Record>> {
+            self.0
+                .clone()
+                .ok_or_else(|| AppError::new(Code::Network, "down"))
+        }
+
+        async fn get(&self, _: i64) -> Result<Record> {
+            Err(AppError::new(Code::NotFound, "gone"))
+        }
+    }
+
+    #[tokio::test]
+    async fn sources_are_asked_in_order_and_timed_words_win() {
+        let all: Vec<Record> = serde_json::from_str(FIXTURE).unwrap();
+        let sources = |answers: Vec<Option<Vec<Record>>>| -> Vec<Box<dyn LyricsSource>> {
+            answers
+                .into_iter()
+                .map(|a| Box::new(Fixed(a)) as Box<dyn LyricsSource>)
+                .collect()
+        };
+        let song = track("Song");
+        let words = Some(vec![worded(200.0)]);
+        let id = |r: Option<Record>| r.map(|r| r.id);
+        let lines = Some(all.clone());
+        let found = best(&sources(vec![lines.clone(), words]), &song).await;
+        assert_eq!(id(found.unwrap()), Some(9));
+        let mut other = all[1].clone();
+        other.id = 20;
+        let found = best(&sources(vec![lines.clone(), Some(vec![other])]), &song).await;
+        assert_eq!(id(found.unwrap()), Some(2));
+        let found = best(&sources(vec![None, lines]), &song).await;
+        assert_eq!(id(found.unwrap()), Some(2));
+        assert!(best(&sources(vec![None, Some(vec![])]), &song)
+            .await
+            .is_err());
+    }
+
     #[test]
     fn a_broken_lyricsfile_falls_back_to_lines() {
         let mut record = worded(200.0);
@@ -584,15 +670,16 @@ mod tests {
     #[tokio::test]
     async fn picks_synced_close_to_the_duration_then_remembers_it() {
         let (_dir, library) = repo();
-        let source = Fake(AtomicUsize::new(0));
-        let first = load(&source, &library, &track("Song (Live)"))
+        let source = Fake::default();
+        let sources: Vec<Box<dyn LyricsSource>> = vec![Box::new(source.clone())];
+        let first = load(&sources, &library, &track("Song (Live)"))
             .await
             .unwrap();
         assert_eq!(first.status, Status::Synced);
         assert_eq!(first.lines[0].text, "Right one");
         assert_eq!(source.0.load(Ordering::SeqCst), 2);
         set_offset(&library, "v", 500).unwrap();
-        let again = load(&source, &library, &track("Song (Live)"))
+        let again = load(&sources, &library, &track("Song (Live)"))
             .await
             .unwrap();
         assert_eq!(again.offset_ms, 500);
@@ -602,18 +689,19 @@ mod tests {
     #[tokio::test]
     async fn choose_import_and_disable() {
         let (_dir, library) = repo();
-        let source = Fake(AtomicUsize::new(0));
-        let list = candidates(&source, &track("Song")).await.unwrap();
+        let source = Fake::default();
+        let sources: Vec<Box<dyn LyricsSource>> = vec![Box::new(source.clone())];
+        let list = candidates(&sources, &track("Song")).await.unwrap();
         assert_eq!(list.len(), 3);
         choose(&source, &library, "v", 3).await.unwrap();
-        let chosen = load(&source, &library, &track("Song")).await.unwrap();
+        let chosen = load(&sources, &library, &track("Song")).await.unwrap();
         assert_eq!(chosen.status, Status::Plain);
         assert!(import(&library, "v", "no timestamps").is_err());
         import(&library, "v", "[00:02.00]Mine").unwrap();
-        let mine = load(&source, &library, &track("Song")).await.unwrap();
+        let mine = load(&sources, &library, &track("Song")).await.unwrap();
         assert_eq!(mine.lines[0].text, "Mine");
         set_disabled(&library, "v", true).unwrap();
-        let off = load(&source, &library, &track("Song")).await.unwrap();
+        let off = load(&sources, &library, &track("Song")).await.unwrap();
         assert_eq!(off.status, Status::Disabled);
         assert!(off.lines.is_empty());
     }
