@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { api, toApiError } from "../lib/api";
 import { toast } from "../stores/ui";
-import { primaryButton, secondaryButton } from "./ui";
+import { primaryButton, Row, smallButton } from "./ui";
 
 export function Updates() {
   const { t } = useTranslation();
@@ -27,18 +27,16 @@ export function Updates() {
     });
 
   return (
-    <div className="my-3 flex items-center gap-3">
-      <button type="button" className={secondaryButton} disabled={busy} onClick={() => void check()}>
-        {t("update.check")}
-      </button>
-      {version && (
-        <>
-          <span>{t("update.available", { version })}</span>
-          <button type="button" className={primaryButton} disabled={busy} onClick={() => void run(api.installUpdate)}>
-            {t("update.install")}
-          </button>
-        </>
+    <Row title={version ? t("update.available", { version }) : t("update.check")}>
+      {version ? (
+        <button type="button" className={primaryButton} disabled={busy} onClick={() => void run(api.installUpdate)}>
+          {t("update.install")}
+        </button>
+      ) : (
+        <button type="button" className={smallButton} disabled={busy} onClick={() => void check()}>
+          {t("update.look")}
+        </button>
       )}
-    </div>
+    </Row>
   );
 }

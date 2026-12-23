@@ -2,6 +2,8 @@
 
 use serde::Deserialize;
 
+use super::loudness::Level;
+
 #[derive(Debug, Clone, Default, PartialEq, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Sound {
@@ -9,6 +11,7 @@ pub struct Sound {
     pub eq: [f32; 10],
     /// Volume normalization.
     pub normalize: bool,
+    pub loudness: Level,
     /// Cut long pauses short.
     pub trim_silence: bool,
     /// Even out voices.

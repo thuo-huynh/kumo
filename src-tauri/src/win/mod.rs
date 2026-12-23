@@ -5,4 +5,5 @@ pub mod dpapi;
 pub mod exclusive;
 pub mod smtc;
 pub mod taskbar;
+pub mod theme;
 pub mod toast;

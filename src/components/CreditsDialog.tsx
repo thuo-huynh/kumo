@@ -1,33 +1,38 @@
 /** Who made a Track, as its label told YouTube. */
 import { useQuery } from "@tanstack/react-query";
-import { Dialog } from "radix-ui";
 import { useTranslation } from "react-i18next";
 import { api, toApiError, type Track } from "../lib/api";
 import { useUi } from "../stores/ui";
-import { Empty, ErrorState, Skeleton } from "./PageState";
-import { dialogContent, dialogOverlay } from "./ui";
+import { ErrorState, Skeleton } from "./PageState";
+import { caps, Modal } from "./ui";
 
 function Details({ track }: { track: Track }) {
   const { t } = useTranslation();
   const credits = useQuery({ queryKey: ["credits", track.videoId], queryFn: () => api.credits(track.videoId) });
   if (credits.isPending) return <Skeleton />;
-  if (credits.error)
-    return <ErrorState error={toApiError(credits.error)} retry={() => void credits.refetch()} />;
+  if (credits.error) return <ErrorState error={toApiError(credits.error)} retry={() => void credits.refetch()} />;
   const data = credits.data;
-  if (!data) return <Empty text={t("credits.none")} />;
+  if (!data) return <p className="text-fg-secondary">{t("credits.none")}</p>;
+  // A role with several people is one line.
+  const roles = new Map<string, string[]>();
+  for (const { role, name } of data.people) roles.set(role, [...(roles.get(role) ?? []), name]);
+  const rows = [
+    ...[...roles].map(([role, names]) => [role, names.join(", ")]),
+    [t("creditsPage.label"), data.label],
+    [t("creditsPage.released"), data.released],
+  ].filter(([, value]) => value);
   return (
-    <div className="mt-3 max-h-96 overflow-y-auto select-text">
+    <div className="select-text">
       <dl>
-        {data.people.map((person, i) => (
-          <div key={i} className="mb-2">
-            <dt className="text-[13px] text-fg-tertiary">{person.role}</dt>
-            <dd>{person.name}</dd>
+        {rows.map(([name, value]) => (
+          <div key={name} className="flex items-baseline gap-4 border-b border-hairline-subtle py-3">
+            <dt className={`w-[36%] shrink-0 ${caps}`}>{name}</dt>
+            <dd className="min-w-0 flex-1 font-semibold wrap-anywhere">{value}</dd>
           </div>
         ))}
       </dl>
-      <p className="mt-3 text-[13px] text-fg-tertiary">
-        {[data.label, data.released, data.copyright].filter(Boolean).join(" · ")}
-      </p>
+      {data.copyright && <p className="mt-4 text-[14px] text-fg-secondary">{data.copyright}</p>}
+      <p className={`mt-4 ${caps}`}>{t("creditsPage.source")}</p>
     </div>
   );
 }
@@ -36,16 +41,8 @@ export function CreditsDialog() {
   const { t } = useTranslation();
   const track = useUi((s) => s.creditsTrack);
   return (
-    <Dialog.Root open={!!track} onOpenChange={(open) => !open && useUi.setState({ creditsTrack: null })}>
-      <Dialog.Portal>
-        <Dialog.Overlay className={dialogOverlay} />
-        <Dialog.Content className={dialogContent} aria-describedby={undefined}>
-          <Dialog.Title className="font-display text-[18px] font-bold">
-            {t("credits.title", { title: track?.title })}
-          </Dialog.Title>
-          {track && <Details track={track} />}
-        </Dialog.Content>
-      </Dialog.Portal>
-    </Dialog.Root>
+    <Modal open={!!track} onClose={() => useUi.setState({ creditsTrack: null })} title={t("creditsPage.title")} about={track && [track.title, track.artists.join(", ")].filter(Boolean).join(" · ")}>
+      {track && <Details track={track} />}
+    </Modal>
   );
 }

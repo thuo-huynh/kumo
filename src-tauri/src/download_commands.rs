@@ -241,6 +241,7 @@ pub fn downloads_clear(app: AppHandle, state: State<AppState>) -> Result<()> {
 pub struct Usage {
     downloads: u64,
     cache: u64,
+    covers: u64,
     dir: PathBuf,
 }
 
@@ -249,6 +250,7 @@ pub fn downloads_usage(state: State<AppState>) -> Result<Usage> {
     Ok(Usage {
         downloads: state.library.downloaded_bytes()?,
         cache: state.library.cached_bytes()?,
+        covers: state.covers.bytes(),
         dir: download_dir(&state),
     })
 }

@@ -3,7 +3,7 @@ use tauri::State;
 use super::source::{Category, Seed, Suggestions};
 use super::Listener;
 use crate::error::Result;
-use crate::model::Track;
+use crate::model::{HomeShelf, Track};
 use crate::AppState;
 
 fn listener(state: &AppState) -> Result<Listener> {
@@ -47,6 +47,14 @@ pub async fn radio_enhance(
 #[tauri::command]
 pub async fn radio_categories(state: State<'_, AppState>) -> Result<Vec<Category>> {
     state.catalog.source().categories().await
+}
+
+#[tauri::command]
+pub async fn catalog_category(
+    state: State<'_, AppState>,
+    params: String,
+) -> Result<Vec<HomeShelf>> {
+    state.catalog.source().category(&params).await
 }
 
 /// Forgets the learned taste; the Listening history stays.

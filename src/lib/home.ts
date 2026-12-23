@@ -2,34 +2,70 @@ import type { CatalogItem, HomeShelf } from "./api";
 import { updateSettings, useSettings } from "../stores/settings";
 
 export interface HomeLayout {
+  /** Shelves by title, Kumo's own sections by key. */
   hidden: string[];
-  /** Shelf titles in the order wanted; shelves not listed keep the Catalog's order after them. */
+  /** In the order wanted. What is not listed keeps its usual place. */
   order: string[];
   pins: CatalogItem[];
+  /** Sections that start off, and were turned on. */
+  shown?: string[];
 }
 
 export const EMPTY_HOME: HomeLayout = { hidden: [], order: [], pins: [] };
+
+/** Kumo's own sections, in the order they start in. The other shelves come after them. */
+export const SECTIONS = ["daylist", "quick", "albums", "continue", "pinned", "upcoming"].map((name) => `kumo:${name}`);
+/** Off until asked for: it sends the names of Followed artists out. */
+export const UPCOMING = "kumo:upcoming";
+const OFF_AT_FIRST = [UPCOMING];
 
 export const useHomeLayout = () => useSettings((s) => s.home) ?? EMPTY_HOME;
 
 const layout = () => useSettings.getState().home ?? EMPTY_HOME;
 const save = (change: Partial<HomeLayout>) => updateSettings({ home: { ...layout(), ...change } });
 
-export function arrange(shelves: HomeShelf[], order: string[]): HomeShelf[] {
-  const rank = (title: string) => (order.includes(title) ? order.indexOf(title) : order.length);
-  return [...shelves].sort((a, b) => rank(a.title) - rank(b.title));
+/** Sections new to a saved order go where they start, the rest after what was ordered. */
+export function arrange(keys: string[], order: string[]): string[] {
+  const placed = [...new Set(order)].filter((key) => keys.includes(key));
+  for (const key of keys) {
+    if (placed.includes(key)) continue;
+    const at = SECTIONS.indexOf(key);
+    if (at < 0) {
+      placed.push(key);
+      continue;
+    }
+    const before = SECTIONS.slice(0, at).findLast((other) => placed.includes(other));
+    placed.splice(before ? placed.indexOf(before) + 1 : 0, 0, key);
+  }
+  return placed;
 }
 
-export const toggleHidden = (title: string) => {
-  const { hidden } = layout();
-  return save({ hidden: hidden.includes(title) ? hidden.filter((t) => t !== title) : [...hidden, title] });
-};
+/** The first shelf of a kind leads the page, unless the user has put it somewhere or away. */
+export function promote(shelves: HomeShelf[], type: "track" | "album", { order, hidden }: HomeLayout): HomeShelf | undefined {
+  return shelves.find((s) => s.items.length > 0 && s.items.every((i) => i.type === type) && !order.includes(s.title) && !hidden.includes(s.title));
+}
 
-export const moveShelf = (titles: string[], from: number, to: number) => {
-  const order = [...titles];
+export const isHidden = (key: string, { hidden, shown }: HomeLayout) =>
+  OFF_AT_FIRST.includes(key) ? !shown?.includes(key) : hidden.includes(key);
+
+const toggled = (list: string[], key: string) => (list.includes(key) ? list.filter((k) => k !== key) : [...list, key]);
+
+export const toggleHidden = (key: string) =>
+  save(OFF_AT_FIRST.includes(key) ? { shown: toggled(layout().shown ?? [], key) } : { hidden: toggled(layout().hidden, key) });
+
+export const moveShelf = (keys: string[], from: number, to: number) => {
+  const order = [...keys];
   order.splice(to, 0, ...order.splice(from, 1));
+  // Shelves that are not there now, as without a network, keep their place too.
+  const before = layout().order;
+  before.forEach((key, i) => {
+    if (!order.includes(key)) order.splice(i ? order.indexOf(before[i - 1]) + 1 : 0, 0, key);
+  });
   return save({ order });
 };
+
+/** Pins stay: they were chosen one by one. */
+export const resetHome = () => save({ hidden: [], order: [], shown: [] });
 
 export const itemId = (item: CatalogItem) =>
   item.type === "track" ? item.videoId : item.type === "album" ? item.browseId : item.type === "artist" ? item.channelId : item.playlistId;

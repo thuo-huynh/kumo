@@ -100,6 +100,16 @@ impl<F: Fetch> CoverCache<F> {
         }
     }
 
+    /// How much disk the covers take, those of downloads included.
+    pub fn bytes(&self) -> u64 {
+        [&self.dir, &self.kept]
+            .into_iter()
+            .filter_map(|dir| std::fs::read_dir(dir).ok())
+            .flat_map(|entries| entries.flatten())
+            .filter_map(|entry| Some(entry.metadata().ok()?.len()))
+            .sum()
+    }
+
     pub async fn get(&self, url: &str, size: u32) -> Result<Vec<u8>> {
         if !allowed(url) || !SIZES.contains(&size) {
             return Err(AppError::new(Code::InvalidInput, "Unsupported cover URL"));

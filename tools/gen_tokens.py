@@ -1,4 +1,4 @@
-"""Sinh src/styles/tokens.css tu token ShadeTube + palette Night-sky cua Kumo."""
+"""Sinh src/styles/tokens.css tu token ShadeTube + hai theme mac dinh Volt va Giay (ADR-0029)."""
 
 import json
 import pathlib
@@ -6,113 +6,71 @@ import pathlib
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 TOKENS = ROOT / "assets" / "tokens"
 
-DARK_OVERRIDE = {
-    "bg": {
-        "base": "#0B0E12",
-        "raised": "#13171D",
-        "overlay": "#1C222B",
-        "sunken": "#07090C",
-        "elevated": "#242B36",
-    },
-    "fg": {
-        "primary": "#EAF1F8",
-        "secondary": "#9AA7B6",
-        "tertiary": "#667382",
-        "disabled": "#45505C",
-        "inverse": "#0B0E12",
-    },
-    "hairline": {
-        "subtle": "rgba(234,241,248,0.06)",
-        "default": "rgba(234,241,248,0.10)",
-        "strong": "rgba(234,241,248,0.16)",
-        "control": "rgba(234,241,248,0.20)",
-    },
-    "overlay": {
-        "hover": "rgba(234,241,248,0.05)",
-        "pressed": "rgba(234,241,248,0.09)",
-        "selected": "rgba(234,241,248,0.06)",
-        "scrim": "rgba(11,14,18,0.55)",
-        "scrimHeavy": "rgba(11,14,18,0.80)",
-    },
-    "accent": {
-        "name": "Sky",
-        "base": "#7CD4FF",
-        "onAccent": "#06121B",
-        "hover": "#9BE0FF",
-        "pressed": "#55C2F5",
-        "muted": "#3E7F9E",
-        "subtle": "#2B5B72",
-        "glowRgba": "rgba(124,212,255,0.18)",
-        "tint06": "rgba(124,212,255,0.06)",
-        "tint12": "rgba(124,212,255,0.12)",
-        "tint25": "rgba(124,212,255,0.25)",
-        "bufferedRgba": "rgba(124,212,255,0.25)",
-        "headerWash": "rgba(124,212,255,0.10)",
-    },
-    "skeleton": {"base": "rgba(234,241,248,0.06)", "shine": "rgba(234,241,248,0.12)"},
-    "chrome": {
-        "captionHover": "rgba(234,241,248,0.08)",
-        "closeHover": "#C42B1C",
-        "closeHoverFg": "#FFFFFF",
-    },
-}
+CHROME = {"closeHover": "#C42B1C", "closeHoverFg": "#FFFFFF"}
 
-LIGHT_OVERRIDE = {
-    "bg": {
-        "base": "#F2F6FA",
-        "raised": "#FAFCFE",
-        "overlay": "#FFFFFF",
-        "sunken": "#E7EEF5",
-        "elevated": "#FFFFFF",
-    },
-    "fg": {
-        "primary": "#0D131A",
-        "secondary": "#4E5C6B",
-        "tertiary": "#7C8A99",
-        "disabled": "#AEBAC6",
-        "inverse": "#F3F7FB",
-    },
-    "hairline": {
-        "subtle": "rgba(13,19,26,0.06)",
-        "default": "rgba(13,19,26,0.10)",
-        "strong": "rgba(13,19,26,0.16)",
-        "control": "rgba(13,19,26,0.22)",
-    },
-    "overlay": {
-        "hover": "rgba(13,19,26,0.05)",
-        "pressed": "rgba(13,19,26,0.09)",
-        "selected": "rgba(13,19,26,0.06)",
-        "scrim": "rgba(242,246,250,0.55)",
-        "scrimHeavy": "rgba(242,246,250,0.85)",
-    },
-    "accent": {
-        "name": "Sky light",
-        "base": "#0B8AD0",
-        "onAccent": "#FFFFFF",
-        "hover": "#129DE6",
-        "pressed": "#0872AE",
-        "muted": "#2F6C8C",
-        "subtle": "#234F66",
-        "glowRgba": "rgba(11,138,208,0.18)",
-        "tint06": "rgba(11,138,208,0.06)",
-        "tint12": "rgba(11,138,208,0.12)",
-        "tint25": "rgba(11,138,208,0.25)",
-        "bufferedRgba": "rgba(11,138,208,0.25)",
-        "headerWash": "rgba(11,138,208,0.10)",
-    },
-    "skeleton": {"base": "rgba(13,19,26,0.06)", "shine": "rgba(13,19,26,0.12)"},
-    "chrome": {
-        "captionHover": "rgba(13,19,26,0.08)",
-        "closeHover": "#C42B1C",
-        "closeHoverFg": "#FFFFFF",
-    },
-}
+
+def mix(a, percent, b="transparent"):
+    return f"color-mix(in srgb, {a} {percent}%, {b})"
+
+
+def override(background, surface, text, muted, accent, on_accent, glow1, glow2, k1, k2):
+    """The Theme shown until the Settings are read. Keep in step with src/lib/theme.ts (tested there)."""
+    return {
+        "bg": {
+            "base": background,
+            "raised": surface,
+            "overlay": mix(text, 6, surface),
+            "sunken": mix(background, 90, "black"),
+            "elevated": surface,
+        },
+        "fg": {
+            "primary": text,
+            "secondary": muted,
+            "tertiary": mix(muted, 70, background),
+            "disabled": mix(muted, 55, background),
+            "inverse": background,
+        },
+        "hairline": {
+            "subtle": mix(text, 11),
+            "default": mix(text, 14),
+            "strong": mix(text, 24),
+            "control": mix(text, 24),
+        },
+        "overlay": {
+            "hover": mix(text, 8),
+            "pressed": mix(text, 14),
+            "selected": mix(text, 9),
+            "scrim": mix(background, 72),
+            "scrimHeavy": mix(background, 80),
+        },
+        "accent": {
+            "base": accent,
+            "onAccent": on_accent,
+            "hover": mix(accent, 88, "white"),
+            "pressed": mix(accent, 88, "black"),
+            "muted": mix(accent, 60, "black"),
+            "subtle": mix(accent, 45, "black"),
+            "glowRgba": mix(accent, 18),
+            "tint06": mix(accent, 6),
+            "tint12": mix(accent, 10),
+            "tint25": mix(accent, 25),
+            "bufferedRgba": mix(accent, 25),
+            "headerWash": mix(accent, 10),
+        },
+        "skeleton": {"base": mix(text, 9), "shine": mix(text, 14)},
+        "chrome": {"captionHover": mix(text, 8), **CHROME},
+        "glow": {"1": mix(glow1, k1), "2": mix(glow2, k2)},
+    }
+
+
+VOLT = override("#0C0B0A", "#1A1815", "#F3EDE4", "#aaa297", "#DDFF47", "#0F0D0B", "#A9CC1E", "#3E6B2A", 33, 26)
+PAPER = override("#F6F1E9", "#FFFFFF", "#1C1813", "#665d51", "#4F6300", "#FFFFFF", "#CDE25A", "#F2C08A", 50, 40)
 
 
 def merge(base, override):
     out = json.loads(json.dumps(base))
     for section, values in override.items():
-        out["color"][section].update(values)
+        out["color"].setdefault(section, {}).update(values)
     return out
 
 
@@ -131,9 +89,10 @@ def emit_colors(tokens):
         "status",
         "skeleton",
         "chrome",
+        "glow",
     ):
         for key, value in tokens["color"][section].items():
-            if key == "name":
+            if key in ("name", "note"):
                 continue
             lines.append(f"  --k-{section}-{kebab(key)}: {value};")
     return lines
@@ -172,11 +131,11 @@ def emit_static(tokens):
 def main():
     dark = merge(
         json.loads((TOKENS / "tokens.dark.json").read_text(encoding="utf-8")),
-        DARK_OVERRIDE,
+        VOLT,
     )
     light = merge(
         json.loads((TOKENS / "tokens.light.json").read_text(encoding="utf-8")),
-        LIGHT_OVERRIDE,
+        PAPER,
     )
     parts = [
         "/* Sinh tu dong boi tools/gen_tokens.py — khong sua tay. */",

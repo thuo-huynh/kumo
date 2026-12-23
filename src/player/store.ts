@@ -47,8 +47,11 @@ export interface PlayerState extends Queues {
   playNext(track: Track): void;
   addToQueue(track: Track): void;
   removeAt(position: number): void;
+  /** Takes back a `removeAt`, in the Queue it was in. */
+  putBack(queueId: string, track: Track, position: number, item: number): void;
   /** A new order for what comes after the current Track. */
   reorderUpcoming(tracks: Track[]): void;
+  move(from: number, to: number): void;
   jumpTo(position: number): void;
   /** Adds marked suggestions among the upcoming Tracks. */
   enhance(suggestions: Track[]): void;
@@ -59,6 +62,7 @@ export interface PlayerState extends Queues {
   /** Adds an empty Queue and switches to it; nothing past ten. */
   newQueue(): void;
   switchQueue(id: string): void;
+  renameQueue(id: string, name: string): void;
   /** The last Queue stays. */
   deleteQueue(id: string): void;
   /** Tracks whose copy in the Catalog was found, by the id they had. */
@@ -438,6 +442,13 @@ export function createPlayer(
         set({ queues });
         activate(slot);
       },
+      renameQueue(id, name) {
+        set({ queues: get().queues.map((s) => (s.id === id ? { ...s, name: name.trim() || undefined } : s)) });
+      },
+      move(from, to) {
+        set({ queue: q.move(get().queue, from, to) });
+        armed = false;
+      },
       deleteQueue(id) {
         const { queues, activeQueue } = get();
         const at = queues.findIndex((s) => s.id === id);
@@ -554,6 +565,12 @@ export function createPlayer(
         // Removing the current Track moves on; past the end it stays stopped.
         void load();
         if (!playing || wasLast) wantPlay = false;
+      },
+      putBack(queueId, track, position, item) {
+        const { queue, queues, activeQueue } = get();
+        if (queueId === activeQueue) return set({ queue: q.putBack(queue, track, position, item) });
+        const back = (slot: QueueSlot) => (slot.id === queueId ? { ...slot, queue: q.putBack(slot.queue, track, position, item) } : slot);
+        set({ queues: queues.map(back) });
       },
       jumpTo(position) {
         const { queue } = get();

@@ -1,30 +1,35 @@
+/** The Themes there are: Kumo's own and the user's, with the way in and out as files. */
 import { useRef } from "react";
 import { useTranslation } from "react-i18next";
-import { FONTS, KEYS, PRESETS, validTheme, type Theme } from "../lib/theme";
-import { updateSettings, useSettings } from "../stores/settings";
+import { Link } from "react-router";
+import EditIcon from "../assets/icons/edit.svg?react";
+import PlusIcon from "../assets/icons/plus.svg?react";
+import { newThemeId, ownThemes, validTheme, type OwnTheme, type Theme } from "../lib/theme";
+import { PRESETS } from "../lib/themes";
+import { useActiveTheme, useSettings, wearTheme } from "../stores/settings";
 import { toast } from "../stores/ui";
-import { secondaryButton } from "./ui";
+import { ThemeTile } from "./ThemeTile";
+import { Row, smallButton, Tip } from "./ui";
 
-const BLANK: Theme = {
-  name: "Kumo",
-  base: "dark",
-  keys: { background: "#0b0e12", surface: "#13171d", text: "#eaf1f8", outline: "#eaf1f8", accent: "#7cd4ff" },
-  radius: 12,
-};
-
-export function ThemeStudio() {
+/** Kumo's Themes by id, with their names in the user's language, then the user's own. */
+export function useThemes(): OwnTheme[] {
   const { t } = useTranslation();
-  const preset = useSettings((s) => s.themePreset);
-  const custom = validTheme(useSettings((s) => s.customTheme));
-  const file = useRef<HTMLInputElement>(null);
-  const current = custom ?? PRESETS[preset] ?? BLANK;
-  /** Editing turns whatever is showing into the custom Theme, derived from its five keys. */
-  const edit = (change: Partial<Theme>) =>
-    void updateSettings({
-      themePreset: "",
-      customTheme: { name: current.name, base: current.base, keys: current.keys, radius: current.radius, font: current.font, ...change },
-    });
+  const themes = useSettings((s) => s.themes);
+  return [...Object.entries(PRESETS).map(([id, theme]) => ({ id, name: t(`themes.${id as "volt"}`), ...theme })), ...ownThemes({ themes })];
+}
 
+export function saveThemeFile({ name, base, keys }: Theme) {
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(new Blob([JSON.stringify({ name, base, keys }, null, 2)], { type: "application/json" }));
+  link.download = `${name.replace(/[\\/:*?"<>|]/g, "-")}.kumo-theme.json`;
+  link.click();
+  URL.revokeObjectURL(link.href);
+}
+
+/** Reads a theme file the user picks. */
+export function ImportTheme({ onTheme, className = smallButton }: { onTheme: (theme: Theme) => void; className?: string }) {
+  const { t } = useTranslation();
+  const file = useRef<HTMLInputElement>(null);
   const load = async (chosen: File | undefined) => {
     if (!chosen) return;
     let theme: Theme | null = null;
@@ -33,79 +38,83 @@ export function ThemeStudio() {
     } catch {
       // Reported below.
     }
-    if (!theme) return toast(t("themes.badFile"), "error");
-    await updateSettings({ themePreset: "", customTheme: theme });
+    if (theme) onTheme(theme);
+    else toast(t("themes.badFile"), "error");
   };
-
-  const save = () => {
-    const link = document.createElement("a");
-    link.href = URL.createObjectURL(new Blob([JSON.stringify(current, null, 2)], { type: "application/json" }));
-    link.download = `${current.name}.kumo-theme.json`;
-    link.click();
-    URL.revokeObjectURL(link.href);
-  };
-
   return (
-    <fieldset className="mt-6 max-w-xl">
-      <legend className="mb-2 font-semibold">{t("themes.title")}</legend>
-      <div className="flex flex-wrap gap-2">
-        {[["", t("themes.none")], ...Object.entries(PRESETS).map(([id, theme]) => [id, theme.name])].map(([id, name]) => (
-          <button
-            key={id}
-            type="button"
-            aria-pressed={!custom && preset === id}
-            className={`${secondaryButton} aria-pressed:border-accent aria-pressed:bg-accent-tint`}
-            onClick={() => void updateSettings({ themePreset: id, customTheme: null })}
-          >
-            {name}
-          </button>
-        ))}
-      </div>
-      <div className="mt-3 flex flex-wrap gap-4">
-        {KEYS.map((key) => (
-          <label key={key} className="flex items-center gap-2 text-[13px]">
-            <input
-              type="color"
-              value={current.keys[key].toLowerCase()}
-              onChange={(e) => edit({ keys: { ...current.keys, [key]: e.target.value } })}
-            />
-            {t(`themes.${key}`)}
-          </label>
-        ))}
-      </div>
-      <div className="mt-3 flex flex-wrap items-center gap-4 text-[13px]">
-        <label className="flex items-center gap-2">
-          {t("themes.radius")}
-          <input type="range" min={0} max={24} value={current.radius ?? 12} onChange={(e) => edit({ radius: Number(e.target.value) })} />
-        </label>
-        <label className="flex items-center gap-2">
-          {t("themes.font")}
-          <select className="rounded-control border border-hairline-control bg-bg-base px-2 py-1" value={current.font ?? ""} onChange={(e) => edit({ font: e.target.value })}>
-            {FONTS.map((font) => (
-              <option key={font} value={font}>
-                {font || "Bricolage Grotesque"}
-              </option>
-            ))}
-          </select>
-        </label>
-        <button type="button" className={secondaryButton} onClick={save}>
+    <>
+      <button type="button" className={className} onClick={() => file.current?.click()}>
+        {t("themes.import")}
+      </button>
+      <input
+        ref={file}
+        type="file"
+        accept=".json,application/json"
+        aria-label={t("themes.import")}
+        className="hidden"
+        onChange={(e) => {
+          void load(e.target.files?.[0]);
+          e.target.value = "";
+        }}
+      />
+    </>
+  );
+}
+
+export function ThemeGrid() {
+  const { t } = useTranslation();
+  const worn = useActiveTheme().id;
+  return (
+    <div className="grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-x-5 gap-y-5">
+      {useThemes().map((theme) => (
+        <ThemeTile
+          key={theme.id}
+          theme={theme}
+          name={theme.name}
+          kind={t(`themes.${theme.base}`)}
+          worn={worn === theme.id}
+          onWear={() => void wearTheme(theme)}
+        >
+          {!(theme.id in PRESETS) && (
+            <Tip label={t("themes.edit", { name: theme.name })}>
+              <Link
+                to={`/settings/theme/${theme.id}`}
+                aria-label={t("themes.edit", { name: theme.name })}
+                className="ml-auto rounded-full p-1 text-fg-secondary hover:bg-overlay-hover hover:text-fg-primary"
+              >
+                <EditIcon className="size-4" />
+              </Link>
+            </Tip>
+          )}
+        </ThemeTile>
+      ))}
+      <Link
+        to="/settings/theme/new"
+        className="flex aspect-[1.45] flex-col items-center justify-center gap-2 rounded-surface border border-dashed border-hairline-control font-semibold hover:bg-overlay-hover"
+      >
+        <PlusIcon className="size-5" />
+        {t("themes.create")}
+      </Link>
+    </div>
+  );
+}
+
+export function ThemeFileRow() {
+  const { t } = useTranslation();
+  const themes = useThemes();
+  const worn = useActiveTheme().id;
+  const add = (theme: Theme) => {
+    const own = { ...theme, id: newThemeId() };
+    void wearTheme(own, { themes: [...useSettings.getState().themes, own] });
+  };
+  return (
+    <Row title={t("settings.themeFile")}>
+      <div className="flex gap-2">
+        <ImportTheme onTheme={add} />
+        <button type="button" className={smallButton} onClick={() => saveThemeFile(themes.find((x) => x.id === worn)!)}>
           {t("themes.export")}
         </button>
-        <button type="button" className={secondaryButton} onClick={() => file.current?.click()}>
-          {t("themes.import")}
-        </button>
-        <input
-          ref={file}
-          type="file"
-          accept=".json,application/json"
-          aria-label={t("themes.import")}
-          className="hidden"
-          onChange={(e) => {
-            void load(e.target.files?.[0]);
-            e.target.value = "";
-          }}
-        />
       </div>
-    </fieldset>
+    </Row>
   );
 }

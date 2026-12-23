@@ -2,17 +2,31 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router";
+import CheckIcon from "../assets/icons/check.svg?react";
+import LinkIcon from "../assets/icons/link.svg?react";
+import PauseIcon from "../assets/icons/pause.svg?react";
+import PlayIcon from "../assets/icons/play.svg?react";
+import PlaylistIcon from "../assets/icons/playlist.svg?react";
+import SpotifyIcon from "../assets/icons/spotify-link.svg?react";
+import StatsIcon from "../assets/icons/stats.svg?react";
 import { api, toApiError, type ImportItem, type ImportJob } from "../lib/api";
 import { parseLink } from "../lib/links";
 import { Cover } from "../components/Cover";
+import { ImportHistory } from "../components/History";
 import { Empty } from "../components/PageState";
 import { Spotify } from "../components/Spotify";
-import { PageTitle, primaryButton, secondaryButton } from "../components/ui";
+import { formatTime } from "../lib/formatTime";
+import { caps, chip, input, PageTitle, primaryButton, Row as Bring, secondaryButton, select, smallButton } from "../components/ui";
 import { VirtualList } from "../components/VirtualList";
 import { toast } from "../stores/ui";
 
 const GROUPS = ["unsure", "missing", "sure"] as const;
-const control = "h-9 rounded-control border border-hairline-control bg-bg-base px-3 text-[13px]";
+const SOURCES = [
+  ["spotify", SpotifyIcon],
+  ["file", PlaylistIcon],
+  ["link", LinkIcon],
+  ["history", StatsIcon],
+] as const;
 
 /** A playlist from a file or a link: matched, looked over, then saved. */
 export default function Import() {
@@ -23,6 +37,7 @@ export default function Import() {
   const [name, setName] = useState("");
   const [link, setLink] = useState("");
   const [busy, setBusy] = useState(false);
+  const [source, setSource] = useState<(typeof SOURCES)[number][0]>("spotify");
   const [matching, setMatching] = useState(false);
   const [group, setGroup] = useState<(typeof GROUPS)[number]>("unsure");
   /** Cleared to stop the matching loop, which also ends with the page. */
@@ -132,136 +147,150 @@ export default function Import() {
   const chosen = items.filter((x) => x.choice !== null).length;
   const shown = all.flatMap((item, index) => (item.status === group && wanted(item) ? [{ item, index }] : []));
 
-  return (
-    <>
-      <PageTitle>{t("import.title")}</PageTitle>
-      <p className="mt-1 max-w-xl text-[13px] text-fg-tertiary">{t("import.hint")}</p>
-      <p className="mt-1 max-w-xl text-[13px] text-fg-tertiary">{t("import.spotifyHint")}</p>
-      <div className="my-4 flex flex-wrap items-center gap-2">
-        <label className={`${secondaryButton} cursor-pointer`}>
-          {t("import.file")}
-          <input
-            type="file"
-            className="sr-only"
-            accept=".m3u,.m3u8,.xspf,.csv,.json"
-            disabled={busy}
-            onChange={(e) => {
-              fromFile(e.target.files?.[0]);
-              e.target.value = "";
-            }}
-          />
-        </label>
+  const lines = job && (
+    <div className="flex flex-col gap-6">
+      <section aria-label={t("importPage.matching")}>
+        <div className="mb-3 flex flex-wrap items-center gap-4">
+          <div className="min-w-0 flex-1">
+            <h2 aria-live="polite" className="font-display text-[24px] leading-tight font-bold tracking-[-0.02em]">
+              {t("import.progress", { done, total: items.length })}
+            </h2>
+            <p className={`mt-1 ${caps}`}>{t("importPage.anytime")}</p>
+          </div>
+          {done < items.length && (
+            <button type="button" className={smallButton} onClick={() => (matching ? void (running.current = false) : void match(job.id))}>
+              {matching ? <PauseIcon className="size-3.5" /> : <PlayIcon className="size-3.5" />}
+              {t(matching ? "import.pause" : "import.match")}
+            </button>
+          )}
+        </div>
+        <div aria-hidden className="h-1 bg-hairline-control">
+          {/* Moved by its scale, so nothing is laid out again (ADR-0004). */}
+          <div className="h-full origin-left bg-accent" style={{ transform: `scaleX(${items.length ? done / items.length : 0})` }} />
+        </div>
+      </section>
+      {lists.length > 0 && (
+        <fieldset disabled={matching} className="grid max-h-56 grid-cols-[repeat(auto-fill,minmax(260px,1fr))] gap-x-6 overflow-y-auto">
+          <legend className={`mb-2 ${caps}`}>{t("import.lists")}</legend>
+          {lists.map((list, at) => (
+            <label key={at} className="flex min-w-0 items-center gap-2.5 py-1.5">
+              <input type="checkbox" className="size-4 shrink-0 accent-(--k-accent-base)" checked={list.on} onChange={(e) => setList(at, e.target.checked)} />
+              <span className="truncate">
+                {t("import.listSize", {
+                  name: list.kind === "playlist" ? list.name : t(`import.${list.kind}`),
+                  count: all.filter((x) => x.places?.some((place) => place.list === at)).length,
+                })}
+              </span>
+            </label>
+          ))}
+        </fieldset>
+      )}
+      <div className="flex flex-wrap gap-2">
+        {GROUPS.map((g) => (
+          <button key={g} type="button" aria-pressed={group === g} className={chip} onClick={() => setGroup(g)}>
+            {t(`import.${g}`, { count: items.filter((x) => x.status === g).length })}
+          </button>
+        ))}
+      </div>
+      {shown.length === 0 ? (
+        <Empty text={t("import.none")} />
+      ) : (
+        <div>
+          <div aria-hidden className={`${cols} h-9 border-b border-hairline-subtle ${caps}`}>
+            <span>{t("importPage.theirs")}</span>
+            <span>{t("importPage.ours")}</span>
+          </div>
+          <VirtualList count={shown.length} rowHeight={64} row={(i) => <Row {...shown[i]} choose={choose} />} />
+        </div>
+      )}
+      <div className="flex flex-wrap items-center justify-end gap-2.5">
+        {!lists.length && (
+          <input aria-label={t("import.name")} className={`mr-auto w-72 ${input}`} value={name} onChange={(e) => setName(e.target.value)} />
+        )}
+        <button type="button" className={secondaryButton} onClick={() => api.discardImport().then(() => show(null), fail)}>
+          {t("import.discard")}
+        </button>
         <button
           type="button"
-          className={secondaryButton}
-          disabled={busy}
-          onClick={() => void bringIn(api.importSpotify)}
+          className={primaryButton}
+          disabled={!chosen || (!lists.length && !name.trim()) || matching}
+          onClick={() => void (lists.length ? saveLists() : save())}
         >
-          {t("import.spotify")}
+          <CheckIcon className="size-[18px]" />
+          {t(lists.length ? "import.saveAll" : "import.save", { count: chosen })}
         </button>
+      </div>
+    </div>
+  );
+
+  return (
+    <>
+      <PageTitle>{t("importPage.title")}</PageTitle>
+      <div role="group" aria-label={t("importPage.from")} className="grid grid-cols-[repeat(auto-fit,minmax(200px,1fr))] gap-3">
+        {SOURCES.map(([id, Icon]) => (
+          <button
+            key={id}
+            type="button"
+            aria-pressed={source === id}
+            className="flex h-[78px] items-center gap-4 rounded-surface border border-hairline-control px-5 text-left hover:bg-overlay-hover aria-pressed:border-accent [&[aria-pressed=true]>svg]:text-accent"
+            onClick={() => setSource(id)}
+          >
+            <Icon aria-hidden className="size-6 shrink-0" />
+            <span className="min-w-0">
+              <span className="block truncate font-semibold">{t(`importPage.${id}`)}</span>
+              <span className="block truncate text-[14px] text-fg-secondary">{t(`importPage.${id}About`)}</span>
+            </span>
+          </button>
+        ))}
+      </div>
+      {source === "spotify" && (
+        <div>
+          <Bring title={t("import.spotify")} hint={t("import.spotifyHint")}>
+            <button type="button" className={smallButton} disabled={busy} onClick={() => void bringIn(api.importSpotify)}>
+              {t("importPage.zip")}
+            </button>
+          </Bring>
+          <Spotify />
+        </div>
+      )}
+      {source === "file" && (
+        <Bring title={t("importPage.file")} hint={t("import.hint")}>
+          <label className={`${smallButton} cursor-pointer focus-within:outline-2 focus-within:outline-accent`}>
+            {t("import.file")}
+            <input
+              type="file"
+              className="sr-only"
+              accept=".m3u,.m3u8,.xspf,.csv,.json"
+              disabled={busy}
+              onChange={(e) => {
+                fromFile(e.target.files?.[0]);
+                e.target.value = "";
+              }}
+            />
+          </label>
+        </Bring>
+      )}
+      {source === "link" && (
         <form
-          className="flex gap-2"
+          className="flex max-w-2xl gap-2.5"
           onSubmit={(e) => {
             e.preventDefault();
             fromLink();
           }}
         >
-          <input
-            aria-label={t("import.link")}
-            placeholder={t("import.link")}
-            className={`${control} w-72`}
-            value={link}
-            onChange={(e) => setLink(e.target.value)}
-          />
-          <button type="submit" className={secondaryButton} disabled={busy || !link.trim()}>
+          <input aria-label={t("import.link")} placeholder={t("import.link")} className={`flex-1 ${input}`} value={link} onChange={(e) => setLink(e.target.value)} />
+          <button type="submit" className={`${smallButton} !h-10`} disabled={busy || !link.trim()}>
             {t("import.fetch")}
           </button>
         </form>
-      </div>
-      <details className="mb-4" open={!job}>
-        <summary className="cursor-pointer text-[13px]">{t("spotify.fromAccount")}</summary>
-        <Spotify />
-      </details>
-      {job && (
-        <>
-          {lists.length > 0 && (
-            <fieldset disabled={matching} className="mb-3 max-h-56 max-w-xl overflow-y-auto">
-              <legend className="mb-1 text-[13px] text-fg-secondary">{t("import.lists")}</legend>
-              {lists.map((list, at) => (
-                <label key={at} className="flex items-center gap-2 py-1 text-[13px]">
-                  <input type="checkbox" checked={list.on} onChange={(e) => setList(at, e.target.checked)} />
-                  <span className="truncate">
-                    {t("import.listSize", {
-                      name: list.kind === "playlist" ? list.name : t(`import.${list.kind}`),
-                      count: all.filter((x) => x.places?.some((place) => place.list === at)).length,
-                    })}
-                  </span>
-                </label>
-              ))}
-            </fieldset>
-          )}
-          <div className="mb-3 flex flex-wrap items-center gap-2">
-            <span aria-live="polite" className="text-[13px] text-fg-secondary">
-              {t("import.progress", { done, total: items.length })}
-            </span>
-            {done < items.length && (
-              <button
-                type="button"
-                className={secondaryButton}
-                onClick={() => (matching ? void (running.current = false) : void match(job.id))}
-              >
-                {t(matching ? "import.pause" : "import.match")}
-              </button>
-            )}
-          </div>
-          <div className="mb-3 flex flex-wrap items-center gap-2">
-            {!lists.length && (
-              <input
-                aria-label={t("import.name")}
-                className={control}
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-              />
-            )}
-            <button
-              type="button"
-              className={primaryButton}
-              disabled={!chosen || (!lists.length && !name.trim()) || matching}
-              onClick={() => void (lists.length ? saveLists() : save())}
-            >
-              {t(lists.length ? "import.saveAll" : "import.save", { count: chosen })}
-            </button>
-            <button
-              type="button"
-              className={secondaryButton}
-              onClick={() => api.discardImport().then(() => show(null), fail)}
-            >
-              {t("import.discard")}
-            </button>
-          </div>
-          <div className="mb-2 flex gap-2">
-            {GROUPS.map((g) => (
-              <button
-                key={g}
-                type="button"
-                aria-pressed={group === g}
-                className={`${secondaryButton} aria-pressed:bg-overlay-selected`}
-                onClick={() => setGroup(g)}
-              >
-                {t(`import.${g}`, { count: items.filter((x) => x.status === g).length })}
-              </button>
-            ))}
-          </div>
-          {shown.length === 0 ? (
-            <Empty text={t("import.none")} />
-          ) : (
-            <VirtualList count={shown.length} rowHeight={56} row={(i) => <Row {...shown[i]} choose={choose} />} />
-          )}
-        </>
       )}
+      {source === "history" && <ImportHistory />}
+      {lines}
     </>
   );
 }
+
+const cols = "grid grid-cols-2 items-center gap-6 px-2";
 
 function Row({
   item,
@@ -275,27 +304,31 @@ function Row({
   const { t } = useTranslation();
   const picked = item.choice === null ? undefined : item.candidates[item.choice];
   return (
-    <div className="flex h-14 items-center gap-3 px-2">
-      <Cover url={picked?.thumbnailUrl} size={40} alt="" />
-      <span className="min-w-0 flex-1">
-        <span className="block truncate">{item.title}</span>
-        <span className="block truncate text-[12px] text-fg-tertiary">{item.artists.join(", ")}</span>
+    <div className={`${cols} h-16 border-b border-hairline-subtle`}>
+      <span className="min-w-0">
+        <span className="block truncate font-semibold">{item.title}</span>
+        <span className="block truncate text-[14px] text-fg-secondary">{item.artists.join(", ")}</span>
       </span>
-      {item.candidates.length > 0 && (
-        <select
-          aria-label={t("import.choice", { title: item.title })}
-          className={`${control} w-1/2 min-w-0`}
-          value={item.choice ?? ""}
-          onChange={(e) => choose(index, e.target.value === "" ? null : Number(e.target.value))}
-        >
-          <option value="">{t("import.skip")}</option>
-          {item.candidates.map((track, i) => (
-            <option key={track.videoId} value={i}>
-              {`${track.title} · ${track.artists.join(", ")} · ${Math.floor(track.durationSec / 60)}:${String(track.durationSec % 60).padStart(2, "0")}`}
-            </option>
-          ))}
-        </select>
-      )}
+      <span className="flex min-w-0 items-center gap-3">
+        <Cover url={picked?.thumbnailUrl} size={42} alt="" />
+        {item.candidates.length > 0 ? (
+          <select
+            aria-label={t("import.choice", { title: item.title })}
+            className={`${select} flex-1`}
+            value={item.choice ?? ""}
+            onChange={(e) => choose(index, e.target.value === "" ? null : Number(e.target.value))}
+          >
+            <option value="">{t("import.skip")}</option>
+            {item.candidates.map((track, i) => (
+              <option key={track.videoId} value={i}>
+                {[track.title, track.artists.join(", "), formatTime(track.durationSec)].join(" · ")}
+              </option>
+            ))}
+          </select>
+        ) : (
+          <span className="text-fg-secondary">{t(item.status === "pending" ? "importPage.waiting" : "importPage.notFound")}</span>
+        )}
+      </span>
     </div>
   );
 }

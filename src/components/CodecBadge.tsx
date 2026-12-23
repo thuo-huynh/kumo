@@ -25,7 +25,7 @@ export function CodecBadge() {
     <span
       data-testid="codec-badge"
       title={miss && t(`premium.${miss}`)}
-      className="rounded-control border border-hairline-subtle px-1.5 font-mono text-[11px] whitespace-nowrap text-fg-tertiary"
+      className="rounded-control border border-hairline-subtle px-1.5 font-mono text-[12px] whitespace-nowrap text-fg-secondary"
     >
       {stream.max === "max" ? `MAX · ${text}` : miss ? `${text} · ${t("premium.notMax")}` : text}
     </span>

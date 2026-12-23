@@ -1,65 +1,117 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState, type FunctionComponent, type SVGProps } from "react";
 import { useTranslation } from "react-i18next";
-import { NavLink, useNavigate } from "react-router";
-import HomeIcon from "../assets/icons/home.svg?react";
-import SearchIcon from "../assets/icons/search.svg?react";
-import LibraryIcon from "../assets/icons/library.svg?react";
-import StationIcon from "../assets/icons/broadcast.svg?react";
+import { NavLink, useLocation, useNavigate } from "react-router";
 import BookIcon from "../assets/icons/book.svg?react";
+import StationIcon from "../assets/icons/broadcast.svg?react";
+import DownIcon from "../assets/icons/chevron-down.svg?react";
+import UpIcon from "../assets/icons/chevron-up.svg?react";
+import HeartIcon from "../assets/icons/heart-filled.svg?react";
+import HomeIcon from "../assets/icons/home.svg?react";
+import LibraryIcon from "../assets/icons/library.svg?react";
+import PlaylistIcon from "../assets/icons/playlist.svg?react";
+import PlusIcon from "../assets/icons/plus.svg?react";
 import PodcastIcon from "../assets/icons/podcast.svg?react";
-import LocalIcon from "../assets/icons/folder.svg?react";
+import RadioIcon from "../assets/icons/radio.svg?react";
+import SearchIcon from "../assets/icons/search.svg?react";
 import SettingsIcon from "../assets/icons/settings.svg?react";
 import SidebarIcon from "../assets/icons/sidebar.svg?react";
-import BackIcon from "../assets/icons/chevron-left.svg?react";
-import ForwardIcon from "../assets/icons/chevron-right.svg?react";
-import HeartIcon from "../assets/icons/heart-filled.svg?react";
-import PlaylistIcon from "../assets/icons/playlist.svg?react";
-import StatsIcon from "../assets/icons/stats.svg?react";
 import SmartListsIcon from "../assets/icons/sparkle.svg?react";
-import RadioIcon from "../assets/icons/radio.svg?react";
-import markUrl from "../../assets/brand/kumo-mark.svg";
-import { api, type Playlist, type Track } from "../lib/api";
+import StatsIcon from "../assets/icons/stats.svg?react";
+import { api, type Playlist } from "../lib/api";
 import { useTrackDrop } from "../lib/dnd";
+import { useAddToPlaylist } from "../lib/libraryActions";
 import { useLibraryMutation, usePlaylists } from "../lib/queries";
 import { updateSettings, useSettings } from "../stores/settings";
-import { toast } from "../stores/ui";
-import { IconButton } from "./ui";
+import { NameDialog } from "./dialogs";
+import { caps, IconButton, Tip } from "./ui";
 
-export const SIDEBAR = { min: 180, max: 400, fallback: 240 };
+export const SIDEBAR = { min: 200, max: 400, fallback: 240 };
+/** Icons only. */
+const RAIL = 72;
 
-const navClass = ({ isActive }: { isActive: boolean }) =>
-  `flex h-9 shrink-0 items-center gap-3 rounded-control px-3 text-[14px] transition-colors ${
-    isActive ? "bg-overlay-selected text-fg-primary" : "text-fg-secondary hover:bg-overlay-hover hover:text-fg-primary"
-  }`;
+type Place = [to: string, name: string, Icon: FunctionComponent<SVGProps<SVGSVGElement>>];
+
+const MAIN: Place[] = [
+  ["/", "nav.home", HomeIcon],
+  ["/search", "nav.search", SearchIcon],
+  ["/library", "nav.library", LibraryIcon],
+];
+const MORE: Place[] = [
+  ["/smart-lists", "smartLists.title", SmartListsIcon],
+  ["/radio", "radio.title", RadioIcon],
+  ["/podcasts", "shows.podcasts", PodcastIcon],
+  ["/audiobooks", "shows.books", BookIcon],
+  ["/stations", "stations.title", StationIcon],
+  ["/stats", "stats.title", StatsIcon],
+];
+const SETTINGS: Place = ["/settings", "nav.settings", SettingsIcon];
+
+function PlaceLink({ place: [to, name, Icon], rail }: { place: Place; rail: boolean }) {
+  const { t } = useTranslation();
+  const link = (
+    <NavLink
+      to={to}
+      end={to === "/"}
+      aria-label={t(name)}
+      className={({ isActive }) =>
+        `flex h-11 shrink-0 items-center gap-4 rounded-full text-[16px] font-semibold ${rail ? "justify-center" : "px-4"} ${
+          isActive ? "bg-overlay-selected [&>svg]:text-accent" : "text-fg-secondary hover:bg-overlay-hover hover:text-fg-primary"
+        }`
+      }
+    >
+      <Icon aria-hidden className="size-5 shrink-0" />
+      {!rail && <span className="truncate">{t(name)}</span>}
+    </NavLink>
+  );
+  return rail ? <Tip label={t(name)}>{link}</Tip> : link;
+}
 
 /** A Library playlist, and a place to drop Tracks on. */
 function PlaylistLink({ playlist, rail }: { playlist: Playlist; rail: boolean }) {
   const { t } = useTranslation();
   const name = playlist.isLiked ? t("library.liked") : playlist.name;
-  const add = useLibraryMutation(
-    async (track: Track) => {
-      if (!playlist.isLiked) return api.addToPlaylist(playlist.id, track);
-      const liked = await api.likedList();
-      if (liked.some((x) => x.videoId === track.videoId)) return false;
-      await api.toggleLiked(track);
-      return true;
-    },
-    (added) => toast(t(added ? "library.added" : "library.exists", { name })),
-  );
-  const { over, drop } = useTrackDrop((track) => add.mutate(track));
+  const add = useAddToPlaylist();
+  const { over, drop } = useTrackDrop((track) => add.mutate({ playlist, track }));
   const Icon = playlist.isLiked ? HeartIcon : PlaylistIcon;
-  return (
+  const link = (
     <NavLink
       to={playlist.isLiked ? "/liked" : `/library/playlist/${playlist.id}`}
       aria-label={name}
-      title={rail ? name : undefined}
-      className={(state) => `${navClass(state)} ${over ? "outline-2 outline-accent" : ""}`}
+      className={({ isActive }) =>
+        `flex h-[38px] shrink-0 items-center gap-3 rounded-full ${rail ? "justify-center" : "px-4"} ${
+          isActive ? "bg-overlay-selected font-semibold" : "font-medium text-fg-secondary hover:bg-overlay-hover hover:text-fg-primary"
+        } ${over ? "outline-2 -outline-offset-2 outline-accent" : ""}`
+      }
       {...drop}
     >
-      <Icon className="size-4 shrink-0" />
-      {!rail && <span className="truncate">{name}</span>}
+      {rail ? (
+        <Icon aria-hidden className="size-5" />
+      ) : (
+        <>
+          <span className="min-w-0 flex-1 truncate">{name}</span>
+          <span className="font-mono text-[12px]">{playlist.trackCount}</span>
+        </>
+      )}
     </NavLink>
   );
+  return rail ? <Tip label={name}>{link}</Tip> : link;
+}
+
+const MORE_KEY = "kumo-sidebar-more";
+
+/** Open when the user left it so, and whenever the page showing is in it. */
+function useMore() {
+  const { pathname } = useLocation();
+  const [open, setOpen] = useState(() => localStorage.getItem(MORE_KEY) === "1");
+  const inside = MORE.some(([to]) => pathname === to || pathname.startsWith(`${to}/`));
+  useEffect(() => {
+    if (inside) setOpen(true);
+  }, [inside]);
+  const toggle = () => {
+    localStorage.setItem(MORE_KEY, open ? "0" : "1");
+    setOpen(!open);
+  };
+  return [open, toggle] as const;
 }
 
 export function Sidebar() {
@@ -68,68 +120,69 @@ export function Sidebar() {
   const rail = useSettings((s) => s.sidebarCollapsed);
   const saved = useSettings((s) => s.sidebarWidth) || SIDEBAR.fallback;
   const [dragged, setDragged] = useState<number | null>(null);
+  const [more, toggleMore] = useMore();
+  const [creating, setCreating] = useState(false);
   const aside = useRef<HTMLElement>(null);
-  const width = rail ? 64 : (dragged ?? saved);
-  const playlists = usePlaylists().data ?? [];
-  const links: [string, string, typeof HomeIcon][] = [
-    ["/", "nav.home", HomeIcon],
-    ["/search", "nav.search", SearchIcon],
-    ["/library", "nav.library", LibraryIcon],
-    ["/local", "local.title", LocalIcon],
-    ["/stations", "stations.title", StationIcon],
-    ["/podcasts", "shows.podcasts", PodcastIcon],
-    ["/audiobooks", "shows.books", BookIcon],
-    ["/smart-lists", "smartLists.title", SmartListsIcon],
-    ["/radio", "radio.title", RadioIcon],
-    ["/stats", "stats.title", StatsIcon],
-  ];
   const clamp = (x: number) => Math.min(SIDEBAR.max, Math.max(SIDEBAR.min, x));
-  const link = ([to, name, Icon]: (typeof links)[number]) => (
-    <NavLink key={to} to={to} end={to === "/"} aria-label={t(name)} title={rail ? t(name) : undefined} className={navClass}>
-      <Icon className="size-[18px] shrink-0" />
-      {!rail && t(name)}
-    </NavLink>
-  );
+  const width = rail ? RAIL : (dragged ?? clamp(saved));
+  const playlists = usePlaylists().data ?? [];
+  const create = useLibraryMutation(api.createPlaylist, (made) => void navigate(`/library/playlist/${made.id}`));
+  const Chevron = more ? UpIcon : DownIcon;
 
   return (
-    <aside
-      ref={aside}
-      style={{ width }}
-      className={`relative flex shrink-0 flex-col gap-4 border-r border-hairline-subtle bg-bg-raised pt-6 ${rail ? "px-2" : "px-4"}`}
-    >
-      <div className="flex items-center gap-2.5">
-        <img src={markUrl} alt="" className="h-9 w-9" />
-        {!rail && (
-          <div>
-            <div className="font-display text-[22px] leading-none font-extrabold tracking-[-0.02em]">Kumo</div>
-            <div className="mt-1 font-mono text-[9px] tracking-[0.14em] text-fg-tertiary uppercase">{t("app.tagline")}</div>
-          </div>
-        )}
+    <aside ref={aside} style={{ width }} className="relative flex shrink-0 flex-col border-r border-hairline-subtle px-3.5 pt-4 pb-3.5">
+      <div className="-mx-1 flex min-h-0 flex-1 flex-col gap-[3px] overflow-y-auto px-1 pb-2">
+        <nav aria-label={t("sidebar.main")} className="flex flex-col gap-[3px]">
+          {MAIN.map((place) => (
+            <PlaceLink key={place[0]} place={place} rail={rail} />
+          ))}
+          <button
+            type="button"
+            aria-expanded={more}
+            aria-label={t("sidebar.more")}
+            className={`flex h-[38px] shrink-0 items-center gap-2 rounded-full hover:bg-overlay-hover ${rail ? "justify-center" : "px-4"}`}
+            onClick={toggleMore}
+          >
+            {!rail && <span className={caps}>{t("sidebar.more")}</span>}
+            <Chevron aria-hidden className="size-3.5 text-fg-secondary" />
+          </button>
+          {more && MORE.map((place) => <PlaceLink key={place[0]} place={place} rail={rail} />)}
+        </nav>
+        <div className={`flex items-center pt-1 ${rail ? "justify-center" : "justify-between pl-4"}`}>
+          {!rail && <span className={caps}>{t("sidebar.playlists")}</span>}
+          <IconButton label={t("library.newPlaylist")} className="!size-9" onClick={() => setCreating(true)}>
+            <PlusIcon className="size-[18px]" />
+          </IconButton>
+        </div>
+        <nav aria-label={t("tab.playlists")} className="flex flex-col gap-[3px]">
+          {playlists.map((p) => (
+            <PlaylistLink key={p.id} playlist={p} rail={rail} />
+          ))}
+        </nav>
       </div>
-      <div className={`flex gap-1 ${rail ? "flex-col items-center" : ""}`}>
-        <IconButton label={t("nav.back")} onClick={() => navigate(-1)}>
-          <BackIcon className="size-4" />
-        </IconButton>
-        <IconButton label={t("nav.forward")} onClick={() => navigate(1)}>
-          <ForwardIcon className="size-4" />
-        </IconButton>
+      <div className={`flex items-center gap-1 pt-1 ${rail ? "flex-col" : ""}`}>
+        <nav aria-label={t("nav.settings")} className={rail ? "w-full" : "min-w-0 flex-1"}>
+          <PlaceLink place={SETTINGS} rail={rail} />
+        </nav>
         <IconButton label={t(rail ? "nav.expand" : "nav.collapse")} onClick={() => void updateSettings({ sidebarCollapsed: !rail })}>
-          <SidebarIcon className="size-4" />
+          <SidebarIcon className="size-[18px]" />
         </IconButton>
       </div>
-      <nav className="flex flex-col gap-1">{links.map(link)}</nav>
-      <nav aria-label={t("tab.playlists")} className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto">
-        {playlists.map((p) => (
-          <PlaylistLink key={p.id} playlist={p} rail={rail} />
-        ))}
-      </nav>
-      <nav className="mb-4 flex flex-col gap-1">{link(["/settings", "nav.settings", SettingsIcon])}</nav>
+      <NameDialog
+        open={creating}
+        onClose={() => setCreating(false)}
+        title={t("library.newPlaylist")}
+        submitLabel={t("library.create")}
+        onSubmit={(name) => create.mutate(name)}
+      />
       {!rail && (
         <div
           role="separator"
           aria-orientation="vertical"
           aria-label={t("nav.resize")}
           aria-valuenow={width}
+          aria-valuemin={SIDEBAR.min}
+          aria-valuemax={SIDEBAR.max}
           tabIndex={0}
           className="absolute inset-y-0 -right-1 w-2 cursor-col-resize"
           onPointerDown={(e) => e.currentTarget.setPointerCapture(e.pointerId)}

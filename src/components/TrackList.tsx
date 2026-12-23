@@ -1,22 +1,18 @@
-import { DropdownMenu } from "radix-ui";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Link, useNavigate } from "react-router";
-import { api, toApiError, type Track } from "../lib/api";
-import { isMusic, isSpotify, isYoutube, originOf } from "../lib/origin";
-import { canDownload, downloadsApi, needsNetwork, useDownloads } from "../lib/downloads";
-import { addBlock, artistKey } from "../lib/blocks";
-import { isStation } from "../lib/stations";
+import { Link } from "react-router";
+import type { Track } from "../lib/api";
+import { isMusic } from "../lib/origin";
+import { needsNetwork, useDownloads } from "../lib/downloads";
 import { useLiked, useToggleLiked } from "../lib/queries";
+import { formatTime } from "../lib/formatTime";
 import { dragTrack } from "../lib/dnd";
 import { currentTrack } from "../lib/queue";
 import { useSettings } from "../stores/settings";
 import { preview } from "../player/preview";
-import { startRadio } from "../player/radio";
 import { usePlayer } from "../player/store";
-import { toast, useUi } from "../stores/ui";
 import HeartIcon from "../assets/icons/heart.svg?react";
 import HeartFilledIcon from "../assets/icons/heart-filled.svg?react";
-import MoreIcon from "../assets/icons/more.svg?react";
 import PlayIcon from "../assets/icons/play.svg?react";
 import ShuffleIcon from "../assets/icons/shuffle.svg?react";
 import UpIcon from "../assets/icons/chevron-up.svg?react";
@@ -24,154 +20,36 @@ import DownIcon from "../assets/icons/chevron-down.svg?react";
 import CloseIcon from "../assets/icons/close.svg?react";
 import SuggestedIcon from "../assets/icons/sparkle.svg?react";
 import { Cover } from "./Cover";
-import { DownloadMark, useDownloadAction } from "./Downloads";
-import { IconButton, menuContent, menuItem, primaryButton, secondaryButton, Tip } from "./ui";
+import { DownloadMark } from "./Downloads";
+import { trackContext, TrackMenu } from "./TrackMenu";
+import { caps, IconButton, secondaryButton, Tip } from "./ui";
 import { VirtualList } from "./VirtualList";
-
-export function formatTime(seconds: number) {
-  const s = Math.floor(seconds);
-  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
-}
-
-export function TrackMenu({ track }: { track: Track }) {
-  const { t } = useTranslation();
-  const navigate = useNavigate();
-  const liked = useLiked().data?.some((x) => x.videoId === track.videoId);
-  const toggle = useToggleLiked();
-  const { playNext, addToQueue } = usePlayer.getState();
-  const act = useDownloadAction();
-  const known = isYoutube(track.videoId);
-  /** Does it with the Catalog's copy of the song, which one of Spotify's may still lack. */
-  const withCopy = (use: (track: Track) => unknown) =>
-    known
-      ? use(track)
-      : api.spotifyFind(track.videoId).then(use, (error) => {
-          const { code } = toApiError(error);
-          toast(code === "not_found" ? t("spotify.notFound", { title: track.title }) : t(`error.${code}`), "error");
-        });
-  const copied = known || isSpotify(track.videoId);
-  const downloaded = useDownloads((s) => track.videoId in s.downloads);
-  const block = (kind: "track" | "artist", id: string, name: string, days?: number) =>
-    addBlock(kind, id, name, days).then(
-      () => toast(t(days ? "track.snoozed" : "track.blocked", { name })),
-      (error) => toast(t(`error.${toApiError(error).code}`), "error"),
-    );
-  return (
-    <DropdownMenu.Root>
-      <Tip label={t("track.more", { title: track.title })}>
-        <DropdownMenu.Trigger
-          aria-label={t("track.more", { title: track.title })}
-          className="flex size-8 shrink-0 items-center justify-center rounded-control text-fg-secondary hover:bg-overlay-hover"
-        >
-          <MoreIcon className="size-4" />
-        </DropdownMenu.Trigger>
-      </Tip>
-      <DropdownMenu.Portal>
-        <DropdownMenu.Content align="end" className={menuContent}>
-          <DropdownMenu.Item
-            className={menuItem}
-            onSelect={() => {
-              playNext(track);
-              toast(t("track.playingNext", { title: track.title }));
-            }}
-          >
-            {t("track.playNext")}
-          </DropdownMenu.Item>
-          <DropdownMenu.Item
-            className={menuItem}
-            onSelect={() => {
-              addToQueue(track);
-              toast(t("track.queued", { title: track.title }));
-            }}
-          >
-            {t("track.addToQueue")}
-          </DropdownMenu.Item>
-          {copied && (
-            <DropdownMenu.Item
-              className={menuItem}
-              onSelect={() => void withCopy((x) => startRadio({ kind: "track", videoId: x.videoId }, x))}
-            >
-              {t("radio.start")}
-            </DropdownMenu.Item>
-          )}
-          {!isStation(track.videoId) && (
-            <DropdownMenu.Item className={menuItem} onSelect={() => useUi.setState({ addingTrack: track })}>
-              {t("track.addToPlaylist")}
-            </DropdownMenu.Item>
-          )}
-          {isMusic(track.videoId) && (
-            <DropdownMenu.Item className={menuItem} onSelect={() => toggle.mutate(track)}>
-              {t(liked ? "track.unlike" : "track.like")}
-            </DropdownMenu.Item>
-          )}
-          {canDownload(track) && (
-            <DropdownMenu.Item
-              className={menuItem}
-              onSelect={() =>
-                void act(downloaded ? downloadsApi.remove([track.videoId]) : downloadsApi.add([track]))
-              }
-            >
-              {t(downloaded ? "downloads.remove" : "downloads.get")}
-            </DropdownMenu.Item>
-          )}
-          {copied && (
-            <DropdownMenu.Item
-              className={menuItem}
-              onSelect={() => void withCopy((x) => useUi.setState({ sourceTrack: x }))}
-            >
-              {t("track.wrongAudio")}
-            </DropdownMenu.Item>
-          )}
-          {copied && (
-            <DropdownMenu.Item
-              className={menuItem}
-              onSelect={() => void withCopy((x) => useUi.setState({ creditsTrack: x }))}
-            >
-              {t("track.credits")}
-            </DropdownMenu.Item>
-          )}
-          {originOf(track.videoId) === "local" && (
-            <DropdownMenu.Item className={menuItem} onSelect={() => useUi.setState({ taggingId: track.videoId })}>
-              {t("local.edit")}
-            </DropdownMenu.Item>
-          )}
-          <DropdownMenu.Item className={menuItem} onSelect={() => block("track", track.videoId, track.title, 30)}>
-            {t("track.snooze")}
-          </DropdownMenu.Item>
-          <DropdownMenu.Item className={menuItem} onSelect={() => block("track", track.videoId, track.title)}>
-            {t("track.block")}
-          </DropdownMenu.Item>
-          {artistKey(track) && (
-            <DropdownMenu.Item
-              className={menuItem}
-              onSelect={() => block("artist", artistKey(track)!, track.artists[0] ?? track.title)}
-            >
-              {t("track.blockArtist")}
-            </DropdownMenu.Item>
-          )}
-          {track.artistId && (
-            <DropdownMenu.Item className={menuItem} onSelect={() => navigate(`/artist/${track.artistId}`)}>
-              {t("track.goArtist")}
-            </DropdownMenu.Item>
-          )}
-          {track.album?.browseId && (
-            <DropdownMenu.Item className={menuItem} onSelect={() => navigate(`/album/${track.album?.browseId}`)}>
-              {t("track.goAlbum")}
-            </DropdownMenu.Item>
-          )}
-        </DropdownMenu.Content>
-      </DropdownMenu.Portal>
-    </DropdownMenu.Root>
-  );
-}
 
 export function LikeButton({ track, liked }: { track: Track; liked: boolean }) {
   const { t } = useTranslation();
   const toggle = useToggleLiked();
   return (
-    <IconButton label={t(liked ? "track.unlike" : "track.like")} active={liked} onClick={() => toggle.mutate(track)}>
-      {liked ? <HeartFilledIcon className="size-4" /> : <HeartIcon className="size-4" />}
+    <IconButton label={t(liked ? "track.unlike" : "track.like")} active={liked} className="!size-9" onClick={() => toggle.mutate(track)}>
+      {liked ? <HeartFilledIcon className="size-[18px]" /> : <HeartIcon className="size-[18px]" />}
     </IconButton>
+  );
+}
+
+/** The large round button a page's music starts with. */
+export function PlayCircle({ label, disabled, onClick, size = 68 }: { label: string; disabled?: boolean; onClick: () => void; size?: number }) {
+  return (
+    <Tip label={label}>
+      <button
+        type="button"
+        aria-label={label}
+        disabled={disabled}
+        className="flex shrink-0 items-center justify-center rounded-full bg-accent text-accent-on transition-transform hover:bg-accent-hover active:scale-[.96] active:bg-accent-pressed disabled:opacity-40"
+        style={{ width: size, height: size }}
+        onClick={onClick}
+      >
+        <PlayIcon style={{ width: size * 0.36, height: size * 0.36 }} />
+      </button>
+    </Tip>
   );
 }
 
@@ -179,26 +57,18 @@ export function PlayButtons({ tracks }: { tracks: Track[] }) {
   const { t } = useTranslation();
   const { playQueue } = usePlayer.getState();
   return (
-    <div className="flex gap-2">
-      <button
-        type="button"
-        className={primaryButton}
-        disabled={!tracks.length}
-        onClick={() => playQueue(tracks, 0, { shuffle: false })}
-      >
-        <PlayIcon className="size-3.5" />
-        {t("track.playAll")}
-      </button>
+    <>
+      <PlayCircle label={t("track.playAll")} disabled={!tracks.length} onClick={() => playQueue(tracks, 0, { shuffle: false })} />
       <button
         type="button"
         className={secondaryButton}
         disabled={!tracks.length}
         onClick={() => playQueue(tracks, 0, { shuffle: true })}
       >
-        <ShuffleIcon className="size-3.5" />
+        <ShuffleIcon className="size-[18px]" />
         {t("track.shuffle")}
       </button>
-    </div>
+    </>
   );
 }
 
@@ -235,17 +105,34 @@ export function SuggestedMark() {
   const { t } = useTranslation();
   return (
     <span role="img" aria-label={t("radio.suggested")} title={t("radio.suggested")} className="shrink-0 text-accent">
-      <SuggestedIcon className="size-3.5" />
+      <SuggestedIcon className="size-4" />
     </span>
   );
 }
 
+/** Beside the Track that is playing. It stands still (ADR-0004). */
+export function PlayingMark() {
+  return (
+    <svg aria-hidden viewBox="0 0 16 16" fill="currentColor" className="size-4 text-accent">
+      <rect x="1" y="6" width="3" height="8" />
+      <rect x="6.5" y="2" width="3" height="12" />
+      <rect x="12" y="8" width="3" height="6" />
+    </svg>
+  );
+}
+
+/** The row being dragged, for lists that can be put in another order. */
+let dragged = -1;
+
 export function TrackList({
   tracks,
+  album,
   onMove,
   onRemove,
 }: {
   tracks: Track[];
+  /** On an Album's own page, its artists: no covers, and no artists where they are the same. */
+  album?: string[];
   onMove?: (from: number, to: number) => void;
   onRemove?: (track: Track) => void;
 }) {
@@ -254,87 +141,135 @@ export function TrackList({
   const liked = new Set(useLiked().data?.map((x) => x.videoId));
   const compact = useSettings((s) => s.compact);
   const kept = useDownloads();
-  const height = compact ? 44 : 56;
+  const [target, setTarget] = useState(-1);
+  if (!tracks.length) return null;
+  const height = album ? (compact ? 42 : 52) : compact ? 48 : 60;
+  const cols = `track-cols px-3 ${album ? "" : "has-extra"}`;
+  const buttons = 2 + (onMove ? 2 : 0) + (onRemove ? 1 : 0);
   return (
-    <VirtualList
-      // Row heights are measured once, so a new density remounts the list.
-      key={height}
-      count={tracks.length}
-      rowHeight={height}
-      row={(index) => {
-        const track = tracks[index];
-        const playing = track.videoId === playingId;
-        const stuck = needsNetwork(track, kept);
-        const play = () => usePlayer.getState().playQueue(tracks, index);
-        return (
-          <div
-            data-testid="track-row"
-            {...dragTrack(track)}
-            {...holdToPreview(track, play)}
-            aria-current={playing ? "true" : undefined}
-            style={{ height }}
-            className={`group flex items-center gap-3 rounded-control px-2 hover:bg-overlay-hover ${
-              playing ? "bg-overlay-selected" : ""
-            } ${stuck ? "opacity-50" : ""}`}
-          >
-            <button
-              type="button"
-              aria-label={t("track.play", { title: track.title })}
-              className={`w-8 shrink-0 text-center font-mono text-[12px] ${playing ? "text-accent" : "text-fg-tertiary"}`}
-              onClick={(e) => {
-                e.stopPropagation();
-                play();
-              }}
-            >
-              <span className="group-hover:hidden">{playing ? "♪" : index + 1}</span>
-              <PlayIcon className="mx-auto hidden size-3.5 group-hover:block" />
-            </button>
-            <Cover url={track.thumbnailUrl} size={compact ? 32 : 40} alt={track.album?.title ?? track.title} />
-            <div className="min-w-0 flex-[2]">
-              <div className={`truncate font-semibold ${playing ? "text-accent" : ""}`}>{track.title}</div>
-              <div className="truncate text-[13px] text-fg-tertiary">{track.artists.join(", ")}</div>
-            </div>
-            {track.suggested && <SuggestedMark />}
-            <DownloadMark track={track} />
-            {/* Clicks on row controls must not also start playback. */}
-            <div className="flex min-w-0 flex-1 items-center justify-end gap-1" onClick={(e) => e.stopPropagation()}>
-              <div className="min-w-0 flex-1 truncate text-[13px] text-fg-tertiary">
-                {track.album?.browseId ? (
-                  <Link to={`/album/${track.album.browseId}`} className="hover:underline">
-                    {track.album.title}
-                  </Link>
-                ) : (
-                  track.album?.title
+    <div className="track-list -mx-3" style={{ "--actions": `${buttons * 36 + 64}px` } as React.CSSProperties}>
+      <div aria-hidden className="px-3">
+        <div className={`h-9 border-b border-hairline-subtle !px-0 ${cols}`}>
+          <span className={caps}>#</span>
+          <span className={caps}>{t("list.title")}</span>
+          {!album && <span className={`track-extra ${caps}`}>{t("list.album")}</span>}
+          <span className={`pr-9 text-right ${caps}`}>{t("list.duration")}</span>
+        </div>
+      </div>
+      <div className="pt-1.5">
+        <VirtualList
+          // Row heights are measured once, so a new density remounts the list.
+          key={height}
+          count={tracks.length}
+          rowHeight={height}
+          row={(index) => {
+            const track = tracks[index];
+            const playing = track.videoId === playingId;
+            const stuck = needsNetwork(track, kept);
+            const play = () => usePlayer.getState().playQueue(tracks, index);
+            const drag = dragTrack(track);
+            const by = track.artists.join(", ");
+            return (
+              <div
+                data-testid="track-row"
+                {...drag}
+                {...trackContext(track)}
+                {...holdToPreview(track, play)}
+                {...(onMove && {
+                  onDragStart: (e) => {
+                    dragged = index;
+                    drag.onDragStart(e);
+                  },
+                  onDragEnd: () => {
+                    dragged = -1;
+                    setTarget(-1);
+                  },
+                  onDragOver: (e) => {
+                    if (dragged < 0) return;
+                    e.preventDefault();
+                    setTarget(index);
+                  },
+                  onDrop: (e) => {
+                    if (dragged < 0) return;
+                    e.preventDefault();
+                    if (dragged !== index) onMove(dragged, index);
+                    dragged = -1;
+                    setTarget(-1);
+                  },
+                })}
+                aria-current={playing ? "true" : undefined}
+                style={{ height }}
+                className={`group rounded-surface hover:bg-overlay-hover ${cols} ${playing ? "bg-accent-tint" : ""} ${stuck ? "opacity-50" : ""} ${
+                  target !== index ? "" : dragged > index ? "shadow-[inset_0_2px_0_var(--k-accent-base)]" : "shadow-[inset_0_-2px_0_var(--k-accent-base)]"
+                }`}
+              >
+                <button
+                  type="button"
+                  aria-label={t("track.play", { title: track.title })}
+                  className="flex h-9 w-9 items-center font-mono text-[13px] text-fg-secondary"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    play();
+                  }}
+                >
+                  <span className="group-focus-within:hidden group-hover:hidden">
+                    {playing ? <PlayingMark /> : String(index + 1).padStart(2, "0")}
+                  </span>
+                  <PlayIcon className="hidden size-4 text-fg-primary group-focus-within:block group-hover:block" />
+                </button>
+                <div className="flex min-w-0 items-center gap-3.5">
+                  {!album && <Cover url={track.thumbnailUrl} size={compact ? 34 : 44} alt="" />}
+                  <div className="min-w-0 flex-1">
+                    <div className={`truncate text-[16px] leading-[1.35] font-semibold ${playing ? "text-accent" : ""}`}>{track.title}</div>
+                    {(!album || by !== album.join(", ")) && <div className="truncate text-[14px] leading-[1.35] text-fg-secondary">{by}</div>}
+                  </div>
+                  {track.suggested && <SuggestedMark />}
+                  <DownloadMark track={track} />
+                </div>
+                {!album && (
+                  <div className="track-extra truncate text-[14px] text-fg-secondary">
+                    {track.album?.browseId ? (
+                      <Link to={`/album/${track.album.browseId}`} className="hover:underline" onClick={(e) => e.stopPropagation()}>
+                        {track.album.title}
+                      </Link>
+                    ) : (
+                      track.album?.title
+                    )}
+                  </div>
                 )}
+                {/* Clicks on row controls must not also start playback. */}
+                <div className="flex items-center justify-end" onClick={(e) => e.stopPropagation()}>
+                  {onMove && (
+                    <>
+                      <IconButton label={t("track.moveUp")} className="!size-9" disabled={index === 0} onClick={() => onMove(index, index - 1)}>
+                        <UpIcon className="size-4" />
+                      </IconButton>
+                      <IconButton
+                        label={t("track.moveDown")}
+                        className="!size-9"
+                        disabled={index === tracks.length - 1}
+                        onClick={() => onMove(index, index + 1)}
+                      >
+                        <DownIcon className="size-4" />
+                      </IconButton>
+                    </>
+                  )}
+                  {onRemove && (
+                    <IconButton label={t("track.remove")} className="!size-9" onClick={() => onRemove(track)}>
+                      <CloseIcon className="size-4" />
+                    </IconButton>
+                  )}
+                  {isMusic(track.videoId) && <LikeButton track={track} liked={liked.has(track.videoId)} />}
+                  <span className="w-14 text-right font-mono text-[13px] text-fg-secondary">
+                    {track.durationSec ? formatTime(track.durationSec) : ""}
+                  </span>
+                  <TrackMenu track={track} />
+                </div>
               </div>
-              {onMove && (
-                <>
-                  <IconButton label={t("track.moveUp")} disabled={index === 0} onClick={() => onMove(index, index - 1)}>
-                    <UpIcon className="size-4" />
-                  </IconButton>
-                  <IconButton
-                    label={t("track.moveDown")}
-                    disabled={index === tracks.length - 1}
-                    onClick={() => onMove(index, index + 1)}
-                  >
-                    <DownIcon className="size-4" />
-                  </IconButton>
-                </>
-              )}
-              {onRemove && (
-                <IconButton label={t("track.remove")} onClick={() => onRemove(track)}>
-                  <CloseIcon className="size-4" />
-                </IconButton>
-              )}
-              {isMusic(track.videoId) && <LikeButton track={track} liked={liked.has(track.videoId)} />}
-              <span className="w-12 text-right font-mono text-[12px] text-fg-tertiary">
-                {track.durationSec ? formatTime(track.durationSec) : ""}
-              </span>
-              <TrackMenu track={track} />
-            </div>
-          </div>
-        );
-      }}
-    />
+            );
+          }}
+        />
+      </div>
+    </div>
   );
 }

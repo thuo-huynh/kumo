@@ -5,6 +5,14 @@ import { call, toApiError, type Track } from "./api";
 import { isSpotify, isYoutube } from "./origin";
 import { isSpoken } from "./shows";
 
+/** Bytes on the disk, by kind. */
+export interface Usage {
+  downloads: number;
+  cache: number;
+  covers: number;
+  dir: string;
+}
+
 export interface Download {
   track: Track;
   state: "waiting" | "done" | "failed";
@@ -31,7 +39,7 @@ export const downloadsApi = {
     call<void>("downloads_keep_list", { owner, name, tracks }),
   releaseList: (owner: string) => call<void>("downloads_release_list", { owner }),
   clear: () => call<void>("downloads_clear"),
-  usage: () => call<{ downloads: number; cache: number; dir: string }>("downloads_usage"),
+  usage: () => call<Usage>("downloads_usage"),
   clearCache: () => call<void>("song_cache_clear"),
   pickFolder: () => call<string | null>("pick_folder"),
 };

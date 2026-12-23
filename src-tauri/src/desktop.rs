@@ -1,5 +1,6 @@
 //! Tray icon, hiding to it, and starting with Windows.
 
+use tauri::image::Image;
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Emitter, Manager, Runtime};
@@ -78,20 +79,48 @@ pub fn tray<R: Runtime>(app: &AppHandle<R>, language: Language) -> tauri::Result
     Ok(())
 }
 
-pub fn tint_icons<R: Runtime>(app: &AppHandle<R>, color: [u8; 3]) -> tauri::Result<()> {
-    let Some(icon) = app.default_window_icon() else {
-        return Ok(());
-    };
+/// The Accent the icons were last given.
+#[derive(Default)]
+pub struct Tint(std::sync::Mutex<Option<[u8; 3]>>);
+
+fn tinted<R: Runtime>(app: &AppHandle<R>) -> Option<Image<'static>> {
+    let icon = app.default_window_icon()?;
     let mut rgba = icon.rgba().to_vec();
-    crate::accent::tint(&mut rgba, color);
-    let tinted = tauri::image::Image::new_owned(rgba, icon.width(), icon.height());
-    if let Some(window) = app.get_webview_window("main") {
-        window.set_icon(tinted.clone())?;
+    if let Some(color) = *app.state::<Tint>().0.lock().unwrap() {
+        crate::accent::tint(&mut rgba, color);
     }
+    Some(Image::new_owned(rgba, icon.width(), icon.height()))
+}
+
+/// The mark alone, light on a dark taskbar and dark on a light one, as Windows' own icons are.
+fn one_colour() -> Image<'static> {
+    #[cfg(windows)]
+    let light = crate::win::theme::taskbar_is_light();
+    #[cfg(not(windows))]
+    let light = false;
+    let mark = tauri::include_image!("icons/tray-mark.png");
+    let mut rgba = mark.rgba().to_vec();
+    crate::accent::flatten(&mut rgba, if light { [27; 3] } else { [255; 3] });
+    Image::new_owned(rgba, mark.width(), mark.height())
+}
+
+pub fn dress_tray<R: Runtime>(app: &AppHandle<R>, mono: bool) -> tauri::Result<()> {
     if let Some(tray) = app.tray_by_id(TRAY_ID) {
-        tray.set_icon(Some(tinted))?;
+        tray.set_icon(if mono {
+            Some(one_colour())
+        } else {
+            tinted(app)
+        })?;
     }
     Ok(())
+}
+
+pub fn tint_icons<R: Runtime>(app: &AppHandle<R>, color: [u8; 3], mono: bool) -> tauri::Result<()> {
+    *app.state::<Tint>().0.lock().unwrap() = Some(color);
+    if let (Some(window), Some(icon)) = (app.get_webview_window("main"), tinted(app)) {
+        window.set_icon(icon)?;
+    }
+    dress_tray(app, mono)
 }
 
 /// Brings Windows and the tray in line with the Settings just saved.
@@ -100,6 +129,7 @@ pub fn apply<R: Runtime>(app: &AppHandle<R>, settings: &Settings) -> Result<(), 
         let menu = menu(app, settings.language).map_err(|e| e.to_string())?;
         tray.set_menu(Some(menu)).map_err(|e| e.to_string())?;
     }
+    dress_tray(app, settings.tray_mono).map_err(|e| e.to_string())?;
     let autostart = app.autolaunch();
     let enabled = autostart.is_enabled().map_err(|e| e.to_string())?;
     match (settings.autostart, enabled) {

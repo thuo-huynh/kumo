@@ -1,170 +1,89 @@
-import { DropdownMenu, Tabs } from "radix-ui";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { Link, useSearchParams } from "react-router";
-import { api, type CatalogItem, type Playlist } from "../lib/api";
-import { useFollowedArtists, useLibraryMutation, usePlaylists, useSavedAlbums } from "../lib/queries";
-import { Grid } from "../components/Card";
+import { Link, Navigate, useParams, useSearchParams } from "react-router";
+import DownloadIcon from "../assets/icons/download.svg?react";
+import GridIcon from "../assets/icons/grid.svg?react";
+import ListIcon from "../assets/icons/list.svg?react";
+import PlusIcon from "../assets/icons/plus.svg?react";
+import { cardGrid, Card } from "../components/Card";
 import { Cover } from "../components/Cover";
-import { updateSettings, useSettings } from "../stores/settings";
-import { DownloadsTab } from "../components/Downloads";
-import { DeleteDialog, NameDialog } from "../components/dialogs";
-import { Upcoming } from "../components/Upcoming";
-import { RulePlaylists } from "../components/RuleEditor";
+import { NameDialog } from "../components/dialogs";
+import { DownloadsTab, PauseDownloads } from "../components/Downloads";
 import { Empty } from "../components/PageState";
-import { menuContent, menuItem, PageTitle, primaryButton, secondaryButton, Tip } from "../components/ui";
-import MoreIcon from "../assets/icons/more.svg?react";
-import HeartIcon from "../assets/icons/heart-filled.svg?react";
-import PlaylistIcon from "../assets/icons/playlist.svg?react";
+import { PlaylistArt } from "../components/PlaylistArt";
+import { PlaylistMenu } from "../components/PlaylistMenu";
+import { RulePlaylists } from "../components/RuleEditor";
+import { IconButton, LinkTabs, PageTitle, Pick, primaryButton, SearchField, secondaryButton } from "../components/ui";
+import { Upcoming } from "../components/Upcoming";
+import { api, type Playlist, type ShelfItem } from "../lib/api";
+import { useFollowedArtists, useLibraryMutation, usePlaylists, useSavedAlbums } from "../lib/queries";
+import { saveSettings } from "../lib/saveSettings";
+import { useSettings } from "../stores/settings";
+import { LocalActions, LocalTab } from "./Local";
 
-function Playlists() {
-  const { t } = useTranslation();
-  const playlists = usePlaylists().data ?? [];
-  const [creating, setCreating] = useState(false);
-  const [renaming, setRenaming] = useState<Playlist | null>(null);
-  const [deleting, setDeleting] = useState<Playlist | null>(null);
-  const create = useLibraryMutation(api.createPlaylist);
-  const rename = useLibraryMutation((p: { id: string; name: string }) => api.renamePlaylist(p.id, p.name));
-  const remove = useLibraryMutation(api.deletePlaylist);
-  return (
-    <>
-      <div className="my-4 flex flex-wrap gap-2">
-        <button type="button" className={primaryButton} onClick={() => setCreating(true)}>
-          {t("library.newPlaylist")}
-        </button>
-        <Link to="/library/import" className={secondaryButton}>
-          {t("import.open")}
-        </Link>
-      </div>
-      <ul>
-        {playlists.map((p) => (
-          <li key={p.id} className="flex h-14 items-center gap-3 rounded-control px-2 hover:bg-overlay-hover">
-            <Link
-              to={p.isLiked ? "/liked" : `/library/playlist/${p.id}`}
-              className="flex min-w-0 flex-1 items-center gap-3"
-            >
-              {p.thumbnailUrl && !p.isLiked ? (
-                <Cover url={p.thumbnailUrl} size={40} alt="" kind="playlist" />
-              ) : (
-                <span className="flex size-10 items-center justify-center rounded-surface bg-bg-overlay text-accent">
-                  {p.isLiked ? <HeartIcon className="size-4" /> : <PlaylistIcon className="size-4" />}
-                </span>
-              )}
-              <span className="min-w-0">
-                <span className="block truncate font-semibold">{p.isLiked ? t("library.liked") : p.name}</span>
-                <span className="block text-[13px] text-fg-tertiary">{t("track.count", { count: p.trackCount })}</span>
-              </span>
-            </Link>
-            {!p.isLiked && (
-              <DropdownMenu.Root>
-                <Tip label={t("library.actions", { name: p.name })}>
-                  <DropdownMenu.Trigger
-                    aria-label={t("library.actions", { name: p.name })}
-                    className="flex size-8 items-center justify-center rounded-control text-fg-secondary"
-                  >
-                    <MoreIcon className="size-4" />
-                  </DropdownMenu.Trigger>
-                </Tip>
-                <DropdownMenu.Portal>
-                  <DropdownMenu.Content align="end" className={menuContent}>
-                    <DropdownMenu.Item className={menuItem} onSelect={() => setRenaming(p)}>
-                      {t("library.rename")}
-                    </DropdownMenu.Item>
-                    <DropdownMenu.Item className={menuItem} onSelect={() => setDeleting(p)}>
-                      {t("library.delete")}
-                    </DropdownMenu.Item>
-                  </DropdownMenu.Content>
-                </DropdownMenu.Portal>
-              </DropdownMenu.Root>
-            )}
-          </li>
-        ))}
-      </ul>
-      <NameDialog
-        open={creating}
-        onClose={() => setCreating(false)}
-        title={t("library.newPlaylist")}
-        submitLabel={t("library.create")}
-        onSubmit={(name) => create.mutate(name)}
-      />
-      <NameDialog
-        key={renaming?.id}
-        open={!!renaming}
-        onClose={() => setRenaming(null)}
-        title={t("library.rename")}
-        initial={renaming?.name}
-        submitLabel={t("library.rename")}
-        onSubmit={(name) => renaming && rename.mutate({ id: renaming.id, name })}
-      />
-      <DeleteDialog playlist={deleting} onClose={() => setDeleting(null)} onConfirm={(id) => remove.mutate(id)} />
-    </>
-  );
+interface Kept {
+  item: ShelfItem;
+  name: string;
+  creator: string;
+  to: string;
+  /** Beside its name. */
+  menu?: ReactNode;
 }
 
-/** Saved albums or Followed artists: filtered, sorted, as a grid or a list. */
-function Saved<T extends CatalogItem>({
-  items,
-  name,
-  creator,
-  to,
-}: {
-  items: T[];
-  name: (item: T) => string;
-  creator: (item: T) => string;
-  to: (item: T) => string;
-}) {
+/** Playlists, Saved albums or Followed artists: filtered, sorted, as a grid or a list. */
+function Saved({ items, creators }: { items: Kept[]; /** Whether they are by somebody. */ creators?: boolean }) {
   const { t } = useTranslation();
-  const view = useSettings((s) => s.libraryView) || "list";
+  const view = useSettings((s) => s.libraryView) || "grid";
   const sort = useSettings((s) => s.librarySort) || "added";
   const [filter, setFilter] = useState("");
   const wanted = filter.trim().toLocaleLowerCase();
   // The Library returns the newest first, which is the "added" order.
-  const shown = items.filter((i) => `${name(i)} ${creator(i)}`.toLocaleLowerCase().includes(wanted));
-  if (sort === "name") shown.sort((a, b) => name(a).localeCompare(name(b)));
-  if (sort === "creator") shown.sort((a, b) => creator(a).localeCompare(creator(b)));
-  const control = "h-9 rounded-control border border-hairline-control bg-bg-base px-3 text-[13px]";
+  const shown = items.filter((i) => `${i.name} ${i.creator}`.toLocaleLowerCase().includes(wanted));
+  if (sort === "name") shown.sort((a, b) => a.name.localeCompare(b.name));
+  if (sort === "creator" && creators) shown.sort((a, b) => a.creator.localeCompare(b.creator));
   return (
     <>
-      <div className="mt-4 flex flex-wrap gap-2">
-        <input
-          type="search"
-          aria-label={t("library.filter")}
-          placeholder={t("library.filter")}
-          className={control}
-          value={filter}
-          onChange={(e) => setFilter(e.target.value)}
-        />
-        <select
-          aria-label={t("library.sort")}
-          className={control}
-          value={sort}
-          onChange={(e) => void updateSettings({ librarySort: e.target.value })}
-        >
+      <div className="flex flex-wrap items-center gap-3">
+        <SearchField className="mr-auto w-64" aria-label={t("library.filter")} placeholder={t("library.filter")} value={filter} onChange={(e) => setFilter(e.target.value)} />
+        <Pick label={t("library.sort")} value={sort} onChange={(e) => saveSettings({ librarySort: e.target.value })}>
           <option value="added">{t("library.sortAdded")}</option>
           <option value="name">{t("library.sortName")}</option>
-          <option value="creator">{t("library.sortCreator")}</option>
-        </select>
-        <button
-          type="button"
-          className={secondaryButton}
-          onClick={() => void updateSettings({ libraryView: view === "grid" ? "list" : "grid" })}
-        >
-          {t(view === "grid" ? "library.asList" : "library.asGrid")}
-        </button>
+          {creators && <option value="creator">{t("library.sortCreator")}</option>}
+        </Pick>
+        <div className="flex rounded-control border border-hairline-control p-px">
+          <IconButton label={t("library.asGrid")} active={view === "grid"} onClick={() => saveSettings({ libraryView: "grid" })}>
+            <GridIcon className="size-[18px]" />
+          </IconButton>
+          <IconButton label={t("library.asList")} active={view === "list"} onClick={() => saveSettings({ libraryView: "list" })}>
+            <ListIcon className="size-[18px]" />
+          </IconButton>
+        </div>
       </div>
       {view === "grid" ? (
-        <Grid items={shown} />
+        <div className={cardGrid}>
+          {shown.map(({ item, to, menu }) => (
+            <div key={to} className="relative min-w-0">
+              <Card item={item} />
+              {menu && <div className="absolute right-0 bottom-1">{menu}</div>}
+            </div>
+          ))}
+        </div>
       ) : (
-        <ul className="mt-4">
-          {shown.map((item) => (
-            <li key={to(item)}>
-              <Link to={to(item)} className="flex h-14 items-center gap-3 rounded-control px-2 hover:bg-overlay-hover">
-                <Cover url={item.thumbnailUrl} size={40} alt="" kind={item.type === "artist" ? "artist" : "album"} />
+        <ul className="-mx-3">
+          {shown.map(({ item, name, creator, to, menu }) => (
+            <li key={to} className="flex h-16 items-center gap-2 rounded-surface px-3 hover:bg-overlay-hover">
+              <Link to={to} className="flex min-w-0 flex-1 items-center gap-4">
+                {item.type === "library" ? (
+                  <PlaylistArt playlist={item} size={46} />
+                ) : (
+                  <Cover url={item.thumbnailUrl} size={46} alt="" kind={item.type === "artist" ? "artist" : "album"} />
+                )}
                 <span className="min-w-0">
-                  <span className="block truncate font-semibold">{name(item)}</span>
-                  <span className="block truncate text-[13px] text-fg-tertiary">{creator(item)}</span>
+                  <span className="block truncate text-[16px] leading-[1.35] font-semibold">{name}</span>
+                  <span className="block truncate text-[14px] leading-[1.35] text-fg-secondary">{creator}</span>
                 </span>
               </Link>
+              {menu}
             </li>
           ))}
         </ul>
@@ -173,16 +92,56 @@ function Saved<T extends CatalogItem>({
   );
 }
 
+function useNewPlaylist(): [dialog: ReactNode, open: () => void] {
+  const { t } = useTranslation();
+  const [creating, setCreating] = useState(false);
+  const create = useLibraryMutation(api.createPlaylist);
+  const dialog = (
+    <NameDialog
+      open={creating}
+      onClose={() => setCreating(false)}
+      title={t("library.newPlaylist")}
+      submitLabel={t("library.create")}
+      onSubmit={(name) => create.mutate(name)}
+    />
+  );
+  return [dialog, () => setCreating(true)];
+}
+
+function NewPlaylist() {
+  const { t } = useTranslation();
+  const [dialog, open] = useNewPlaylist();
+  return (
+    <>
+      <button type="button" className={primaryButton} onClick={open}>
+        <PlusIcon aria-hidden className="size-[18px]" />
+        {t("library.newPlaylist")}
+      </button>
+      {dialog}
+    </>
+  );
+}
+
+function Playlists() {
+  const { t } = useTranslation();
+  const kept = (p: Playlist): Kept => ({
+    item: { type: "library", ...p },
+    name: p.isLiked ? t("library.liked") : p.name,
+    creator: t("track.count", { count: p.trackCount }),
+    to: p.isLiked ? "/liked" : `/library/playlist/${p.id}`,
+    menu: !p.isLiked && <PlaylistMenu playlist={p} className="size-9 text-fg-secondary hover:text-fg-primary" />,
+  });
+  return <Saved items={(usePlaylists().data ?? []).map(kept)} />;
+}
+
 function Albums() {
   const { t } = useTranslation();
   const albums = useSavedAlbums().data ?? [];
   if (!albums.length) return <Empty text={t("library.emptyAlbums")} />;
   return (
     <Saved
-      items={albums.map((a) => ({ type: "album" as const, ...a }))}
-      name={(a) => a.title}
-      creator={(a) => a.artists.join(", ")}
-      to={(a) => `/album/${a.browseId}`}
+      creators
+      items={albums.map((a) => ({ item: { type: "album", ...a }, name: a.title, creator: a.artists.join(", "), to: `/album/${a.browseId}` }))}
     />
   );
 }
@@ -193,44 +152,67 @@ function Artists() {
   if (!artists.length) return <Empty text={t("library.emptyArtists")} />;
   return (
     <>
-      <Saved
-        items={artists.map((a) => ({ type: "artist" as const, ...a }))}
-        name={(a) => a.name}
-        creator={(a) => a.name}
-        to={(a) => `/artist/${a.channelId}`}
-      />
+      <Saved items={artists.map((a) => ({ item: { type: "artist", ...a }, name: a.name, creator: t("kind.artist"), to: `/artist/${a.channelId}` }))} />
       <Upcoming artists={artists} />
     </>
   );
 }
 
-const TABS = { playlists: Playlists, albums: Albums, artists: Artists, rules: RulePlaylists, downloads: DownloadsTab };
+function Import() {
+  const { t } = useTranslation();
+  return (
+    <Link to="/library/import" className={secondaryButton}>
+      <DownloadIcon aria-hidden className="size-[18px]" />
+      {t("import.open")}
+    </Link>
+  );
+}
+
+function NewRules() {
+  const { t } = useTranslation();
+  return (
+    <Link to="/library/rules/new" className={primaryButton}>
+      <PlusIcon aria-hidden className="size-[18px]" />
+      {t("rules.new")}
+    </Link>
+  );
+}
+
+const TABS = {
+  playlists: { Content: Playlists, actions: [Import, NewPlaylist] },
+  albums: { Content: Albums, actions: [Import] },
+  artists: { Content: Artists, actions: [Import] },
+  rules: { Content: RulePlaylists, actions: [NewRules] },
+  downloads: { Content: DownloadsTab, actions: [PauseDownloads] },
+  local: { Content: LocalTab, actions: [LocalActions] },
+};
+
+const place = (tab: string) => (tab === "playlists" ? "/library" : `/library/${tab}`);
 
 export default function Library() {
   const { t } = useTranslation();
-  const [params, setParams] = useSearchParams();
-  const tab = params.get("tab") ?? "playlists";
+  const tab = useParams().tab ?? "playlists";
+  const [params] = useSearchParams();
+  // Links from before the tabs were places of their own.
+  const old = useParams().tab ? null : params.get("tab");
+  if (old && old in TABS) return <Navigate replace to={place(old)} />;
+  if (!(tab in TABS)) return <Navigate replace to="/library" />;
+  const { Content, actions } = TABS[tab as keyof typeof TABS];
   return (
     <>
-      <PageTitle>{t("library.title")}</PageTitle>
-      <Tabs.Root value={tab} onValueChange={(value) => setParams({ tab: value }, { replace: true })}>
-        <Tabs.List className="mt-4 flex gap-1">
-          {Object.keys(TABS).map((value) => (
-            <Tabs.Trigger
-              key={value}
-              value={value}
-              className="h-8 rounded-control px-3 text-[13px] text-fg-secondary data-[state=active]:bg-overlay-selected data-[state=active]:text-fg-primary"
-            >
-              {t(`tab.${value}`)}
-            </Tabs.Trigger>
-          ))}
-        </Tabs.List>
-        {Object.entries(TABS).map(([value, Content]) => (
-          <Tabs.Content key={value} value={value}>
-            <Content />
-          </Tabs.Content>
-        ))}
-      </Tabs.Root>
+      <PageTitle
+        actions={
+          <div className="flex flex-wrap gap-2.5">
+            {actions.map((Action, i) => (
+              <Action key={i} />
+            ))}
+          </div>
+        }
+      >
+        {t("library.title")}
+      </PageTitle>
+      <LinkTabs label={t("library.title")} tabs={Object.keys(TABS).map((name) => [place(name), t(name === "local" ? "local.title" : `tab.${name}`)] as const)} />
+      <Content />
     </>
   );
 }

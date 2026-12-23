@@ -81,6 +81,9 @@ pub struct Snapshot {
     pub muted: bool,
     pub up_next: Vec<QueueRow>,
     pub language: String,
+    /// The colours the desktop wears; only the page reads them.
+    #[serde(default)]
+    pub theme: serde_json::Value,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]

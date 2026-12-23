@@ -5,6 +5,13 @@ export interface Toast {
   id: number;
   text: string;
   tone: "info" | "error";
+  /** One thing to do about it, such as taking it back. */
+  action?: ToastAction;
+}
+
+export interface ToastAction {
+  label: string;
+  run: () => unknown;
 }
 
 let nextId = 1;
@@ -16,6 +23,12 @@ export const useUi = create(() => ({
   queueOpen: false,
   nowPlaying: false,
   palette: false,
+  /** The Jam dialog. */
+  jam: false,
+  /** What Now Playing shows beside the cover. */
+  nowTab: "lyrics" as "lyrics" | "queue" | "video",
+  /** The Track whose menu is open at the pointer. */
+  trackMenu: null as { track: Track; x: number; y: number } | null,
   mini: null as MiniSize | null,
   /** The Track waiting for the "add to Library playlist" dialog. */
   addingTrack: null as Track | null,
@@ -26,8 +39,9 @@ export const useUi = create(() => ({
   taggingId: null as string | null,
 }));
 
-export function toast(text: string, tone: Toast["tone"] = "info") {
+export function toast(text: string, tone: Toast["tone"] = "info", action?: ToastAction) {
   const id = nextId++;
-  useUi.setState((s) => ({ toasts: [...s.toasts.slice(-2), { id, text, tone }] }));
-  setTimeout(() => useUi.setState((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) })), 4000);
+  useUi.setState((s) => ({ toasts: [...s.toasts.slice(-2), { id, text, tone, action }] }));
 }
+
+export const dismissToast = (id: number) => useUi.setState((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) }));

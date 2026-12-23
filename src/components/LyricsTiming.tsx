@@ -1,12 +1,19 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { AlertDialog } from "radix-ui";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { api, toApiError, type Track } from "../lib/api";
+import CloseIcon from "../assets/icons/close.svg?react";
+import PlayIcon from "../assets/icons/play.svg?react";
+import { api, type Track } from "../lib/api";
 import { lrcTime, parseTime } from "../lib/lyrics";
+import { useFail } from "../lib/useFail";
 import { usePlayer, useProgress } from "../player/store";
 import { toast } from "../stores/ui";
-import { dialogContent, dialogOverlay, primaryButton, secondaryButton } from "./ui";
+import { Cover } from "./Cover";
+import { PlayPause, Progress } from "./PlayerBar";
+import { caps, dialogContent, dialogOverlay, dialogTitle, IconButton, primaryButton, secondaryButton, Segmented } from "./ui";
+
+type Mode = "words" | "tap" | "listen";
 
 interface Line {
   text: string;
@@ -35,6 +42,9 @@ export function LyricsTiming({
   const [text, setText] = useState(words);
   const [lines, setLines] = useState<Line[] | null>(null);
   const [next, setNext] = useState(0);
+  const [mode, setMode] = useState<Mode>("words");
+
+  const fail = useFail();
 
   const start = () => {
     const unchanged = text === words;
@@ -76,85 +86,181 @@ export function LyricsTiming({
       saved();
       done();
     } catch (error) {
-      toast(t(`error.${toApiError(error).code}`), "error");
+      fail(error);
     }
   };
 
-  if (!lines) {
-    return (
-      <div className="flex flex-col gap-2">
-        <label className="text-[13px] text-fg-secondary" htmlFor="timing-words">
-          {t("timing.words")}
-        </label>
-        <textarea
-          id="timing-words"
-          rows={12}
-          value={text}
-          onChange={(e) => setText(e.target.value)}
-          className="rounded-control border border-hairline-control bg-transparent p-3 text-[14px]"
-        />
-        <div className="flex gap-2">
-          <button type="button" className={primaryButton} disabled={!text.trim()} onClick={start}>
-            {t("timing.start")}
-          </button>
-          <button type="button" className={secondaryButton} onClick={done}>
-            {t("library.cancel")}
-          </button>
-        </div>
-      </div>
-    );
-  }
+  // Space marks a line, as long as nothing is typed or pressed with it.
+  const marking = mode === "tap" && next < (lines?.length ?? 0);
+  const markNow = useRef(mark);
+  markNow.current = mark;
+  useEffect(() => {
+    if (!marking) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== " " || (e.target as Element).closest?.("input, textarea, button, [role=slider]")) return;
+      e.preventDefault();
+      e.stopPropagation();
+      markNow.current();
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, [marking]);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || e.defaultPrevented) return;
+      // Now Playing, underneath, leaves this Escape alone.
+      e.preventDefault();
+      done();
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, [done]);
+  const row = useRef<HTMLLIElement>(null);
+  const heard = useProgress((s) => {
+    if (mode !== "listen") return -1;
+    return parsed.findLastIndex((ms) => ms !== null && ms <= s.positionSec * 1000);
+  });
+  const at = mode === "listen" ? heard : next;
+  useEffect(() => void row.current?.scrollIntoView({ block: "center" }), [at]);
+
+  const change = (to: Mode) => {
+    if (to === "words") setLines(null);
+    else if (!lines) start();
+    if (to === "listen") usePlayer.getState().seek(Math.max((parsed[0] ?? 0) / 1000 - 2, 0));
+    setMode(to);
+  };
 
   return (
-    <div className="flex flex-col gap-2">
-      <div className="sticky top-0 flex flex-wrap gap-2 bg-bg-elevated py-2">
-        <button type="button" className={primaryButton} disabled={next >= lines.length} onClick={mark}>
-          {t("timing.mark")}
-        </button>
-        <button type="button" className={secondaryButton} disabled={next === 0} onClick={undo}>
-          {t("timing.undo")}
-        </button>
-        <button
-          type="button"
-          className={secondaryButton}
-          onClick={() => {
-            usePlayer.getState().seek(0);
-            setNext(0);
-          }}
-        >
-          {t("timing.restart")}
-        </button>
-        <button type="button" className={secondaryButton} disabled={!ready} onClick={() => void save()}>
-          {t("timing.save")}
-        </button>
-        <button type="button" className={secondaryButton} onClick={done}>
-          {t("library.cancel")}
-        </button>
+    <div role="group" aria-label={t("timing.title")} className="absolute inset-0 z-10 flex flex-col bg-bg-base">
+      <header className="flex items-center gap-4 border-b border-hairline-subtle px-7 py-4">
+        <Cover url={track.thumbnailUrl} size={52} alt="" />
+        <div className="min-w-0 flex-1">
+          <h2 className="truncate font-display text-[22px] leading-tight font-bold tracking-[-0.02em]">{t("timing.title")}</h2>
+          <p className="truncate text-[14px] text-fg-secondary">{[track.title, ...track.artists].join(", ")}</p>
+        </div>
+        <Segmented
+          label={t("timing.modes")}
+          value={mode}
+          options={[
+            ["words", t("timing.type")],
+            ["tap", t("timing.tap")],
+            ...(ready ? [["listen", t("timing.listen")] as const] : []),
+          ]}
+          onChange={change}
+          disabled={!text.trim()}
+        />
+        <IconButton label={t("library.close")} onClick={done}>
+          <CloseIcon className="size-[18px]" />
+        </IconButton>
+      </header>
+
+      <div data-scroll className="min-h-0 flex-1 overflow-y-auto px-7 py-8">
+        <div className="mx-auto max-w-[1100px]">
+          {!lines ? (
+            <div className="flex flex-col items-start gap-3">
+              <label className={caps} htmlFor="timing-words">
+                {t("timing.words")}
+              </label>
+              <textarea
+                id="timing-words"
+                rows={12}
+                value={text}
+                onChange={(e) => setText(e.target.value)}
+                className="w-full rounded-panel border border-hairline-control bg-transparent p-5 text-[17px] leading-relaxed select-text"
+              />
+              <button type="button" className={primaryButton} disabled={!text.trim()} onClick={() => change("tap")}>
+                {t("timing.start")}
+              </button>
+            </div>
+          ) : (
+            <ol className="border-t border-hairline-subtle">
+              {lines.map((line, i) => (
+                <li
+                  key={i}
+                  ref={i === at ? row : undefined}
+                  aria-current={i === at ? "step" : undefined}
+                  className={`flex items-center gap-5 border-b border-hairline-subtle px-4 py-2.5 ${
+                    i === at ? "bg-accent-tint shadow-[inset_3px_0_0_var(--k-accent-base)]" : ""
+                  }`}
+                >
+                  <input
+                    aria-label={t("timing.time", { line: line.text })}
+                    value={line.time}
+                    placeholder="--:--.--"
+                    onChange={(e) => setTime(i, e.target.value)}
+                    className="h-9 w-28 shrink-0 rounded-surface border border-transparent bg-transparent px-2 font-mono text-[14px] text-accent placeholder:text-fg-secondary hover:border-hairline-control focus:border-hairline-control"
+                  />
+                  <span
+                    className={`min-w-0 flex-1 font-display font-bold tracking-[-0.02em] ${
+                      i === at ? "text-[30px] leading-tight" : `text-[21px] ${i > at ? "text-fg-secondary" : ""}`
+                    }`}
+                  >
+                    {line.text}
+                  </span>
+                  {i === at && mode === "tap" ? (
+                    <kbd aria-hidden className="rounded-surface border border-hairline-control px-2 py-1 font-mono text-[12px]">
+                      {t("timing.space")}
+                    </kbd>
+                  ) : (
+                    parsed[i] !== null && (
+                      <IconButton label={t("timing.from", { line: line.text })} onClick={() => usePlayer.getState().seek(parsed[i]! / 1000)}>
+                        <PlayIcon className="size-4" />
+                      </IconButton>
+                    )
+                  )}
+                </li>
+              ))}
+            </ol>
+          )}
+        </div>
       </div>
-      <ol className="flex flex-col gap-1">
-        {lines.map((line, i) => (
-          <li
-            key={i}
-            aria-current={i === next ? "step" : undefined}
-            className={`flex items-center gap-3 rounded-control px-2 py-1 ${i === next ? "bg-overlay-selected" : ""}`}
-          >
-            <input
-              aria-label={t("timing.time", { line: line.text })}
-              value={line.time}
-              placeholder="00:00.00"
-              onChange={(e) => setTime(i, e.target.value)}
-              className="w-24 rounded-control border border-hairline-control bg-transparent px-2 py-1 text-[13px] tabular-nums"
-            />
-            <span>{line.text}</span>
-          </li>
-        ))}
-      </ol>
+
+      <footer className="flex flex-wrap items-center gap-3 border-t border-hairline-subtle px-7 py-4">
+        <PlayPause />
+        <div className="min-w-64 flex-1">
+          <Progress />
+        </div>
+        {lines && (
+          <>
+            {mode === "tap" && (
+              <>
+                <button
+                  type="button"
+                  className={secondaryButton}
+                  onClick={() => {
+                    usePlayer.getState().seek(0);
+                    setNext(0);
+                  }}
+                >
+                  {t("timing.restart")}
+                </button>
+                <button type="button" className={secondaryButton} disabled={next === 0} onClick={undo}>
+                  {t("timing.undo")}
+                </button>
+                <button type="button" className={secondaryButton} disabled={next >= lines.length} onClick={mark}>
+                  {t("timing.mark")}
+                </button>
+              </>
+            )}
+            <button
+              type="button"
+              className={primaryButton}
+              disabled={!ready}
+              title={ready ? undefined : t("timing.notReady")}
+              onClick={() => void save()}
+            >
+              {t("timing.save")}
+            </button>
+          </>
+        )}
+      </footer>
     </div>
   );
 }
 
 export function PublishDialog({ track, open, onClose }: { track: Track; open: boolean; onClose: () => void }) {
   const { t } = useTranslation();
+  const fail = useFail();
   const [sending, setSending] = useState(false);
   const send = async () => {
     setSending(true);
@@ -163,7 +269,7 @@ export function PublishDialog({ track, open, onClose }: { track: Track; open: bo
       toast(t("timing.sent"));
       onClose();
     } catch (error) {
-      toast(t(`error.${toApiError(error).code}`), "error");
+      fail(error);
     } finally {
       setSending(false);
     }
@@ -173,11 +279,11 @@ export function PublishDialog({ track, open, onClose }: { track: Track; open: bo
       <AlertDialog.Portal>
         <AlertDialog.Overlay className={dialogOverlay} />
         <AlertDialog.Content className={dialogContent}>
-          <AlertDialog.Title className="font-display text-[18px] font-bold">{t("timing.publish")}</AlertDialog.Title>
-          <AlertDialog.Description className="mt-2 text-[13px] text-fg-secondary">
+          <AlertDialog.Title className={dialogTitle}>{t("timing.publish")}</AlertDialog.Title>
+          <AlertDialog.Description className="mt-2 text-fg-secondary">
             {t("timing.confirm", { title: track.title })}
           </AlertDialog.Description>
-          <div className="mt-4 flex justify-end gap-2">
+          <div className="mt-6 flex justify-end gap-2.5">
             <AlertDialog.Cancel className={secondaryButton} disabled={sending}>
               {t("library.cancel")}
             </AlertDialog.Cancel>

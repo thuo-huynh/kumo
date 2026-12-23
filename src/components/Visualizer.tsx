@@ -12,7 +12,9 @@ import { useRemoteOutput } from "../player/remote";
 import { onSpectrum } from "../player/spectrum";
 import { usePlayer } from "../player/store";
 import { useSettings } from "../stores/settings";
-import { IconButton } from "./ui";
+import { Cover } from "./Cover";
+import { Transport } from "./PlayerBar";
+import { IconButton, Segmented } from "./ui";
 
 const calm = () => window.matchMedia("(prefers-reduced-motion: reduce)");
 
@@ -93,7 +95,7 @@ export function Visualizer({ onClose }: { onClose: () => void }) {
       const { clientWidth: width, clientHeight: height } = element;
       if (element.width !== width) element.width = width;
       if (element.height !== height) element.height = height;
-      const color = getComputedStyle(element).getPropertyValue("--k-accent-base").trim() || "#7cd4ff";
+      const color = getComputedStyle(element).getPropertyValue("--k-accent-base").trim();
       // Without motion, a still shape.
       const shown = reduced ? Array.from({ length: 48 }, (_, i) => 0.45 - i * 0.006) : bands.current;
       draw(ctx, style, shown, { width, height, color, time: reduced ? 0 : performance.now() / 1000 });
@@ -118,39 +120,35 @@ export function Visualizer({ onClose }: { onClose: () => void }) {
       role="dialog"
       aria-label={t("visualizer.title")}
       tabIndex={-1}
-      className="fixed inset-0 z-40 flex flex-col bg-bg-base outline-none"
+      className="fixed inset-x-0 top-[50px] bottom-0 z-40 flex flex-col bg-bg-base px-7 pt-4 pb-6 outline-none"
+      style={{ backgroundImage: "radial-gradient(1000px 760px at 92% -8%, var(--k-glow-1), transparent 74%)" }}
     >
-      <div className="flex items-center justify-between gap-3 p-3">
-        <fieldset className="flex gap-2">
-          <legend className="sr-only">{t("visualizer.style")}</legend>
-          {STYLES.map((name) => (
-            <label
-              key={name}
-              className="flex h-9 items-center gap-2 rounded-control border border-hairline-control px-3 has-checked:border-accent has-checked:bg-accent-tint"
-            >
-              <input
-                type="radio"
-                name="visualizer"
-                className="accent-(--k-accent-base)"
-                checked={style === name}
-                onChange={() => {
-                  localStorage.setItem("kumo-visualizer", name);
-                  setStyle(name);
-                }}
-              />
-              {t(`visualizer.${name}`)}
-            </label>
-          ))}
-        </fieldset>
+      <div className="flex items-center justify-between gap-3">
+        <Segmented
+          label={t("visualizer.style")}
+          value={style}
+          options={STYLES.map((name) => [name, t(`visualizer.${name}`)] as const)}
+          onChange={(name) => {
+            localStorage.setItem("kumo-visualizer", name);
+            setStyle(name);
+          }}
+        />
         <IconButton label={t("visualizer.close")} onClick={onClose}>
-          <CloseIcon className="size-4" />
+          <CloseIcon className="size-[18px]" />
         </IconButton>
       </div>
-      {note && <p className="px-3 text-center text-[13px] text-fg-tertiary">{t(`visualizer.${note}`)}</p>}
-      <canvas ref={canvas} aria-hidden className="min-h-0 w-full flex-1" />
-      <p className="truncate p-6 text-center text-fg-secondary">
-        {track ? `${track.title} — ${track.artists.join(", ")}` : t("player.empty")}
-      </p>
+      {note && <p className="pt-4 text-center text-fg-secondary">{t(`visualizer.${note}`)}</p>}
+      <canvas ref={canvas} aria-hidden className="my-6 min-h-0 w-full flex-1" />
+      <div className="flex items-center gap-5">
+        {track && <Cover url={track.thumbnailUrl} size={84} alt="" />}
+        <div className="min-w-0 flex-1">
+          <p className="truncate pb-1 font-display text-[clamp(26px,3vw,42px)] leading-tight font-extrabold tracking-[-0.03em]">
+            {track?.title ?? t("player.empty")}
+          </p>
+          <p className="truncate text-[17px] text-fg-secondary">{track?.artists.join(", ")}</p>
+        </div>
+        <Transport size="large" />
+      </div>
     </div>
   );
 }

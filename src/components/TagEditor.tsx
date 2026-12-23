@@ -1,14 +1,13 @@
 /** Edits the tags of a local file. Nothing is written before Save. */
-import { Dialog } from "radix-ui";
 import { useRef, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { useQueryClient } from "@tanstack/react-query";
 import { localApi, useLocal, type LocalFile } from "../lib/local";
 import { toast, useUi } from "../stores/ui";
 import { Cover } from "./Cover";
-import { dialogContent, dialogOverlay, primaryButton, secondaryButton } from "./ui";
+import { caps, input, Modal, primaryButton, secondaryButton, smallButton } from "./ui";
 
-const FIELDS = ["title", "artists", "album", "albumArtist", "year", "genre", "trackNo", "discNo"] as const;
+const FIELDS = ["title", "artists", "album", "albumArtist", "genre", "year", "trackNo", "discNo"] as const;
 const NUMBERS = new Set(["year", "trackNo", "discNo"]);
 const LABEL = { title: "name" } as Record<string, string>;
 
@@ -63,19 +62,19 @@ function Form({ file }: { file: LocalFile }) {
   };
 
   return (
-    <form onSubmit={(e) => void save(e)} className="mt-3 flex max-h-[70vh] flex-col gap-2 overflow-y-auto">
-      <div className="flex items-center gap-3">
-        {cover && cover !== "none" ? (
-          <img src={cover.url} alt="" className="size-20 rounded-surface object-cover" />
-        ) : (
-          <Cover url={cover === "none" ? undefined : track.thumbnailUrl} size={80} alt="" />
-        )}
-        <div className="flex flex-col gap-2">
-          <button type="button" className={secondaryButton} onClick={() => picker.current?.click()}>
+    <form onSubmit={(e) => void save(e)}>
+      <div className="flex gap-7 max-[720px]:flex-col">
+        <div className="flex w-[180px] shrink-0 flex-col items-stretch gap-2.5">
+          {cover && cover !== "none" ? (
+            <img src={cover.url} alt="" className="aspect-square w-full rounded-surface object-cover" />
+          ) : (
+            <Cover url={cover === "none" ? undefined : track.thumbnailUrl} size={180} alt="" fluid />
+          )}
+          <button type="button" className={smallButton} onClick={() => picker.current?.click()}>
             {t("local.cover")}
           </button>
           {(info.cover || cover) && (
-            <button type="button" className={secondaryButton} onClick={() => setCover(cover ? null : "none")}>
+            <button type="button" className={smallButton} onClick={() => setCover(cover ? null : "none")}>
               {t(cover ? "local.keepCover" : "local.removeCover")}
             </button>
           )}
@@ -91,25 +90,28 @@ function Form({ file }: { file: LocalFile }) {
             }}
           />
         </div>
+        <div className="grid min-w-0 flex-1 auto-rows-min grid-cols-6 gap-x-4 gap-y-3.5">
+          {FIELDS.map((name) => (
+            <label key={name} className={`min-w-0 ${NUMBERS.has(name) ? "col-span-2" : name === "title" ? "col-span-6" : "col-span-3"}`}>
+              <span className={caps}>{t(`local.${LABEL[name] ?? name}`)}</span>
+              <input
+                className={`mt-1.5 w-full ${input}`}
+                inputMode={NUMBERS.has(name) ? "numeric" : undefined}
+                pattern={NUMBERS.has(name) ? "[0-9]*" : undefined}
+                maxLength={NUMBERS.has(name) ? 4 : 300}
+                required={name === "title"}
+                value={form[name]}
+                onChange={(e) => setForm({ ...form, [name]: e.target.value })}
+              />
+            </label>
+          ))}
+        </div>
       </div>
-      {FIELDS.map((name) => (
-        <label key={name} className="text-[13px] text-fg-secondary">
-          {t(`local.${LABEL[name] ?? name}`)}
-          <input
-            className="mt-0.5 block h-9 w-full rounded-control border border-hairline-control bg-bg-base px-3 text-fg-primary"
-            inputMode={NUMBERS.has(name) ? "numeric" : undefined}
-            pattern={NUMBERS.has(name) ? "[0-9]*" : undefined}
-            maxLength={NUMBERS.has(name) ? 4 : 300}
-            required={name === "title"}
-            value={form[name]}
-            onChange={(e) => setForm({ ...form, [name]: e.target.value })}
-          />
-        </label>
-      ))}
-      <p className="truncate font-mono text-[11px] text-fg-tertiary" title={file.path}>
+      <p className="mt-5 truncate font-mono text-[12px] text-fg-secondary" title={file.path}>
         {file.path}
       </p>
-      <div className="flex justify-end gap-2">
+      <div className="mt-4 flex flex-wrap items-center justify-end gap-2.5">
+        <p className="mr-auto text-[14px] text-fg-secondary">{t("tagEditor.note")}</p>
         <button type="button" className={secondaryButton} onClick={close}>
           {t("local.cancel")}
         </button>
@@ -130,14 +132,8 @@ export function TagEditor() {
   const { t } = useTranslation();
   const id = useUi((s) => s.taggingId);
   return (
-    <Dialog.Root open={!!id} onOpenChange={(open) => !open && close()}>
-      <Dialog.Portal>
-        <Dialog.Overlay className={dialogOverlay} />
-        <Dialog.Content className={dialogContent} aria-describedby={undefined}>
-          <Dialog.Title className="font-display text-[18px] font-bold">{t("local.edit")}</Dialog.Title>
-          {id && <Loaded id={id} />}
-        </Dialog.Content>
-      </Dialog.Portal>
-    </Dialog.Root>
+    <Modal open={!!id} onClose={close} title={t("local.edit")} className="!w-[820px]">
+      {id && <Loaded id={id} />}
+    </Modal>
   );
 }

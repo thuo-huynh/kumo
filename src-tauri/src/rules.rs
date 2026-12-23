@@ -240,6 +240,20 @@ impl LibraryRepo {
         Ok(())
     }
 
+    /// What would match these rules now, while they are being changed.
+    pub fn rules_preview(&self, rules: &[Rule]) -> Result<Vec<Track>> {
+        // A name still being typed asks for nothing yet.
+        let asked: Vec<Rule> = rules
+            .iter()
+            .filter(|r| !matches!(r, Rule::Artist { name, .. } if name.trim().is_empty()))
+            .cloned()
+            .collect();
+        if asked.is_empty() {
+            return Ok(Vec::new());
+        }
+        Ok(evaluate(&asked, candidates(self)?, now()))
+    }
+
     /// The playlist and what matches it now.
     pub fn rule_page(&self, id: &str) -> Result<RulePage> {
         let row: Option<(String, String)> = self
@@ -320,6 +334,15 @@ mod tests {
             days: Some(30),
         };
         assert_eq!(ids(&repo, &[recently]), ["often"]);
+
+        // While they are being changed: a name still being typed does not count yet.
+        let blank = Rule::Artist {
+            name: " ".into(),
+            exclude: false,
+        };
+        let seen = repo.rules_preview(&[liked.clone(), blank.clone()]).unwrap();
+        assert_eq!(seen.len(), 2);
+        assert!(repo.rules_preview(&[blank]).unwrap().is_empty());
 
         let saved = repo.save_rule_playlist(None, "Live", &[liked]).unwrap();
         assert_eq!(repo.rule_page(&saved).unwrap().tracks.len(), 2);

@@ -1,115 +1,201 @@
-/** Presets and the user's own Theme, applied as token overrides on top of dark or light. */
+/** A Theme turned into the tokens of the stylesheet, and the settings that apply to every Theme. */
+import type { Settings } from "./api";
+import { blend, contrast, HEX, onColor, readable, READABLE } from "./color";
+import { DEFAULT_THEME, PRESETS } from "./themes";
 
-export const KEYS = ["background", "surface", "text", "outline", "accent"] as const;
-export type Keys = Record<(typeof KEYS)[number], string>;
+/** What a Theme must have; the rest is worked out when it is missing. */
+export const KEYS = ["background", "surface", "text", "accent", "glow1", "glow2"] as const;
+const OPTIONAL = ["muted", "onAccent"] as const;
+export type Keys = Record<(typeof KEYS)[number], string> & Partial<Record<(typeof OPTIONAL)[number], string>>;
 
 export interface Theme {
   name: string;
   base: "dark" | "light";
   keys: Keys;
-  /** Exact token values, as the presets ship them. A custom Theme derives them from `keys`. */
-  color?: Record<string, Record<string, string>>;
-  radius?: number;
-  font?: string;
 }
 
+export interface OwnTheme extends Theme {
+  id: string;
+}
+
+export type Glow = "off" | "soft" | "medium" | "strong";
+export type Corners = "square" | "slight" | "medium" | "round";
+
 export const FONTS = ["", "system-ui", "Segoe UI", "Arial", "Georgia", "Consolas"];
+const RADIUS: Record<Corners, number> = { square: 0, slight: 2, medium: 8, round: 16 };
+const GLOW: Record<Theme["base"], Record<Glow, number>> = {
+  dark: { off: 0, soft: 0.16, medium: 0.33, strong: 0.5 },
+  light: { off: 0, soft: 0.28, medium: 0.5, strong: 0.8 },
+};
+const SECOND = 0.8;
+/**
+ * How much of each glow is left where text can first be. The first is centred above the top edge,
+ * where only the window buttons are; the second just past the bottom corner.
+ */
+const AT_TEXT = [0.8, 0.9];
 
-const files = import.meta.glob<Theme>("../../assets/themes/*.json", { eager: true, import: "default" });
-export const PRESETS: Record<string, Theme> = Object.fromEntries(
-  Object.entries(files).map(([path, theme]) => [path.split("/").pop()!.replace(".json", ""), theme]),
-);
-
-const COLOR = /^(#[0-9a-f]{3,8}|rgba?\([\d.,\s%]+\))$/i;
-const HEX = /^#[0-9a-f]{6}$/i;
-
-/** A Theme read from a file or the Settings, or null when it cannot be used. */
+/** A Theme read from a file or the Settings, or null when it cannot be used. Files from before M5 have no glows. */
 export function validTheme(value: unknown): Theme | null {
   const t = value as Partial<Theme> | null;
   if (!t || typeof t !== "object" || typeof t.name !== "string" || (t.base !== "dark" && t.base !== "light")) return null;
-  if (!t.keys || !KEYS.every((k) => typeof t.keys![k] === "string" && HEX.test(t.keys![k]))) return null;
-  const colors = Object.values(t.color ?? {}).flatMap((group) => Object.values(group));
-  if (!colors.every((c) => typeof c === "string" && COLOR.test(c))) return null;
-  if (t.radius !== undefined && !(typeof t.radius === "number" && t.radius >= 0 && t.radius <= 24)) return null;
-  if (t.font !== undefined && !FONTS.includes(t.font)) return null;
-  return t as Theme;
+  const given = (t.keys ?? {}) as Record<string, unknown>;
+  const keys: Record<string, string> = {};
+  for (const key of [...KEYS, ...OPTIONAL]) {
+    const color = given[key];
+    if (color === undefined) continue;
+    if (typeof color !== "string" || !HEX.test(color)) return null;
+    keys[key] = color;
+  }
+  if (!keys.background || !keys.surface || !keys.text || !keys.accent) return null;
+  keys.glow1 ??= keys.accent;
+  keys.glow2 ??= blend(keys.accent, 0.5, keys.background);
+  return { name: t.name.slice(0, 60), base: t.base, keys: keys as Keys };
 }
 
-const kebab = (s: string) => s.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`);
+export function ownThemes(settings: Pick<Settings, "themes">): OwnTheme[] {
+  return (settings.themes ?? []).flatMap((value) => {
+    const theme = validTheme(value);
+    return theme && typeof value.id === "string" ? [{ ...theme, id: value.id }] : [];
+  });
+}
+
+/** The Theme with this id when it is of this kind, else the default one. */
+export function findTheme(settings: Pick<Settings, "themes">, id: string, base: Theme["base"]): OwnTheme {
+  const own = ownThemes(settings).find((x) => x.id === id && x.base === base);
+  if (own) return own;
+  const known = PRESETS[id]?.base === base ? id : DEFAULT_THEME[base];
+  return { id: known, name: known, ...PRESETS[known] };
+}
+
 const mix = (a: string, percent: number, b = "transparent") => `color-mix(in srgb, ${a} ${percent}%, ${b})`;
 
-/** Black or white, whichever reads better on this colour. */
-export function onColor(hex: string): string {
-  const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
-  return r * 299 + g * 587 + b * 114 > 140_000 ? "#06121b" : "#ffffff";
+/** Every colour text can lie on: the page where each glow is strongest, and the surfaces. */
+export function textBackgrounds({ base, keys }: Pick<Theme, "base" | "keys">, glow: Glow): string[] {
+  const share = GLOW[base][glow];
+  return [
+    keys.background,
+    blend(keys.glow1, share * AT_TEXT[0], keys.background),
+    blend(keys.glow2, share * SECOND * AT_TEXT[1], keys.background),
+    keys.surface,
+  ];
 }
 
-export function accentVariables(accent: string): Record<string, string> {
+/** Secondary text that reads on all of them. */
+export function secondaryText(theme: Pick<Theme, "base" | "keys">, glow: Glow): string {
+  const { keys } = theme;
+  return readable(keys.muted ?? blend(keys.text, 0.62, keys.background), textBackgrounds(theme, glow), keys.text);
+}
+
+const WASH = 0.42;
+
+/**
+ * How much of a cover's colour the background can take with text still reading on it, 0 to 0.42.
+ * The wash hides the glows under it, so only the background counts. A little is kept back for the way it fades out.
+ */
+export function washShare(color: string, theme: Pick<Theme, "base" | "keys">, glow: Glow): number {
+  const texts = [theme.keys.text, secondaryText(theme, glow)];
+  for (let share = WASH; share > 0; share -= 0.03) {
+    if (texts.every((text) => contrast(text, blend(color, share, theme.keys.background)) >= READABLE + 0.1)) return share;
+  }
+  return 0;
+}
+
+/** An Accent from a cover or the user, made to read on this Theme. */
+export const fitAccent = (accent: string, theme: Pick<Theme, "base" | "keys">, glow: Glow) =>
+  readable(accent, textBackgrounds(theme, glow), theme.keys.text);
+
+export function accentVariables(accent: string, onAccent = onColor(accent)): Record<string, string> {
   return {
     "--k-accent-base": accent,
-    "--k-accent-on-accent": onColor(accent),
-    "--k-accent-hover": mix(accent, 80, "white"),
-    "--k-accent-pressed": mix(accent, 85, "black"),
+    "--k-accent-on-accent": onAccent,
+    "--k-accent-hover": mix(accent, 88, "white"),
+    "--k-accent-pressed": mix(accent, 88, "black"),
     "--k-accent-muted": mix(accent, 60, "black"),
     "--k-accent-subtle": mix(accent, 45, "black"),
     "--k-accent-glow-rgba": mix(accent, 18),
     "--k-accent-tint06": mix(accent, 6),
-    "--k-accent-tint12": mix(accent, 12),
+    "--k-accent-tint12": mix(accent, 10),
     "--k-accent-tint25": mix(accent, 25),
     "--k-accent-buffered-rgba": mix(accent, 25),
     "--k-accent-header-wash": mix(accent, 10),
   };
 }
 
-function derived({ background, surface, text, outline }: Keys): Record<string, string> {
+export function themeVariables(theme: Pick<Theme, "base" | "keys">, glow: Glow = "medium"): Record<string, string> {
+  const { background, surface, text, glow1, glow2 } = theme.keys;
+  const accent = fitAccent(theme.keys.accent, theme, glow);
+  const onAccent = accent === theme.keys.accent ? theme.keys.onAccent : undefined;
+  const muted = secondaryText(theme, glow);
+  const share = GLOW[theme.base][glow] * 100;
   return {
     "--k-bg-base": background,
     "--k-bg-raised": surface,
     "--k-bg-overlay": mix(text, 6, surface),
     "--k-bg-sunken": mix(background, 90, "black"),
-    "--k-bg-elevated": mix(text, 10, surface),
+    "--k-bg-elevated": surface,
     "--k-fg-primary": text,
-    "--k-fg-secondary": mix(text, 75, background),
-    "--k-fg-tertiary": mix(text, 55, background),
-    "--k-fg-disabled": mix(text, 35, background),
+    "--k-fg-secondary": muted,
+    "--k-fg-tertiary": mix(muted, 70, background),
+    "--k-fg-disabled": mix(muted, 55, background),
     "--k-fg-inverse": background,
-    "--k-hairline-subtle": mix(outline, 7),
-    "--k-hairline-default": mix(outline, 11),
-    "--k-hairline-strong": mix(outline, 17),
-    "--k-hairline-control": mix(outline, 22),
-    "--k-overlay-hover": mix(text, 5),
-    "--k-overlay-pressed": mix(text, 9),
-    "--k-overlay-selected": mix(text, 7),
-    "--k-overlay-scrim": mix(background, 60),
-    "--k-overlay-scrim-heavy": mix(background, 85),
-    "--k-skeleton-base": mix(text, 6),
-    "--k-skeleton-shine": mix(text, 12),
+    "--k-hairline-subtle": mix(text, 11),
+    "--k-hairline-default": mix(text, 14),
+    "--k-hairline-strong": mix(text, 24),
+    "--k-hairline-control": mix(text, 24),
+    "--k-overlay-hover": mix(text, 8),
+    "--k-overlay-pressed": mix(text, 14),
+    "--k-overlay-selected": mix(text, 9),
+    "--k-overlay-scrim": mix(background, 72),
+    "--k-overlay-scrim-heavy": mix(background, 80),
+    "--k-skeleton-base": mix(text, 9),
+    "--k-skeleton-shine": mix(text, 14),
+    "--k-glow-1": mix(glow1, share),
+    "--k-glow-2": mix(glow2, Math.round(share * SECOND)),
+    ...accentVariables(accent, onAccent),
   };
 }
 
-export function themeVariables(theme: Theme): Record<string, string> {
-  const variables: Record<string, string> = {};
-  if (theme.color) {
-    for (const [group, values] of Object.entries(theme.color)) {
-      if (group === "accent") continue;
-      for (const [name, value] of Object.entries(values)) variables[`--k-${group}-${kebab(name)}`] = value;
-    }
-  } else Object.assign(variables, derived(theme.keys));
-  Object.assign(variables, accentVariables(theme.keys.accent));
-  if (theme.radius !== undefined) {
-    variables["--k-radius-surface"] = `${theme.radius}px`;
-    variables["--k-radius-control"] = `${Math.round(theme.radius * 0.75)}px`;
-  }
-  if (theme.font) variables["--k-font-ui"] = variables["--k-font-display"] = `"${theme.font}", system-ui, sans-serif`;
-  return variables;
+/** Corners and font, the same for every Theme. */
+export function shapeVariables({ corners, font }: Pick<Settings, "corners" | "font">): Record<string, string> {
+  const radius = RADIUS[corners] ?? RADIUS.slight;
+  const family = FONTS.includes(font) && font ? `"${font}", system-ui, sans-serif` : null;
+  return {
+    "--k-radius-surface": `${radius}px`,
+    ...(family && { "--k-font-ui": family, "--k-font-display": family }),
+  };
 }
 
 let applied: string[] = [];
 
-export function applyTheme(theme: Theme | null) {
+export function applyVariables(variables: Record<string, string>) {
   const style = document.documentElement.style;
-  for (const name of applied) style.removeProperty(name);
-  const variables = theme ? themeVariables(theme) : {};
+  for (const name of applied) if (!(name in variables)) style.removeProperty(name);
   for (const [name, value] of Object.entries(variables)) style.setProperty(name, value);
   applied = Object.keys(variables);
 }
+
+const nearest = (radius: number) =>
+  (Object.keys(RADIUS) as Corners[]).reduce((best, c) => (Math.abs(RADIUS[c] - radius) < Math.abs(RADIUS[best] - radius) ? c : best));
+
+/** Settings from before M5, with what was showing kept showing. Returns the same object when there is nothing to move. */
+export function migrateSettings(settings: Settings): Settings {
+  const { themePreset, customTheme, ...rest } = settings;
+  if (!themePreset && !customTheme) return settings;
+  const next: Settings = { ...rest, themePreset: "", customTheme: null };
+  const wear = (id: string, base: Theme["base"]) => {
+    next.theme = base;
+    next[base === "dark" ? "darkTheme" : "lightTheme"] = id;
+  };
+  const own = validTheme(customTheme);
+  if (own) {
+    const old = customTheme as { radius?: number; font?: string };
+    next.themes = [...(settings.themes ?? []), { ...own, id: newThemeId() }];
+    wear(next.themes.at(-1)!.id, own.base);
+    // These belonged to the Theme before; now they are settings of their own.
+    if (typeof old.radius === "number") next.corners = nearest(old.radius);
+    if (typeof old.font === "string" && FONTS.includes(old.font)) next.font = old.font;
+  } else if (PRESETS[themePreset]) wear(themePreset, PRESETS[themePreset].base);
+  return next;
+}
+
+export const newThemeId = () => `own-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;

@@ -1,3 +1,5 @@
+import type { Corners, Glow, Keys, Theme } from "../lib/theme";
+
 /** What passes between Kumo and a paired phone; mirrors `src-tauri/src/remote`. */
 export type PlayerCommand =
   | { type: "play" | "pause" | "toggle" | "next" | "previous" }
@@ -14,6 +16,8 @@ export interface Snapshot {
   muted: boolean;
   upNext: { position: number; title: string; artists: string[] }[];
   language: string;
+  /** What the computer wears; the page turns it into colours itself. */
+  theme?: { base: Theme["base"]; keys: Keys; glow: Glow; corners: Corners; accent: string } | null;
 }
 
 export type ToPhone =

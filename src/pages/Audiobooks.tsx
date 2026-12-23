@@ -4,10 +4,10 @@ import { useTranslation } from "react-i18next";
 import { useSearchParams } from "react-router";
 import { Empty, ErrorState, Skeleton } from "../components/PageState";
 import { ShowGrid } from "../components/ShowGrid";
-import { PageTitle, primaryButton, secondaryButton } from "../components/ui";
+import { chip, PageTitle, SearchField, SectionTitle, select, smallButton } from "../components/ui";
 import { toApiError } from "../lib/api";
 import { showsApi } from "../lib/shows";
-import { field, heading, ShelfView } from "./Podcasts";
+import { ShelfView } from "./Podcasts";
 
 /** LibriVox's own numbers, and what the languages are called in code. */
 const LANGUAGES: Record<string, number> = {
@@ -83,53 +83,54 @@ export default function Audiobooks() {
   const languages = Object.entries(LANGUAGES)
     .map(([code, number]) => [number, names.of(code) ?? code] as const)
     .sort((a, b) => a[1].localeCompare(b[1], i18n.language));
-  const choice = (name: "genre" | "language", value: number, options: (readonly [number, string])[]) => (
-    <select
-      aria-label={t(`shows.${name}`)}
-      className={field}
-      value={value}
-      onChange={(e) => change({ [name]: e.target.value })}
-    >
-      <option value={0}>{`${t(`shows.${name}`)}: ${t("shows.any")}`}</option>
-      {options.map(([number, label]) => (
-        <option key={number} value={number}>
-          {label}
-        </option>
-      ))}
-    </select>
-  );
+  const genres = GENRES.map(([n, vi, en]) => [n, i18n.language === "vi" ? vi : en] as const);
   return (
     <>
-      <PageTitle>{t("shows.books")}</PageTitle>
-      <p className="mt-1 text-[13px] text-fg-tertiary">{t("shows.booksAbout")}</p>
-      <form
-        className="mt-4 flex flex-wrap gap-2"
-        onSubmit={(e) => {
-          e.preventDefault();
-          change({ q: text.trim() });
-        }}
+      <PageTitle
+        meta={t("showsPage.librivox")}
+        actions={
+          <form
+            className="flex w-full max-w-md gap-2.5"
+            onSubmit={(e) => {
+              e.preventDefault();
+              change({ q: text.trim() });
+            }}
+          >
+            <SearchField
+              className="flex-1"
+              aria-label={t("shows.searchBooks")}
+              placeholder={t("shows.searchBooks")}
+              value={text}
+              onChange={(e) => {
+                setText(e.target.value);
+                if (!e.target.value) change({ q: "" });
+              }}
+            />
+            <button type="submit" className={`${smallButton} !h-10`}>
+              {t("shows.find")}
+            </button>
+          </form>
+        }
       >
-        <input
-          type="search"
-          aria-label={t("shows.searchBooks")}
-          placeholder={t("shows.searchBooks")}
-          className={`${field} w-72`}
-          value={text}
-          onChange={(e) => {
-            setText(e.target.value);
-            if (!e.target.value) change({ q: "" });
-          }}
-        />
-        {choice(
-          "genre",
-          genre,
-          GENRES.map(([n, vi, en]) => [n, i18n.language === "vi" ? vi : en] as const),
-        )}
-        {choice("language", language, languages)}
-        <button type="submit" className={primaryButton}>
-          {t("shows.find")}
-        </button>
-      </form>
+        {t("shows.books")}
+      </PageTitle>
+      <div className="flex items-start justify-between gap-4">
+        <div role="group" aria-label={t("shows.genre")} className="flex flex-wrap gap-2">
+          {[[0, t("shows.any")] as const, ...genres].map(([number, label]) => (
+            <button key={number} type="button" aria-pressed={genre === number} className={chip} onClick={() => change({ genre: String(number) })}>
+              {label}
+            </button>
+          ))}
+        </div>
+        <select aria-label={t("shows.language")} className={`${select} shrink-0`} value={language} onChange={(e) => change({ language: e.target.value })}>
+          <option value={0}>{`${t("shows.language")}: ${t("shows.any")}`}</option>
+          {languages.map(([number, label]) => (
+            <option key={number} value={number}>
+              {label}
+            </option>
+          ))}
+        </select>
+      </div>
       {!looking ? (
         <ShelfView kind="book" />
       ) : found.isError ? (
@@ -137,13 +138,13 @@ export default function Audiobooks() {
       ) : !found.data ? (
         <Skeleton />
       ) : (
-        <>
-          <h2 className={heading}>{t("shows.results")}</h2>
+        <section aria-label={t("shows.results")}>
+          <SectionTitle>{t("shows.results")}</SectionTitle>
           {found.data.length ? <ShowGrid shows={found.data} /> : <Empty text={t("shows.nothing")} />}
           <div className="mt-6 flex gap-2">
             <button
               type="button"
-              className={secondaryButton}
+              className={smallButton}
               disabled={page <= 1 || found.isFetching}
               onClick={() => change({ page: String(page - 1) })}
             >
@@ -151,14 +152,14 @@ export default function Audiobooks() {
             </button>
             <button
               type="button"
-              className={secondaryButton}
+              className={smallButton}
               disabled={!found.data.length || found.isFetching}
               onClick={() => change({ page: String(page + 1) })}
             >
               {t("shows.next")}
             </button>
           </div>
-        </>
+        </section>
       )}
     </>
   );

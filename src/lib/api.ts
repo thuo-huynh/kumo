@@ -1,7 +1,7 @@
 /** The only door to the Rust side. Components never call `invoke` themselves. */
 import { convertFileSrc, invoke, isTauri } from "@tauri-apps/api/core";
 import type { HomeLayout } from "./home";
-import type { Theme } from "./theme";
+import type { Corners, Glow, OwnTheme } from "./theme";
 
 export interface Track {
   videoId: string;
@@ -141,6 +141,8 @@ export interface Playlist {
   isLiked: boolean;
   trackCount: number;
   thumbnailUrl?: string | null;
+  /** Without a picture of its own: up to four different covers of its first Tracks. */
+  covers?: string[];
 }
 
 export interface PlaylistPage {
@@ -172,8 +174,27 @@ export interface Upcoming {
 export interface Settings {
   language: "vi" | "en";
   theme: "dark" | "light" | "system";
-  accentMode: "fixed" | "album";
+  /** "fixed" is the Theme's own, "custom" is `accentColor`. */
+  accentMode: "fixed" | "album" | "custom";
+  accentColor: string;
+  /** Ids; empty is the default dark or light Theme. */
+  darkTheme: string;
+  lightTheme: string;
+  /** The Themes the user made. */
+  themes: OwnTheme[];
+  glow: Glow;
+  corners: Corners;
+  /** Empty is Kumo's own. */
+  font: string;
+  seekStyle: "wave" | "line";
+  volumeStyle: "knob" | "bar";
+  edgeLight: boolean;
+  /** What the window is filled with before the page is drawn. */
+  windowColor: string;
+  sidebarMore: boolean;
   closeToTray: boolean;
+  /** The tray icon in one colour, after the taskbar. */
+  trayMono: boolean;
   autostart: boolean;
   startHidden: boolean;
   notifyTrackChange: boolean;
@@ -185,8 +206,9 @@ export interface Settings {
   globalHotkeys: boolean;
   /** Only the shortcuts changed from their defaults. */
   shortcuts: Partial<Record<string, string>>;
+  /** Both from before M5; `migrateSettings` moves them. */
   themePreset: string;
-  customTheme: Theme | null;
+  customTheme: unknown;
   uiScale: number;
   compact: boolean;
   sidebarCollapsed: boolean;
@@ -208,6 +230,7 @@ export interface Settings {
   eqPresets: EqPreset[];
   /** Every Track at about the same loudness (native engine). */
   normalize: boolean;
+  loudness: Loudness;
   /** Seconds of crossfade between Tracks (native engine); 0 is gapless. */
   crossfadeSec: number;
   /** Beat-matched transitions where both tempos are sure (native engine). */
@@ -234,6 +257,8 @@ export interface Settings {
   songCacheMb: number;
 }
 
+export type Loudness = "quiet" | "normal" | "loud" | "veryLoud";
+
 export interface EqPreset {
   name: string;
   gains: number[];
@@ -250,6 +275,7 @@ export interface Transition {
 export interface EngineSound {
   eq: number[];
   normalize: boolean;
+  loudness: Loudness;
   trimSilence: boolean;
   voiceBoost: boolean;
 }
@@ -258,7 +284,20 @@ export const DEFAULT_SETTINGS: Settings = {
   language: "vi",
   theme: "dark",
   accentMode: "fixed",
+  accentColor: "",
+  darkTheme: "",
+  lightTheme: "",
+  themes: [],
+  glow: "medium",
+  corners: "slight",
+  font: "",
+  seekStyle: "wave",
+  volumeStyle: "knob",
+  edgeLight: false,
+  windowColor: "",
+  sidebarMore: false,
   closeToTray: false,
+  trayMono: false,
   autostart: false,
   startHidden: false,
   notifyTrackChange: false,
@@ -286,6 +325,7 @@ export const DEFAULT_SETTINGS: Settings = {
   eqGains: [],
   eqPresets: [],
   normalize: false,
+  loudness: "normal",
   crossfadeSec: 0,
   autoMix: false,
   playbackSpeed: 100,
@@ -439,6 +479,8 @@ export const api = {
   catalogCached: <T>(key: string) => call<T | null>("catalog_cached", { key }),
   home: () => call<HomeShelf[]>("catalog_home"),
   search: (query: string, filter?: SearchFilter) => call<SearchResults>("catalog_search", { query, filter }),
+  videos: (query: string) => call<Track[]>("catalog_videos", { query }).then((found) => found ?? []),
+  category: (params: string) => call<HomeShelf[]>("catalog_category", { params }).then((shelves) => shelves ?? []),
   artist: (channelId: string) => call<ArtistPage>("catalog_artist", { channelId }),
   album: (browseId: string) => call<AlbumPage>("catalog_album", { browseId }),
   catalogPlaylist: (playlistId: string) => call<CatalogPlaylistPage>("catalog_playlist", { playlistId }),

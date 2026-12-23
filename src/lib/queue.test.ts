@@ -7,10 +7,12 @@ import {
   enhance,
   removeSuggestions,
   isAtEnd,
+  move,
   next,
   playNext,
   playNow,
   previous,
+  putBack,
   removeAt,
   setRepeat,
   toggleShuffle,
@@ -141,5 +143,36 @@ describe("suggestions", () => {
     const playing = next(enhanced);
     expect(currentTrack(playing)?.videoId).toBe("x");
     expect(titles(removeSuggestions(playing))).toEqual(["a", "b", "c", "d", "x"]);
+  });
+});
+
+describe("putting back and moving", () => {
+  const states = () => [playNow(tracks, 2), { ...toggleShuffle(playNow(tracks, 2), seededRng()) }];
+
+  it("Undo puts a removed Track back where it was, whatever plays", () => {
+    for (const state of states()) {
+      for (let at = 0; at < 4; at++) {
+        const item = state.order[at];
+        const removed = removeAt(state, at);
+        const back = putBack(removed, state.items[item], at, item);
+        expect(titles(back)).toEqual(titles(state));
+        expect(back.items).toEqual(state.items);
+        expect(currentTrack(back)).toEqual(currentTrack(removed));
+      }
+    }
+  });
+
+  it("Undo works on a Queue that has emptied, and past its new end", () => {
+    const one = playNow([track("a")], 0);
+    expect(titles(putBack(removeAt(one, 0), track("a"), 0, 0))).toEqual(["a"]);
+    expect(titles(putBack(one, track("z"), 5, 5))).toEqual(["a", "z"]);
+  });
+
+  it("moving keeps the Track that plays", () => {
+    const state = playNow(tracks, 1);
+    expect(titles(move(state, 3, 0))).toEqual(["d", "a", "b", "c"]);
+    expect(currentTrack(move(state, 3, 0))?.videoId).toBe("b");
+    expect(currentTrack(move(state, 1, 3))?.videoId).toBe("b");
+    expect(move(state, 1, 9)).toBe(state);
   });
 });

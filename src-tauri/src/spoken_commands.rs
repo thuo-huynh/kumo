@@ -180,6 +180,8 @@ pub async fn texts(state: &AppState, id: &str) -> Result<(Vec<Chapter>, Vec<Said
 
 #[derive(Serialize)]
 pub struct Details {
+    #[serde(flatten)]
+    part: Part,
     notes: Vec<notes::Line>,
     people: Vec<String>,
     chapters: Vec<Chapter>,
@@ -195,6 +197,7 @@ pub async fn spoken_details(state: State<'_, AppState>, id: String) -> Result<De
         (part.extras.chapters.clone(), Vec::new())
     });
     Ok(Details {
+        part: state.library.part(&id)?,
         notes: notes::lines(&part.notes),
         people: part.extras.people,
         chapters,

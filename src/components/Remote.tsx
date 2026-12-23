@@ -1,10 +1,10 @@
 /** The Phone remote: its switch, pairing and paired devices, and where the sound is. */
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { api, toApiError, type RemoteStatus } from "../lib/api";
+import { api, type RemoteStatus } from "../lib/api";
+import { useFail } from "../lib/useFail";
 import { useRemoteOutput } from "../player/remote";
-import { toast } from "../stores/ui";
-import { primaryButton, secondaryButton } from "./ui";
+import { Banner, Row, smallButton, SwitchRow } from "./ui";
 
 export function RemoteSettings() {
   const { t, i18n } = useTranslation();
@@ -12,10 +12,7 @@ export function RemoteSettings() {
   const [pairing, setPairing] = useState<{ url: string; qr: string } | null>(null);
   // A phone connecting or leaving changes the list.
   const clients = useRemoteOutput((s) => s.clients);
-  const fail = (error: unknown) => {
-    const { code, message } = toApiError(error);
-    toast(`${t(`error.${code}`)} ${message}`, "error");
-  };
+  const fail = useFail(true);
 
   useEffect(() => {
     api.remoteStatus().then(setStatus, () => {});
@@ -23,80 +20,74 @@ export function RemoteSettings() {
 
   const enabled = status?.enabled ?? false;
   return (
-    <fieldset className="mt-3 max-w-xl">
-      <legend className="sr-only">{t("remote.title")}</legend>
-      <label className="flex items-center gap-2">
-        <input
-          type="checkbox"
-          className="accent-(--k-accent-base)"
-          checked={enabled}
-          disabled={!status}
-          onChange={(e) => {
-            setPairing(null);
-            api.setRemoteEnabled(e.target.checked).then(setStatus, fail);
-          }}
-        />
-        {t("remote.enable")}
-      </label>
-      <p className="mt-1 text-[13px] text-fg-tertiary">{t("remote.warning")}</p>
+    <>
+      <SwitchRow
+        label={t("remote.enable")}
+        hint={t("remote.warning")}
+        checked={enabled}
+        disabled={!status}
+        onChange={(on) => {
+          setPairing(null);
+          api.setRemoteEnabled(on).then(setStatus, fail);
+        }}
+      />
       {enabled && status && (
         <>
-          {pairing ? (
-            <div className="mt-3">
-              <p className="text-[13px] text-fg-secondary">{t("remote.scan")}</p>
+          <Row title={t("remote.devices")} hint={status.devices.length === 0 && !pairing ? t("remote.none") : undefined}>
+            {!pairing && (
+              <button type="button" className={smallButton} onClick={() => api.pairRemote().then(setPairing, fail)}>
+                {t("remote.pair")}
+              </button>
+            )}
+          </Row>
+          {pairing && (
+            <div className="flex flex-wrap items-center gap-6 border-b border-hairline-subtle py-5">
               <img
                 alt={t("remote.qr")}
                 src={`data:image/svg+xml,${encodeURIComponent(pairing.qr)}`}
-                width={220}
-                height={220}
-                className="mt-2 rounded-surface"
+                width={200}
+                height={200}
+                className="rounded-surface bg-white p-2"
               />
-              <p className="mt-1 font-mono text-[11px] break-all select-text">{pairing.url}</p>
-              <button
-                type="button"
-                className={`mt-2 ${secondaryButton}`}
-                onClick={() => {
-                  setPairing(null);
-                  api.remoteStatus().then(setStatus, fail);
-                }}
-              >
-                {t("remote.done")}
-              </button>
+              <div className="min-w-52 flex-1">
+                <p className="text-fg-secondary">{t("remote.scan")}</p>
+                <p className="mt-2 font-mono text-[12px] break-all select-text">{pairing.url}</p>
+                <button
+                  type="button"
+                  className={`mt-4 ${smallButton}`}
+                  onClick={() => {
+                    setPairing(null);
+                    api.remoteStatus().then(setStatus, fail);
+                  }}
+                >
+                  {t("remote.done")}
+                </button>
+              </div>
             </div>
-          ) : (
-            <button
-              type="button"
-              className={`mt-3 ${primaryButton}`}
-              onClick={() => api.pairRemote().then(setPairing, fail)}
-            >
-              {t("remote.pair")}
-            </button>
           )}
-          <h3 className="mt-4 mb-1 font-semibold">{t("remote.devices")}</h3>
-          {status.devices.length === 0 && <p className="text-[13px] text-fg-tertiary">{t("remote.none")}</p>}
           {status.devices.map((device) => (
-            <div key={device.id} className="flex h-10 items-center justify-between gap-3">
-              <span className="min-w-0 truncate">
-                {device.name}
-                <span className="ml-2 text-[13px] text-fg-tertiary">
-                  {device.connected
-                    ? t("remote.connected")
-                    : t("remote.lastSeen", { date: new Date(device.lastSeen).toLocaleDateString(i18n.language) })}
-                </span>
-              </span>
+            <Row
+              key={device.id}
+              title={device.name}
+              hint={
+                device.connected
+                  ? t("remote.connected")
+                  : t("remote.lastSeen", { date: new Date(device.lastSeen).toLocaleDateString(i18n.language) })
+              }
+            >
               <button
                 type="button"
-                className={secondaryButton}
+                className={smallButton}
                 aria-label={t("remote.revokeName", { name: device.name })}
                 onClick={() => api.revokeRemote(device.id).then(setStatus, fail)}
               >
                 {t("remote.revoke")}
               </button>
-            </div>
+            </Row>
           ))}
         </>
       )}
-    </fieldset>
+    </>
   );
 }
 
@@ -106,11 +97,10 @@ export function RemoteBanner() {
   const name = useRemoteOutput((s) => s.name);
   if (name === null) return null;
   return (
-    <div className="flex items-center justify-end gap-3 border-t border-hairline-subtle bg-bg-raised px-5 py-1">
-      <span className="text-[13px] text-accent">{t("remote.playingOn", { name })}</span>
-      <button type="button" className={secondaryButton} onClick={() => void api.releaseRemote().catch(() => {})}>
+    <Banner text={t("remote.playingOn", { name })}>
+      <button type="button" className={smallButton} onClick={() => void api.releaseRemote().catch(() => {})}>
         {t("remote.playHere")}
       </button>
-    </div>
+    </Banner>
   );
 }

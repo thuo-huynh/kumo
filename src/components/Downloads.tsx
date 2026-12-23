@@ -11,17 +11,21 @@ import {
   needsNetwork,
   useDownloads,
   type Download,
+  type Usage,
 } from "../lib/downloads";
 import { updateSettings, useSettings } from "../stores/settings";
 import { toast } from "../stores/ui";
 import CloseIcon from "../assets/icons/close.svg?react";
 import DownloadIcon from "../assets/icons/download.svg?react";
 import DownloadedIcon from "../assets/icons/downloaded.svg?react";
+import PauseIcon from "../assets/icons/pause.svg?react";
+import RefreshIcon from "../assets/icons/refresh.svg?react";
 import OfflineIcon from "../assets/icons/offline.svg?react";
 import WarningIcon from "../assets/icons/warning.svg?react";
+import { Cover } from "./Cover";
 import { Empty } from "./PageState";
 import { PlayButtons, TrackList } from "./TrackList";
-import { IconButton, secondaryButton } from "./ui";
+import { caps, Confirm, IconButton, mono, Row, secondaryButton, SectionTitle, select, smallButton, Switch } from "./ui";
 
 /** Does it, shows what changed, and says so when it fails. */
 export function useDownloadAction() {
@@ -37,7 +41,7 @@ export function DownloadMark({ track }: { track: Track }) {
   const { t } = useTranslation();
   const download = useDownloads((s) => s.downloads[track.videoId]);
   const stuck = useDownloads((s) => needsNetwork(track, s));
-  const mark = (label: string, icon: React.ReactNode, tone = "text-fg-tertiary") => (
+  const mark = (label: string, icon: React.ReactNode, tone = "text-fg-secondary") => (
     <span role="img" aria-label={label} title={label} className={`shrink-0 ${tone}`}>
       {icon}
     </span>
@@ -77,10 +81,10 @@ export function KeepButton({ owner, name, tracks }: { owner: string; name: strin
       disabled={!kept && !wanted.length}
       onClick={() => void act(kept ? downloadsApi.releaseList(owner) : downloadsApi.keepList(owner, name, wanted))}
     >
-      {kept ? <DownloadedIcon className="size-3.5" /> : <DownloadIcon className="size-3.5" />}
+      {kept ? <DownloadedIcon className="size-[18px] text-accent" /> : <DownloadIcon className="size-[18px]" />}
       {t(kept ? "downloads.kept" : "downloads.keep")}
       {kept && done < wanted.length && (
-        <span className="text-fg-tertiary">{t("downloads.progress", { done, total: wanted.length })}</span>
+        <span className="font-mono text-[13px] font-normal text-fg-secondary">{t("downloads.progress", { done, total: wanted.length })}</span>
       )}
     </button>
   );
@@ -91,8 +95,8 @@ export function OfflineNotice() {
   const offline = useDownloads((s) => s.offline);
   if (!offline) return null;
   return (
-    <p role="status" className="flex items-center gap-2 border-t border-hairline-subtle px-5 py-1.5 text-[13px] text-fg-secondary">
-      <OfflineIcon className="size-3.5" />
+    <p role="status" className="flex min-h-11 items-center gap-3 border-t border-hairline-subtle px-7 py-1.5 text-[14px] font-semibold text-fg-secondary">
+      <OfflineIcon className="size-[18px]" />
       {t("downloads.offline")}
     </p>
   );
@@ -103,26 +107,31 @@ function Unfinished({ download }: { download: Download }) {
   const act = useDownloadAction();
   const { track, state } = download;
   const failed = state === "failed";
+  const percent = percentOf(download);
   return (
-    <li className="flex h-12 items-center gap-3 px-2">
-      <span className="min-w-0 flex-1 truncate">
-        {track.title} <span className="text-fg-tertiary">{track.artists.join(", ")}</span>
-      </span>
-      <span
-        className={`text-[13px] ${failed ? "text-status-error" : "text-fg-tertiary"}`}
-        title={download.error ?? undefined}
-      >
-        {failed
-          ? t("downloads.failed")
-          : download.bytes
-            ? `${percentOf(download)}% · ${formatBytes(download.total ?? 0)}`
-            : t("downloads.waiting")}
-      </span>
+    <li className="flex h-16 items-center gap-4 border-b border-hairline-subtle">
+      <Cover url={track.thumbnailUrl} size={44} alt="" />
+      <div className="min-w-0 flex-1">
+        <div className="truncate leading-[1.35] font-semibold">{track.title}</div>
+        <div className="truncate text-[14px] leading-[1.35] text-fg-secondary">{track.artists.join(", ")}</div>
+      </div>
+      {failed ? (
+        <span className="text-[14px] font-semibold text-status-error" title={download.error ?? undefined}>
+          {t("downloads.failed")}
+        </span>
+      ) : download.bytes ? (
+        <>
+          {/* It moves by transform alone (ADR-0004). */}
+          <span aria-hidden className="h-0.5 w-40 overflow-hidden bg-hairline-control max-[1199px]:w-24">
+            <span className="block h-full origin-left bg-accent" style={{ transform: `scaleX(${percent / 100})` }} />
+          </span>
+          <span className={`w-32 text-right ${mono}`}>{`${percent}% · ${formatBytes(download.total ?? 0)}`}</span>
+        </>
+      ) : (
+        <span className={caps}>{t("downloads.waiting")}</span>
+      )}
       {!download.byList && (
-        <IconButton
-          label={`${t("downloads.remove")}: ${track.title}`}
-          onClick={() => void act(downloadsApi.remove([track.videoId]))}
-        >
+        <IconButton label={`${t("downloads.remove")}: ${track.title}`} onClick={() => void act(downloadsApi.remove([track.videoId]))}>
           <CloseIcon className="size-4" />
         </IconButton>
       )}
@@ -130,49 +139,93 @@ function Unfinished({ download }: { download: Download }) {
   );
 }
 
+const useAll = () => {
+  const { downloads, order } = useDownloads();
+  return order.map((id) => downloads[id]);
+};
+
+/** Pauses and goes on, or tries again, beside the title. */
+export function PauseDownloads() {
+  const { t } = useTranslation();
+  const act = useDownloadAction();
+  const all = useAll();
+  const paused = useSettings((s) => s.downloadsPaused);
+  return (
+    <>
+      {all.some((d) => d.state === "failed") && (
+        <button type="button" className={secondaryButton} onClick={() => void act(downloadsApi.retry(null))}>
+          <RefreshIcon aria-hidden className="size-[18px]" />
+          {t("downloads.retry")}
+        </button>
+      )}
+      {all.some((d) => d.state === "waiting") && (
+        <button type="button" className={secondaryButton} onClick={() => void act(updateSettings({ downloadsPaused: !paused }))}>
+          {paused ? <DownloadIcon aria-hidden className="size-[18px]" /> : <PauseIcon aria-hidden className="size-[18px]" />}
+          {t(paused ? "downloads.resume" : "downloads.pause")}
+        </button>
+      )}
+    </>
+  );
+}
+
+/** Playlists and Albums that are kept offline as they change. */
+function KeptLists() {
+  const { t } = useTranslation();
+  const act = useDownloadAction();
+  const lists = useDownloads((s) => s.lists);
+  if (!lists.length) return null;
+  return (
+    <section aria-label={t("downloads.lists")}>
+      <SectionTitle>{t("downloads.lists")}</SectionTitle>
+      <ul className="grid grid-cols-[repeat(auto-fill,minmax(260px,1fr))] gap-3.5">
+        {lists.map(({ owner, name }) => (
+          <li key={owner} className="flex h-[72px] items-center gap-3 border border-hairline-control px-4">
+            <DownloadedIcon aria-hidden className="size-5 shrink-0 text-accent" />
+            <span className="min-w-0 flex-1 truncate font-semibold">{name}</span>
+            <Switch label={name} checked onChange={() => void act(downloadsApi.releaseList(owner))} />
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 /** The Library's Downloads tab. */
 export function DownloadsTab() {
   const { t } = useTranslation();
   const act = useDownloadAction();
-  const { downloads, order } = useDownloads();
-  const paused = useSettings((s) => s.downloadsPaused);
-  const all = order.map((id) => downloads[id]);
+  const all = useAll();
+  const byList = useDownloads((s) => s.downloads);
+  const usage = useUsage();
   const done = all.filter((d) => d.state === "done").map((d) => d.track);
   const active = all.filter((d) => d.state !== "done").reverse();
-  if (!all.length) return <Empty text={t("downloads.empty")} />;
   const remove = (track: Track) => {
-    if (downloads[track.videoId]?.byList) toast(t("downloads.byList", { title: track.title }));
+    if (byList[track.videoId]?.byList) toast(t("downloads.byList", { title: track.title }));
     void act(downloadsApi.remove([track.videoId]));
   };
   return (
     <>
-      <div className="my-4 flex flex-wrap gap-2">
-        <PlayButtons tracks={done} />
-        {active.some((d) => d.state === "waiting") && (
-          <button
-            type="button"
-            className={secondaryButton}
-            onClick={() => void act(updateSettings({ downloadsPaused: !paused }))}
-          >
-            {t(paused ? "downloads.resume" : "downloads.pause")}
-          </button>
-        )}
-        {active.some((d) => d.state === "failed") && (
-          <button type="button" className={secondaryButton} onClick={() => void act(downloadsApi.retry(null))}>
-            {t("downloads.retry")}
-          </button>
-        )}
-      </div>
       {active.length > 0 && (
-        <section aria-label={t("downloads.active")} className="mb-4 rounded-surface border border-hairline-subtle">
-          <ul className="max-h-60 overflow-y-auto">
+        <section aria-label={t("downloads.active")}>
+          <SectionTitle>{t("downloads.active")}</SectionTitle>
+          <ul className="-mt-[18px] max-h-[330px] overflow-y-auto">
             {active.map((download) => (
               <Unfinished key={download.track.videoId} download={download} />
             ))}
           </ul>
         </section>
       )}
-      <TrackList tracks={done} onRemove={remove} />
+      <KeptLists />
+      {!all.length && <Empty text={t("downloads.empty")} icon={DownloadIcon} />}
+      {done.length > 0 && (
+        <section aria-label={t("tab.downloads")}>
+          <SectionTitle more={usage && <span className={mono}>{formatBytes(usage.downloads)}</span>}>{t("tab.downloads")}</SectionTitle>
+          <div className="mb-4 flex items-center gap-3">
+            <PlayButtons tracks={done} />
+          </div>
+          <TrackList tracks={done} onRemove={remove} />
+        </section>
+      )}
     </>
   );
 }
@@ -180,94 +233,114 @@ export function DownloadsTab() {
 /** Megabytes the song cache may take. */
 const LIMITS = [0, 512, 1024, 2048, 5120, 10240];
 
+export function useUsage() {
+  const dir = useSettings((s) => s.downloadDir);
+  const limit = useSettings((s) => s.songCacheMb);
+  const { order, playable } = useDownloads();
+  return useQuery({
+    // Asked again whenever something is downloaded or deleted.
+    queryKey: ["downloads-usage", order.length, playable, dir, limit],
+    queryFn: () => downloadsApi.usage().catch(() => null),
+    staleTime: 0,
+  }).data;
+}
+
+/** What Kumo keeps on the disk, by kind. */
+function Storage({ usage }: { usage: Usage }) {
+  const { t } = useTranslation();
+  const parts = [
+    [t("settings.sizeDownloads"), usage.downloads, "bg-accent"],
+    [t("downloads.cache"), usage.cache, "bg-accent/55"],
+    [t("settings.covers"), usage.covers, "bg-fg-secondary"],
+  ] as const;
+  const total = parts.reduce((sum, [, size]) => sum + size, 0);
+  return (
+    <div className="py-4">
+      <p className="font-display text-[32px] leading-none font-extrabold tracking-[-0.03em]">{t("settings.total", { size: formatBytes(total) })}</p>
+      <div aria-hidden className="mt-4 flex h-3.5 gap-0.5 overflow-hidden rounded-full bg-overlay-hover">
+        {parts.map(([name, size, tone]) => size > 0 && <span key={name} className={tone} style={{ width: `${(size / total) * 100}%`, minWidth: 3 }} />)}
+      </div>
+      <dl className="mt-3 flex flex-wrap gap-x-6 gap-y-1.5 text-[14px]">
+        {parts.map(([name, size, tone]) => (
+          <div key={name} className="flex items-center gap-2">
+            <span aria-hidden className={`size-2.5 rounded-full ${tone}`} />
+            <dt className="text-fg-secondary">{name}</dt>
+            <dd className="font-mono text-[13px]">{formatBytes(size)}</dd>
+          </div>
+        ))}
+      </dl>
+    </div>
+  );
+}
+
 export function DownloadSettings() {
   const { t } = useTranslation();
   const act = useDownloadAction();
   const dir = useSettings((s) => s.downloadDir);
   const limit = useSettings((s) => s.songCacheMb);
-  const state = useDownloads();
+  const { order, lists } = useDownloads();
   const [sure, setSure] = useState(false);
-  const usage = useQuery({
-    // Asked again whenever something is downloaded or deleted.
-    queryKey: ["downloads-usage", state.order.length, state.playable, dir, limit],
-    queryFn: () => downloadsApi.usage().catch(() => null),
-    staleTime: 0,
-  }).data;
+  const usage = useUsage();
   const choose = async () => {
     const folder = await downloadsApi.pickFolder();
     if (folder) await updateSettings({ downloadDir: folder });
   };
   const options = LIMITS.includes(limit) ? LIMITS : [...LIMITS, limit].sort((a, b) => a - b);
   return (
-    <div className="mt-3 max-w-xl">
-      {usage && (
-        <p>
-          {t("downloads.used", { downloads: formatBytes(usage.downloads), cache: formatBytes(usage.cache) })}
-        </p>
-      )}
-      <p className="mt-3 text-fg-secondary">
-        {t("downloads.folder")}: <span className="font-mono text-[12px]">{usage?.dir ?? dir}</span>
-      </p>
-      <p className="text-[13px] text-fg-tertiary">{t("downloads.folderHint")}</p>
-      <div className="mt-2 flex flex-wrap gap-2">
-        <button type="button" className={secondaryButton} onClick={() => void act(choose())}>
-          {t("downloads.choose")}
-        </button>
-        {dir && (
-          <button type="button" className={secondaryButton} onClick={() => void act(updateSettings({ downloadDir: "" }))}>
-            {t("downloads.reset")}
+    <>
+      {usage && <Storage usage={usage} />}
+      <Row
+        title={t("downloads.folder")}
+        hint={
+          <>
+            <span className="block font-mono text-[13px] break-all">{usage?.dir ?? dir}</span>
+            {t("downloads.folderHint")}
+          </>
+        }
+      >
+        <div className="flex flex-wrap gap-2">
+          <button type="button" className={smallButton} onClick={() => void act(choose())}>
+            {t("downloads.choose")}
           </button>
-        )}
-        <button
-          type="button"
-          className={secondaryButton}
-          disabled={!state.order.length && !state.lists.length}
-          onClick={() => setSure(true)}
-        >
-          {t("downloads.clear")}
-        </button>
-      </div>
-      {sure && (
-        <div role="alert" className="mt-2 flex items-center gap-2">
-          <span>{t("downloads.sure", { size: formatBytes(usage?.downloads ?? 0) })}</span>
-          <button
-            type="button"
-            className={secondaryButton}
-            onClick={() => {
-              setSure(false);
-              void act(downloadsApi.clear());
-            }}
+          {dir && (
+            <button type="button" className={smallButton} onClick={() => void act(updateSettings({ downloadDir: "" }))}>
+              {t("downloads.reset")}
+            </button>
+          )}
+        </div>
+      </Row>
+      <Row title={t("downloads.cache")} hint={t("downloads.cacheHint")}>
+        <div className="flex flex-wrap gap-2">
+          <select
+            aria-label={t("downloads.cache")}
+            className={select}
+            value={limit}
+            onChange={(e) => void act(updateSettings({ songCacheMb: Number(e.target.value) }))}
           >
-            {t("downloads.yes")}
-          </button>
-          <button type="button" className={secondaryButton} onClick={() => setSure(false)}>
-            {t("downloads.no")}
+            {options.map((mb) => (
+              <option key={mb} value={mb}>
+                {mb ? formatBytes(mb * 1024 * 1024) : t("downloads.cacheOff")}
+              </option>
+            ))}
+          </select>
+          <button type="button" className={`${smallButton} !h-10`} disabled={!usage?.cache} onClick={() => void act(downloadsApi.clearCache())}>
+            {t("downloads.clearCache")}
           </button>
         </div>
-      )}
-      <label className="mt-4 flex items-center gap-2">
-        {t("downloads.cache")}
-        <select
-          className="h-9 rounded-control border border-hairline-control bg-bg-base px-2 text-[13px]"
-          value={limit}
-          onChange={(e) => void act(updateSettings({ songCacheMb: Number(e.target.value) }))}
-        >
-          {options.map((mb) => (
-            <option key={mb} value={mb}>
-              {mb ? formatBytes(mb * 1024 * 1024) : t("downloads.cacheOff")}
-            </option>
-          ))}
-        </select>
-        <button
-          type="button"
-          className={secondaryButton}
-          disabled={!usage?.cache}
-          onClick={() => void act(downloadsApi.clearCache())}
-        >
-          {t("downloads.clearCache")}
+      </Row>
+      <Row title={t("tab.downloads")}>
+        <button type="button" className={smallButton} disabled={!order.length && !lists.length} onClick={() => setSure(true)}>
+          {t("downloads.clear")}
         </button>
-      </label>
-      <p className="mt-1 text-[13px] text-fg-tertiary">{t("downloads.cacheHint")}</p>
-    </div>
+      </Row>
+      <Confirm
+        open={sure}
+        title={t("downloads.clear")}
+        body={t("downloads.sure", { size: formatBytes(usage?.downloads ?? 0) })}
+        action={t("downloads.yes")}
+        onClose={() => setSure(false)}
+        onConfirm={() => void act(downloadsApi.clear())}
+      />
+    </>
   );
 }

@@ -21,7 +21,7 @@ const vi = {
   },
   recognize: {
     open: "Nhận diện bài đang phát", title: "Bài gì đang phát?",
-    about: "Kumo chỉ ghi âm khi bạn bấm một nút dưới đây, tối đa 12 giây. Bản ghi không lưu lại và không gửi đi; chỉ dấu vân tay âm thanh được gửi tới Shazam.",
+    about: "Kumo chỉ ghi âm khi bạn bấm nút tròn, tối đa 12 giây. Bản ghi không lưu lại và không gửi đi; chỉ dấu vân tay âm thanh được gửi tới Shazam.",
     microphone: "Nghe bằng micro", computer: "Nghe tiếng của máy", listening: "Đang ghi âm…", stop: "Dừng",
     none: "Không nhận ra bài này. Thử lại ở đoạn có nhạc rõ hơn.", find: "Tìm trong Catalog",
     failed: "Không ghi âm được. Kiểm tra micro và quyền dùng micro trong Windows.",
@@ -75,7 +75,7 @@ const en: typeof vi = {
   },
   recognize: {
     open: "Recognize what is playing", title: "What song is this?",
-    about: "Kumo records only when you press a button below, for up to 12 seconds. The recording is not kept or sent; only its audio fingerprint goes to Shazam.",
+    about: "Kumo records only when you press the round button, for up to 12 seconds. The recording is not kept or sent; only its audio fingerprint goes to Shazam.",
     microphone: "Listen with the microphone", computer: "Listen to this computer", listening: "Recording…", stop: "Stop",
     none: "Not recognized. Try again at a clearer part of the song.", find: "Find in the Catalog",
     failed: "Could not record. Check the microphone and its permission in Windows.",

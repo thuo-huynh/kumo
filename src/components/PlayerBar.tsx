@@ -1,87 +1,96 @@
-import { Slider } from "radix-ui";
-import { useState } from "react";
+import { useRef, useState, type FunctionComponent, type SVGProps, type WheelEvent } from "react";
 import { useTranslation } from "react-i18next";
-import { useLiked } from "../lib/queries";
-import { usePlayer, useProgress } from "../player/store";
-import { useUi } from "../stores/ui";
-import PlayIcon from "../assets/icons/play.svg?react";
-import PauseIcon from "../assets/icons/pause.svg?react";
-import NextIcon from "../assets/icons/next.svg?react";
-import PrevIcon from "../assets/icons/prev.svg?react";
-import ShuffleIcon from "../assets/icons/shuffle.svg?react";
-import RepeatIcon from "../assets/icons/repeat.svg?react";
-import RepeatOneIcon from "../assets/icons/repeat-one.svg?react";
-import VolumeIcon from "../assets/icons/volume-2.svg?react";
+import { Link } from "react-router";
+import ExpandIcon from "../assets/icons/expand.svg?react";
+import LyricsIcon from "../assets/icons/lyrics.svg?react";
+import MiniIcon from "../assets/icons/mini-player.svg?react";
 import MuteIcon from "../assets/icons/mute.svg?react";
+import NextIcon from "../assets/icons/next.svg?react";
+import PauseIcon from "../assets/icons/pause.svg?react";
+import PlayIcon from "../assets/icons/play.svg?react";
+import PrevIcon from "../assets/icons/prev.svg?react";
 import QueueIcon from "../assets/icons/queue.svg?react";
-import { CodecBadge } from "./CodecBadge";
-import { CastButton } from "./Cast";
-import { Cover } from "./Cover";
+import RepeatOneIcon from "../assets/icons/repeat-one.svg?react";
+import RepeatIcon from "../assets/icons/repeat.svg?react";
+import ShuffleIcon from "../assets/icons/shuffle.svg?react";
+import JamIcon from "../assets/icons/users.svg?react";
+import VolumeIcon from "../assets/icons/volume-2.svg?react";
 import { isMusic } from "../lib/origin";
+import { useLiked } from "../lib/queries";
 import { failureText, isStation } from "../lib/stations";
 import { useNowTrack } from "../lib/useNowTrack";
-import { formatTime, LikeButton } from "./TrackList";
-import { IconButton, secondaryButton, Tip } from "./ui";
+import { useVideo } from "../lib/video";
+import { useJam } from "../player/jamState";
+import { usePlayer, useProgress } from "../player/store";
+import { useSettings } from "../stores/settings";
+import { useUi } from "../stores/ui";
+import { CastButton } from "./Cast";
+import { CodecBadge } from "./CodecBadge";
+import { Cover } from "./Cover";
+import { LikeButton } from "./TrackList";
+import { formatTime } from "../lib/formatTime";
+import { trackContext } from "./TrackMenu";
+import { IconButton, Slider, smallButton, Tip } from "./ui";
 
-function Bar({
-  label,
-  value,
-  max,
-  disabled,
-  onChange,
-  onCommit,
-  className,
-}: {
-  label: string;
-  value: number;
-  max: number;
-  disabled?: boolean;
-  onChange: (v: number) => void;
-  onCommit?: (v: number) => void;
-  className: string;
-}) {
+/** Longer than any seek bar gets. */
+const WAVE = `M0 8 ${Array.from({ length: 320 }, (_, i) => `Q${i * 8 + 4} ${i % 2 ? 15 : 1} ${i * 8 + 8} 8`).join(" ")}`;
+
+/** What a slider shows of its value: a still wave or a line, then a thin line for the rest. */
+function Track({ percent, wave }: { percent: number; wave: boolean }) {
   return (
-    <Slider.Root
-      value={[value]}
-      max={max}
-      step={max / 200}
-      disabled={disabled}
-      onValueChange={([v]) => onChange(v)}
-      onValueCommit={([v]) => onCommit?.(v)}
-      className={`relative flex h-4 touch-none items-center ${className}`}
-    >
-      <Slider.Track className="relative h-1 grow rounded-full bg-overlay-pressed">
-        <Slider.Range className="absolute h-full rounded-full bg-accent" />
-      </Slider.Track>
-      <Slider.Thumb aria-label={label} className="block size-3 rounded-full bg-fg-primary" />
-    </Slider.Root>
+    <span aria-hidden className="relative h-4 grow">
+      <span className="absolute inset-y-0 left-0 overflow-hidden text-accent" style={{ width: `${percent}%` }}>
+        {wave ? (
+          <svg width="2560" height="16" viewBox="0 0 2560 16" fill="none" className="absolute top-0 left-0">
+            <path d={WAVE} stroke="currentColor" strokeWidth="2.5" />
+          </svg>
+        ) : (
+          <span className="absolute inset-x-0 top-[7px] h-[2.5px] bg-current" />
+        )}
+      </span>
+      <span className="absolute top-[7px] right-0 h-0.5 bg-hairline-control" style={{ left: `${percent}%` }} />
+    </span>
   );
 }
 
+/** Up or right is forward, as with the arrow keys. */
+const wheelSteps = (e: WheelEvent) => -Math.sign(e.deltaY || -e.deltaX);
+const SEEK_STEP = 5;
+
 /** The only part that re-renders every second. */
-export function Progress() {
+export function Progress({ bare }: { /** The bar alone, for small windows: `end` keeps only how long it is. */ bare?: "end" | "both" }) {
   const { t } = useTranslation();
   // Whole seconds: each redraw costs a full frame, and the engine ticks four times a second.
   const positionSec = useProgress((s) => Math.floor(s.positionSec));
   const durationSec = useProgress((s) => s.durationSec);
+  const wave = useSettings((s) => s.seekStyle === "wave");
   const [drag, setDrag] = useState<number | null>(null);
-  const shown = drag ?? positionSec;
+  const shown = Math.min(drag ?? positionSec, durationSec || Infinity);
   const live = useNowTrack();
   // Without an end there is nothing to move along.
   if (isStation(live?.videoId)) {
     return (
-      <div className="flex h-4 w-full items-center justify-center font-mono text-[11px] text-accent">
+      <div className="flex h-[18px] w-full items-center justify-center font-mono text-[12px] tracking-[0.14em] text-accent uppercase">
         {t("stations.live")}
       </div>
     );
   }
+  const seek = (sec: number) => usePlayer.getState().seek(Math.min(Math.max(sec, 0), durationSec));
+  const time = "font-mono text-[12px] text-fg-secondary";
   return (
-    <div className="flex w-full items-center gap-2 font-mono text-[11px] text-fg-tertiary">
-      <span className="w-10 text-right">{formatTime(shown)}</span>
-      <Bar
+    <div
+      className="flex w-full items-center gap-3.5"
+      onWheel={(e) => {
+        if (durationSec) seek(useProgress.getState().positionSec + wheelSteps(e) * SEEK_STEP);
+      }}
+    >
+      {!bare && <span className={time}>{formatTime(shown)}</span>}
+      <Slider
         label={t("player.seek")}
+        text={t("bar.position", { at: formatTime(shown), end: formatTime(durationSec) })}
         value={shown}
         max={durationSec || 1}
+        step={Math.max((durationSec || 1) / 200, 0.01)}
         disabled={!durationSec}
         onChange={setDrag}
         onCommit={(v) => {
@@ -89,51 +98,180 @@ export function Progress() {
           setDrag(null);
         }}
         className="flex-1"
-      />
-      <span className="w-10">{formatTime(durationSec)}</span>
+      >
+        <Track percent={durationSec ? (shown / durationSec) * 100 : 0} wave={wave} />
+      </Slider>
+      {bare !== "both" && <span className={time}>{formatTime(durationSec)}</span>}
     </div>
   );
 }
 
-export function Transport() {
+const REPEAT = { off: "player.repeatOff", all: "player.repeatAll", one: "player.repeatOne" } as const;
+
+type Size = "bar" | "large" | "small";
+
+export function PlayPause({ size = "bar" }: { size?: Size }) {
   const { t } = useTranslation();
   const track = useNowTrack();
-  const status = usePlayer((s) => s.status);
+  const playing = usePlayer((s) => s.status === "playing" || s.status === "loading");
+  const [Icon, name] = playing ? ([PauseIcon, "player.pause"] as const) : ([PlayIcon, "player.play"] as const);
+  return (
+    <Tip label={t(name)}>
+      <button
+        type="button"
+        aria-label={t(name)}
+        className={`flex shrink-0 items-center justify-center rounded-full border-[1.5px] border-fg-primary transition-transform hover:bg-overlay-hover active:scale-[.96] disabled:opacity-40 ${
+          { large: "size-[72px]", bar: "size-[46px]", small: "size-[42px]" }[size]
+        }`}
+        disabled={!track}
+        onClick={usePlayer.getState().toggle}
+      >
+        <Icon className={size === "large" ? "size-7" : "size-5"} />
+      </button>
+    </Tip>
+  );
+}
+
+export function Transport({ size = "bar", short }: { size?: Size; /** Without Shuffle and Repeat. */ short?: boolean }) {
+  const { t } = useTranslation();
+  const track = useNowTrack();
   const shuffle = usePlayer((s) => s.queue.shuffle);
   const repeat = usePlayer((s) => s.queue.repeat);
   const player = usePlayer.getState();
-  const playing = status === "playing" || status === "loading";
   const Repeat = repeat === "one" ? RepeatOneIcon : RepeatIcon;
+  const icon = size === "large" ? "size-[22px]" : "size-[19px]";
+  const button = size === "large" ? "!size-11" : size === "small" ? "!size-9" : "";
   return (
-    <div className="flex items-center gap-2">
-      <IconButton label={t("player.shuffle")} active={shuffle} onClick={player.toggleShuffle}>
-        <ShuffleIcon className="size-4" />
+    <div className={`flex items-center ${size === "large" ? "gap-[18px]" : size === "small" ? "gap-1" : "gap-3"}`}>
+      {!short && (
+        <IconButton label={t("player.shuffle")} active={shuffle} className={button} onClick={player.toggleShuffle}>
+          <ShuffleIcon className={icon} />
+        </IconButton>
+      )}
+      <IconButton label={t("player.previous")} className={`text-fg-primary ${button}`} disabled={!track} onClick={player.previous}>
+        <PrevIcon className={icon} />
       </IconButton>
-      <IconButton label={t("player.previous")} disabled={!track} onClick={player.previous}>
-        <PrevIcon className="size-4" />
+      <PlayPause size={size} />
+      <IconButton label={t("player.next")} className={`text-fg-primary ${button}`} disabled={!track} onClick={player.next}>
+        <NextIcon className={icon} />
       </IconButton>
-      <Tip label={t(playing ? "player.pause" : "player.play")}>
-        <button
-          type="button"
-          aria-label={t(playing ? "player.pause" : "player.play")}
-          className="flex size-10 items-center justify-center rounded-control bg-accent text-accent-on hover:bg-accent-hover active:bg-accent-pressed disabled:opacity-40"
-          disabled={!track}
-          onClick={player.toggle}
-        >
-          {playing ? <PauseIcon className="size-4" /> : <PlayIcon className="size-4" />}
-        </button>
-      </Tip>
-      <IconButton label={t("player.next")} disabled={!track} onClick={player.next}>
-        <NextIcon className="size-4" />
-      </IconButton>
-      <IconButton
-        label={t(repeat === "off" ? "player.repeatOff" : repeat === "all" ? "player.repeatAll" : "player.repeatOne")}
-        active={repeat !== "off"}
-        onClick={player.cycleRepeat}
-      >
-        <Repeat className="size-4" />
-      </IconButton>
+      {!short && (
+        <IconButton label={t(REPEAT[repeat])} active={repeat !== "off"} className={button} onClick={player.cycleRepeat}>
+          <Repeat className={icon} />
+        </IconButton>
+      )}
     </div>
+  );
+}
+
+const VOLUME_STEP = 0.05;
+/** How far to drag for the whole range. */
+const KNOB_DRAG_PX = 160;
+/** The knob turns through 270°, from bottom left over the top to bottom right. */
+const point = (part: number, radius: number) => {
+  const angle = ((135 + part * 270) * Math.PI) / 180;
+  return `${(22 + radius * Math.cos(angle)).toFixed(2)} ${(22 + radius * Math.sin(angle)).toFixed(2)}`;
+};
+
+function Knob({ volume }: { volume: number }) {
+  const { t } = useTranslation();
+  const from = useRef<{ y: number; x: number; volume: number } | null>(null);
+  const { setVolume } = usePlayer.getState();
+  const percent = Math.round(volume * 100);
+  const keys: Record<string, number> = {
+    ArrowUp: volume + VOLUME_STEP,
+    ArrowRight: volume + VOLUME_STEP,
+    ArrowDown: volume - VOLUME_STEP,
+    ArrowLeft: volume - VOLUME_STEP,
+    PageUp: volume + 0.2,
+    PageDown: volume - 0.2,
+    Home: 0,
+    End: 1,
+  };
+  return (
+    <div
+      role="slider"
+      tabIndex={0}
+      aria-label={t("player.volume")}
+      aria-valuemin={0}
+      aria-valuemax={100}
+      aria-valuenow={percent}
+      aria-valuetext={`${percent}%`}
+      className="absolute inset-0 cursor-ns-resize touch-none rounded-full text-accent hover:bg-overlay-hover"
+      onKeyDown={(e) => {
+        if (!(e.key in keys)) return;
+        e.preventDefault();
+        setVolume(keys[e.key]);
+      }}
+      onPointerDown={(e) => {
+        e.currentTarget.setPointerCapture(e.pointerId);
+        from.current = { x: e.clientX, y: e.clientY, volume };
+      }}
+      onPointerMove={(e) => {
+        const start = from.current;
+        if (start) setVolume(start.volume + (start.y - e.clientY + e.clientX - start.x) / KNOB_DRAG_PX);
+      }}
+      onLostPointerCapture={() => (from.current = null)}
+    >
+      <svg aria-hidden viewBox="0 0 44 44" fill="none" className="size-full">
+        <path d={`M${point(0, 19)}A19 19 0 1 1 ${point(1, 19)}`} className="stroke-hairline-control" strokeWidth="1.5" />
+        {volume > 0 && (
+          <path d={`M${point(0, 19)}A19 19 0 ${volume > 2 / 3 ? 1 : 0} 1 ${point(volume, 19)}`} stroke="currentColor" strokeWidth="2.5" />
+        )}
+        <path d={`M${point(volume, 12.5)}L${point(volume, 16.5)}`} stroke="currentColor" strokeWidth="3" strokeLinecap="round" />
+      </svg>
+    </div>
+  );
+}
+
+function Volume() {
+  const { t } = useTranslation();
+  const volume = usePlayer((s) => (s.muted ? 0 : s.volume));
+  const muted = usePlayer((s) => s.muted);
+  const knob = useSettings((s) => s.volumeStyle === "knob");
+  const { setVolume, toggleMute } = usePlayer.getState();
+  const Icon = muted ? MuteIcon : VolumeIcon;
+  const onWheel = (e: WheelEvent) => setVolume(volume + wheelSteps(e) * VOLUME_STEP);
+  const label = t(muted ? "player.unmute" : "player.mute");
+  if (knob)
+    return (
+      <div className="relative mx-1.5 size-11 shrink-0" onWheel={onWheel}>
+        <Knob volume={volume} />
+        <Tip label={label}>
+          <button
+            type="button"
+            aria-label={label}
+            className="absolute inset-0 m-auto flex size-[22px] items-center justify-center rounded-full text-fg-secondary hover:text-fg-primary"
+            onClick={toggleMute}
+          >
+            <Icon className="size-3.5" />
+          </button>
+        </Tip>
+      </div>
+    );
+  return (
+    <div className="flex shrink-0 items-center gap-1 pr-2" onWheel={onWheel}>
+      <IconButton label={label} onClick={toggleMute}>
+        <Icon className="size-[19px]" />
+      </IconButton>
+      <Slider
+        label={t("player.volume")}
+        text={`${Math.round(volume * 100)}%`}
+        value={volume}
+        max={1}
+        step={VOLUME_STEP}
+        onChange={setVolume}
+        className="w-[84px]"
+      />
+    </div>
+  );
+}
+
+function BarButton({ label, icon: Icon, active, onClick }: { label: string; icon: FunctionComponent<SVGProps<SVGSVGElement>>; active?: boolean; onClick: () => void }) {
+  return (
+    <IconButton label={label} active={active} onClick={onClick}>
+      <Icon className="size-[19px]" />
+    </IconButton>
   );
 }
 
@@ -142,66 +280,84 @@ export function PlayerBar() {
   const track = useNowTrack();
   const status = usePlayer((s) => s.status);
   const error = usePlayer((s) => s.error);
-  const volume = usePlayer((s) => s.volume);
-  const muted = usePlayer((s) => s.muted);
   const queueOpen = useUi((s) => s.queueOpen);
+  const inJam = useJam((s) => s.role !== null);
   const liked = useLiked().data?.some((x) => x.videoId === track?.videoId) ?? false;
   const player = usePlayer.getState();
+  const open = () => useUi.setState({ nowPlaying: true });
 
   return (
-    <footer className="flex h-[88px] shrink-0 items-center gap-4 border-t border-hairline-subtle bg-bg-raised px-5">
-      <div className="flex min-w-0 flex-1 items-center gap-3">
+    <footer
+      aria-label={t("bar.player")}
+      className="grid h-[92px] shrink-0 grid-cols-[minmax(0,1fr)_minmax(0,560px)_minmax(0,1fr)] items-center gap-5 border-t border-hairline-subtle px-5 max-[1199px]:grid-cols-[minmax(0,1fr)_minmax(280px,1.3fr)_auto] max-[1199px]:gap-4 max-[819px]:grid-cols-[auto_minmax(0,1fr)_auto]"
+    >
+      <div className="flex min-w-0 items-center gap-3.5" {...(track && trackContext(track))}>
         {track ? (
-          <button
-            type="button"
-            aria-label={t("nowPlaying.open")}
-            className="shrink-0 rounded-surface"
-            onClick={() => useUi.setState({ nowPlaying: true })}
-          >
-            <Cover url={track.thumbnailUrl} size={56} alt={track.album?.title ?? track.title} />
-          </button>
+          <Tip label={t("nowPlaying.open")}>
+            <button type="button" aria-label={t("nowPlaying.open")} className="shrink-0 rounded-surface hover:opacity-85" onClick={open}>
+              <Cover url={track.thumbnailUrl} size={58} alt={track.album?.title ?? track.title} />
+            </button>
+          </Tip>
         ) : (
-          <div className="size-14 rounded-surface bg-bg-overlay" />
+          <div className="size-[58px] shrink-0 rounded-surface bg-overlay-hover" />
         )}
-        <div className="min-w-0">
-          <div className="truncate font-semibold">{track?.title ?? t("player.empty")}</div>
+        {/* Under 820 px (a large UI scale on a small window) the cover alone says what plays. */}
+        <div className={`min-w-0 ${status === "error" ? "max-[819px]:max-w-32" : "max-[819px]:hidden"}`}>
+          <div className="truncate text-[16px] leading-[1.35] font-semibold">{track?.title ?? t("player.empty")}</div>
           {status === "error" && error ? (
-            <div role="alert" className="truncate text-[13px] text-status-error">
+            <div role="alert" className="truncate text-[14px] text-status-error">
               {failureText(error, track)}
             </div>
           ) : (
-            <div className="truncate text-[13px] text-fg-tertiary">
-              {status === "loading" ? t("player.loading") : track?.artists.join(", ") || "—"}
+            <div className="truncate text-[14px] leading-[1.35] text-fg-secondary">
+              {status === "loading" ? (
+                t("player.loading")
+              ) : track?.artistId ? (
+                <Link to={`/artist/${track.artistId}`} className="hover:underline">
+                  {track.artists.join(", ")}
+                </Link>
+              ) : (
+                track?.artists.join(", ") || "—"
+              )}
             </div>
           )}
         </div>
-        {track && isMusic(track.videoId) && <LikeButton track={track} liked={liked} />}
-        {status === "error" && (
-          <button type="button" className={secondaryButton} onClick={player.retry}>
+        {status === "error" ? (
+          <button type="button" className={smallButton} onClick={player.retry}>
             {t("player.retry")}
           </button>
+        ) : (
+          track && isMusic(track.videoId) && (
+            <span className="flex max-[819px]:hidden">
+              <LikeButton track={track} liked={liked} />
+            </span>
+          )
         )}
       </div>
 
-      <div className="flex w-[40%] max-w-xl flex-col items-center gap-1">
+      <div className="flex min-w-0 flex-col items-center gap-1 max-[819px]:[&>div]:gap-0 max-[819px]:[&_.font-mono]:hidden">
         <Transport />
         <Progress />
       </div>
 
-      <div className="flex flex-1 items-center justify-end gap-2">
-        <CodecBadge />
-        <IconButton label={t(muted ? "player.unmute" : "player.mute")} onClick={player.toggleMute}>
-          {muted ? <MuteIcon className="size-4" /> : <VolumeIcon className="size-4" />}
-        </IconButton>
-        <Bar label={t("player.volume")} value={muted ? 0 : volume} max={1} onChange={player.setVolume} className="w-24" />
+      <div className="flex min-w-0 items-center justify-end">
+        <span className="mr-2 max-[1359px]:hidden">
+          <CodecBadge />
+        </span>
+        <BarButton label={t("bar.jam")} icon={JamIcon} active={inJam} onClick={() => useUi.setState({ jam: true })} />
+        <BarButton
+          label={t("bar.lyrics")}
+          icon={LyricsIcon}
+          onClick={() => {
+            useVideo.setState({ on: false });
+            useUi.setState({ nowPlaying: true, nowTab: "lyrics" });
+          }}
+        />
+        <BarButton label={t("player.queue")} icon={QueueIcon} active={queueOpen} onClick={() => useUi.setState({ queueOpen: !queueOpen })} />
         <CastButton />
-        <IconButton
-          label={t("player.queue")}
-          active={queueOpen}
-          onClick={() => useUi.setState({ queueOpen: !queueOpen })}
-        >
-          <QueueIcon className="size-4" />
-        </IconButton>
+        <Volume />
+        <BarButton label={t("bar.mini")} icon={MiniIcon} onClick={() => useUi.setState({ mini: "strip" })} />
+        <BarButton label={t("bar.expand")} icon={ExpandIcon} onClick={open} />
       </div>
     </footer>
   );

@@ -21,6 +21,8 @@ pub struct Playlist {
     pub track_count: u32,
     /// Spotify's picture of it, or the cover of its first Track.
     pub thumbnail_url: Option<String>,
+    /// Without a picture of its own: up to four different covers of its first Tracks.
+    pub covers: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -185,7 +187,15 @@ const PLAYLIST_SELECT: &str = "SELECT p.id, p.name, p.is_liked,
         COALESCE(
             (SELECT cover FROM spotify_lists s WHERE s.playlist_id = p.id),
             (SELECT t.thumbnail_url FROM playlist_tracks e JOIN tracks t ON t.video_id = e.video_id
-             WHERE e.playlist_id = p.id ORDER BY e.position LIMIT 1))
+             WHERE e.playlist_id = p.id ORDER BY e.position LIMIT 1)),
+        CASE WHEN EXISTS (SELECT 1 FROM spotify_lists s WHERE s.playlist_id = p.id AND s.cover IS NOT NULL)
+            THEN '[]' ELSE (
+                SELECT json_group_array(url) FROM (
+                    SELECT url FROM (
+                        SELECT t.thumbnail_url AS url, e.position AS at
+                        FROM playlist_tracks e JOIN tracks t ON t.video_id = e.video_id
+                        WHERE e.playlist_id = p.id ORDER BY e.position LIMIT 40)
+                    WHERE url IS NOT NULL GROUP BY url ORDER BY MIN(at) LIMIT 4)) END
      FROM playlists p";
 
 fn playlist_from(row: &Row) -> rusqlite::Result<Playlist> {
@@ -195,6 +205,7 @@ fn playlist_from(row: &Row) -> rusqlite::Result<Playlist> {
         is_liked: row.get(2)?,
         track_count: row.get(3)?,
         thumbnail_url: row.get(4)?,
+        covers: serde_json::from_str(&row.get::<_, String>(5)?).unwrap_or_default(),
     })
 }
 
@@ -248,6 +259,7 @@ const MIGRATIONS: &[&str] = &[
     crate::spotify::MATCHES,
     crate::spotify::SYNC,
     crate::spotify::COVERS,
+    crate::history::SEARCHES,
 ];
 
 /// A database as an older Kumo left it, with only the first `steps` of the schema.
@@ -364,6 +376,7 @@ impl LibraryRepo {
             is_liked: false,
             track_count: 0,
             thumbnail_url: None,
+            covers: Vec::new(),
         })
     }
 
@@ -773,6 +786,31 @@ mod tests {
         assert_eq!(repo.liked().unwrap(), vec![track("a")]);
         assert!(!repo.toggle_liked(&track("a")).unwrap());
         assert!(repo.liked().unwrap().is_empty());
+    }
+
+    #[test]
+    fn a_playlist_shows_up_to_four_different_covers() {
+        let (_dir, repo) = repo();
+        let id = repo.create_playlist("Mix").unwrap().id;
+        assert!(repo.playlist(&id).unwrap().playlist.covers.is_empty());
+        for (video_id, cover) in [
+            ("a", "1"),
+            ("b", "1"),
+            ("c", "2"),
+            ("d", "3"),
+            ("e", "4"),
+            ("f", "5"),
+        ] {
+            let track = Track {
+                thumbnail_url: Some(cover.into()),
+                ..track(video_id)
+            };
+            repo.add_track(&id, &track).unwrap();
+        }
+        assert_eq!(
+            repo.playlist(&id).unwrap().playlist.covers,
+            ["1", "2", "3", "4"]
+        );
     }
 
     #[test]

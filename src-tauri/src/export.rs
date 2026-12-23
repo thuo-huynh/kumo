@@ -2,9 +2,11 @@
 
 use std::path::{Path, PathBuf};
 
+use chrono::TimeZone;
 use serde::Deserialize;
 
 use crate::error::Result;
+use crate::history::Listen;
 use crate::model::Track;
 use crate::origin::is_youtube;
 
@@ -67,6 +69,31 @@ fn cell(value: &str) -> String {
         ""
     };
     format!("\"{guard}{}\"", value.replace('"', "\"\""))
+}
+
+/// Listens as a spreadsheet, their times by `zone`'s clock.
+pub fn history_csv<Tz: TimeZone>(listens: &[Listen], zone: &Tz) -> String
+where
+    Tz::Offset: std::fmt::Display,
+{
+    let mut out = String::from(
+        "\u{feff}\"Time\",\"Track Name\",\"Artist Name(s)\",\"Album Name\",\"Listened (s)\",\"Counted\",\"URL\"\r\n",
+    );
+    for listen in listens {
+        let at = zone.timestamp_millis_opt(listen.started_at).single();
+        let row = [
+            cell(&at.map_or_else(String::new, |at| at.format("%Y-%m-%d %H:%M:%S").to_string())),
+            cell(&listen.track.title),
+            cell(&listen.track.artists.join(", ")),
+            cell(listen.track.album.as_ref().map_or("", |a| &a.title)),
+            listen.listened_sec.to_string(),
+            u8::from(listen.counted).to_string(),
+            cell(&location(&listen.track).unwrap_or_default()),
+        ];
+        out.push_str(&row.join(","));
+        out.push_str("\r\n");
+    }
+    out
 }
 
 /// The column names Exportify uses, which most importers know.
@@ -184,6 +211,21 @@ pub fn save(dir: &Path, format: Format, name: &str, tracks: &[Track]) -> Result<
 mod tests {
     use super::*;
     use crate::model::AlbumRef;
+
+    #[test]
+    fn a_history_opens_in_a_spreadsheet_with_local_times() {
+        let listen = Listen {
+            track: tracks().remove(0),
+            started_at: 1_767_200_400_000,
+            listened_sec: 80,
+            counted: true,
+        };
+        let zone = chrono::FixedOffset::east_opt(7 * 3600).unwrap();
+        let text = history_csv(&[listen], &zone);
+        assert!(text.starts_with("\u{feff}\"Time\""));
+        assert!(text.contains("\"2026-01-01 00:00:00\",\"'=Em \"\"ơi\"\" <Hà Nội> & phố\""));
+        assert!(text.contains(",80,1,\"https://music.youtube.com/watch?v=abc\"\r\n"));
+    }
 
     fn tracks() -> Vec<Track> {
         vec![

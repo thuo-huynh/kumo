@@ -25,7 +25,7 @@ function connect() {
       id: slot.id,
       active: slot.id === state.activeQueue,
       positionSec: slot.positionSec,
-      state: slot.queue,
+      state: slot.name ? { ...slot.queue, name: slot.name } : slot.queue,
     }));
     dataApi.saveQueues(queues).catch(() => {});
   };
@@ -41,7 +41,7 @@ function connect() {
     try {
       const saved = (await dataApi.loadQueues()).filter(usable);
       if (gone) return;
-      const slots: QueueSlot[] = saved.map((s) => ({ id: s.id, queue: s.state, positionSec: s.positionSec }));
+      const slots: QueueSlot[] = saved.map(({ id, positionSec, state: { name, ...queue } }) => ({ id, name, queue, positionSec }));
       const active = saved.find((s) => s.active)?.id ?? saved[0]?.id;
       const { queue, queues, restoreQueues } = usePlayer.getState();
       // At launch, not over something the user has already started.

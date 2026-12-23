@@ -318,9 +318,14 @@ pub fn run() {
                 .first()
                 .cloned()
                 .ok_or("no window configured")?;
+            let window_color =
+                accent::parse_hex(&app.state::<AppState>().settings.get().window_color);
             let mut window = WebviewWindowBuilder::from_config(app.handle(), &config)?;
             if let Some(dir) = webview_dir {
                 window = window.data_directory(dir);
+            }
+            if let Some([r, g, b]) = window_color {
+                window = window.background_color(tauri::window::Color(r, g, b, 255));
             }
             // Setting these drops what wry would add for the proxy, so it is repeated here.
             let mut args = WEBVIEW_ARGS.to_string();
@@ -337,7 +342,17 @@ pub fn run() {
                 win::audio::watch(app.handle().clone());
             }
             let settings = app.state::<AppState>().settings.get();
+            app.manage(desktop::Tint::default());
             desktop::tray(app.handle(), settings.language)?;
+            #[cfg(windows)]
+            win::theme::watch({
+                let app = app.handle().clone();
+                move || {
+                    if app.state::<AppState>().settings.get().tray_mono {
+                        let _ = desktop::dress_tray(&app, true);
+                    }
+                }
+            });
             if let Err(e) = desktop::hotkeys(app.handle(), settings.global_hotkeys) {
                 tracing::warn!("global hotkeys: {e}");
             }

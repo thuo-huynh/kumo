@@ -55,8 +55,8 @@ describe("Listening history", () => {
     let on = false;
     replies.history_private_get = () => on;
     replies.history_private_set = (args: { on: boolean }) => void (on = args.on);
-    open("/settings");
-    const toggle = await screen.findByRole("checkbox", { name: "Private session" });
+    open("/settings/data");
+    const toggle = await screen.findByRole("switch", { name: "Private session" });
     expect(screen.queryByRole("button", { name: /Private session is on/ })).toBeNull();
     fireEvent.click(toggle);
     fireEvent.click(await button(/Private session is on/));
@@ -66,14 +66,15 @@ describe("Listening history", () => {
 
   it("brings in a history and says what came of it", async () => {
     replies.history_import = () => ({ added: 12, known: 3, skipped: ["user.json"] });
-    open("/settings");
-    fireEvent.click(await button("Import listening history"));
+    open("/library/import");
+    fireEvent.click(await button(/^Listening history/));
+    fireEvent.click(await button("Choose files"));
     expect(await screen.findByText("Added 12 listens; 3 were here already.")).toBeInTheDocument();
     expect(screen.getByText("Not a listening history: user.json")).toBeInTheDocument();
   });
 
   it("deletes all of the history, or a range of days, after asking", async () => {
-    open("/settings");
+    open("/settings/data");
     fireEvent.click(await button("Delete all history"));
     expect(called("history_clear")).toEqual([]);
     fireEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Delete" }));
@@ -157,7 +158,7 @@ describe("Queues", () => {
     replies.blocks_list = [];
     let restored = () => {};
     replies.backup_restore = () => new Promise<void>((done) => (restored = done));
-    open("/settings");
+    open("/settings/data");
     await vi.waitFor(() => expect(usePlayer.getState().queues).toHaveLength(2));
     // A change still waiting to be written.
     act(() => usePlayer.getState().newQueue());
@@ -179,7 +180,7 @@ describe("Queues", () => {
   it("are written again after a restore that failed", async () => {
     replies.queues_load = saved;
     replies.backup_restore = () => Promise.reject({ code: "invalid_input", message: "Not a Kumo backup" });
-    open("/settings");
+    open("/settings/data");
     await vi.waitFor(() => expect(usePlayer.getState().queues).toHaveLength(2));
     await chooseBackup();
     await vi.waitFor(() => expect(useUi.getState().toasts).toHaveLength(1));
@@ -200,6 +201,10 @@ const stats = (more: object = {}) => {
     albums: [{ title: "Record", browseId: "MPRE1", plays: 3 }],
     heatmap: map,
     years: [2025, 2026],
+    streaks: { current: 1, longest: 5, from: "2026-01-02", to: "2026-01-06" },
+    days: [],
+    differentTracks: 2,
+    differentArtists: 1,
     ...more,
   };
 };
@@ -209,7 +214,7 @@ describe("Statistics", () => {
     replies.stats_get = stats();
     open("/stats");
     expect(await screen.findByRole("link", { name: /Record/ })).toHaveAttribute("href", "/album/MPRE1");
-    expect(screen.getByText("1 h 30 min")).toBeInTheDocument();
+    expect(screen.getByText(/^1 h 30 min · /)).toBeInTheDocument();
     expect(screen.getByTitle("Mon 08:00 · 3 plays")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Song top/ })).toHaveTextContent("2 plays");
     const from = (call: unknown) => (call as { from: number | null }).from;
@@ -218,9 +223,9 @@ describe("Statistics", () => {
       return new Date(now.getFullYear(), now.getMonth(), now.getDate() - (n - 1)).getTime();
     };
     expect(from(called("stats_get").at(-1))).toBe(days(7));
-    fireEvent.click(screen.getByRole("button", { name: "30 days" }));
+    fireEvent.click(screen.getByRole("radio", { name: "30 days" }));
     await vi.waitFor(() => expect(from(called("stats_get").at(-1))).toBe(days(30)));
-    fireEvent.click(screen.getByRole("button", { name: "All time" }));
+    fireEvent.click(screen.getByRole("radio", { name: "All time" }));
     await vi.waitFor(() => expect(from(called("stats_get").at(-1))).toBeNull());
   });
 
@@ -273,18 +278,19 @@ describe("Rule-based playlists", () => {
   it("makes one from conditions", async () => {
     replies.rules_list = [];
     replies.rules_save = "r1";
+    replies.rules_preview = [];
     open("/library?tab=rules");
-    fireEvent.click(await button("New rule playlist"));
-    const dialog = await screen.findByRole("dialog");
-    fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
-    expect(within(dialog).getByRole("alert")).toHaveTextContent("Give it a name");
-    fireEvent.change(within(dialog).getByRole("textbox", { name: "Playlist name" }), { target: { value: "Rare" } });
-    fireEvent.click(within(dialog).getByRole("button", { name: "Add condition" }));
-    const second = within(dialog).getAllByRole("combobox", { name: "Condition" })[1];
+    fireEvent.click(await screen.findByRole("link", { name: "New rule playlist" }));
+    const name = await screen.findByRole("textbox", { name: "Playlist name" });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(screen.getByRole("alert")).toHaveTextContent("Give it a name");
+    fireEvent.change(name, { target: { value: "Rare" } });
+    fireEvent.click(screen.getByRole("button", { name: "Add condition" }));
+    const second = screen.getAllByRole("combobox", { name: "Condition" })[1];
     fireEvent.change(second, { target: { value: "plays" } });
-    fireEvent.change(within(dialog).getAllByRole("combobox", { name: "Comparison" })[1], { target: { value: "atMost" } });
-    fireEvent.change(within(dialog).getByRole("spinbutton", { name: "Plays" }), { target: { value: "9" } });
-    fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
+    fireEvent.change(screen.getAllByRole("combobox", { name: "Comparison" })[1], { target: { value: "atMost" } });
+    fireEvent.change(screen.getByRole("spinbutton", { name: "Plays" }), { target: { value: "9" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
     await vi.waitFor(() =>
       expect(called("rules_save")).toEqual([
         {
@@ -299,14 +305,15 @@ describe("Rule-based playlists", () => {
   it("takes a tempo range", async () => {
     replies.rules_list = [];
     replies.rules_save = "r1";
+    replies.rules_preview = [];
     open("/library?tab=rules");
-    fireEvent.click(await button("New rule playlist"));
-    const dialog = await screen.findByRole("dialog");
-    fireEvent.change(within(dialog).getByRole("textbox", { name: "Playlist name" }), { target: { value: "Run" } });
-    fireEvent.change(within(dialog).getByRole("combobox", { name: "Condition" }), { target: { value: "bpm" } });
-    fireEvent.change(within(dialog).getByRole("spinbutton", { name: "BPM from" }), { target: { value: "160" } });
-    fireEvent.change(within(dialog).getByRole("spinbutton", { name: "BPM to" }), { target: { value: "180" } });
-    fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
+    fireEvent.click(await screen.findByRole("link", { name: "New rule playlist" }));
+    const name = await screen.findByRole("textbox", { name: "Playlist name" });
+    fireEvent.change(name, { target: { value: "Run" } });
+    fireEvent.change(screen.getByRole("combobox", { name: "Condition" }), { target: { value: "bpm" } });
+    fireEvent.change(screen.getByRole("spinbutton", { name: "BPM from" }), { target: { value: "160" } });
+    fireEvent.change(screen.getByRole("spinbutton", { name: "BPM to" }), { target: { value: "180" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
     await vi.waitFor(() =>
       expect(called("rules_save")).toEqual([{ id: null, name: "Run", rules: [{ kind: "bpm", min: 160, max: 180 }] }]),
     );
@@ -399,6 +406,7 @@ describe("Import", () => {
     replies.import_save = { id: "p", name: "Road", isLiked: false, trackCount: 1 };
     replies.library_playlist_get = { playlist: replies.import_save, tracks: [] };
     const router = open("/library/import");
+    fireEvent.click(await button(/^Playlist file/));
     fireEvent.change(await screen.findByLabelText("Choose a file"), {
       target: { files: [new File(["#EXTM3U"], "Road.m3u")] },
     });
@@ -425,7 +433,7 @@ describe("Import", () => {
     replies.import_step = () => found.shift() ?? null;
     replies.import_save_lists = { tracks: 1, playlists: 0, albums: 0, artists: 0 };
     const router = open("/library/import");
-    fireEvent.click(await button("Zip file from Spotify"));
+    fireEvent.click(await button("Choose the zip file"));
     await screen.findByText("Matched 0 of 3");
     fireEvent.click(await screen.findByRole("checkbox", { name: "Road (2)" }));
     fireEvent.click(await screen.findByRole("checkbox", { name: "Artists (1)" }));
@@ -450,7 +458,7 @@ describe("Last.fm", () => {
 
   it("connects with the user's own key once they said yes in the browser", async () => {
     replies.scrobble_status = status(null);
-    open("/settings");
+    open("/settings/accounts");
     const lastfm = within(await screen.findByRole("region", { name: "Last.fm" }));
     fireEvent.change(await lastfm.findByLabelText("API key"), { target: { value: "k" } });
     fireEvent.change(lastfm.getByLabelText("Shared secret"), { target: { value: "s" } });

@@ -36,7 +36,7 @@ beforeEach(async () => {
     downloads_list: [],
     downloads_offline: [],
     downloads_lists: [],
-    downloads_usage: { downloads: 5 * 1024 * 1024, cache: 0, dir: "D:\\Kumo" },
+    downloads_usage: { downloads: 5 * 1024 * 1024, cache: 0, covers: 0, dir: "D:\\Kumo" },
     settings_set: null,
   };
   invoke.mockReset().mockImplementation(async (command: string) => replies[command]);
@@ -129,8 +129,8 @@ describe("Downloads", () => {
 
   it("asks before deleting everything, and sets the cache limit", async () => {
     replies.downloads_list = [download("a")];
-    await open("/settings");
-    expect(await screen.findByText(/Downloads: 5.0 MB/)).toBeInTheDocument();
+    await open("/settings/data");
+    expect(await screen.findByText("5.0 MB in use")).toBeInTheDocument();
     fireEvent.click(await button("Delete all downloads"));
     expect(called("downloads_clear")).toEqual([]);
     fireEvent.click(await button("Delete"));

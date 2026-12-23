@@ -4,7 +4,7 @@ import i18n from "./i18n";
 const vi = {
   radio: {
     title: "Radio", start: "Mở Radio", button: "Radio", nothing: "Chưa tìm được bài tương tự.",
-    autoplay: "Tự phát bài tương tự khi hết Queue", resetTaste: "Đặt lại gu đã học",
+    autoplay: "Tự phát bài tương tự khi hết Queue", resetTaste: "Đặt lại gu đã học", resetNow: "Đặt lại",
     resetHint: "Gu nghe được học trên máy từ lịch sử, Like và bài bị chặn. Đặt lại không xoá lịch sử.",
     resetDone: "Đã đặt lại gu nghe.",
     builderHint: "Chọn tối đa {{max}} Artist, Track, thể loại hoặc mood.", seeds: "Đã chọn", remove: "Bỏ {{name}}",
@@ -22,7 +22,7 @@ const vi = {
 const en: typeof vi = {
   radio: {
     title: "Radio", start: "Start radio", button: "Radio", nothing: "No similar Tracks found.",
-    autoplay: "Autoplay similar Tracks when the Queue ends", resetTaste: "Reset learned taste",
+    autoplay: "Autoplay similar Tracks when the Queue ends", resetTaste: "Reset learned taste", resetNow: "Reset",
     resetHint: "Taste is learned on this computer from history, Likes and blocked Tracks. Resetting keeps the history.",
     resetDone: "Learned taste reset.",
     builderHint: "Choose up to {{max}} Artists, Tracks, genres or moods.", seeds: "Chosen", remove: "Remove {{name}}",

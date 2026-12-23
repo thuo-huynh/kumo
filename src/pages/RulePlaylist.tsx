@@ -1,56 +1,77 @@
-import { AlertDialog } from "radix-ui";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate, useParams } from "react-router";
+import EditIcon from "../assets/icons/edit.svg?react";
+import FilterIcon from "../assets/icons/filter.svg?react";
+import { CollectionHeader } from "../components/CollectionHeader";
+import { ExportMenu } from "../components/ExportMenu";
 import { Empty, ErrorState, Skeleton } from "../components/PageState";
-import { RuleDialog } from "../components/RuleEditor";
+import { RuleEditor } from "../components/RuleEditor";
 import { PlayButtons, TrackList } from "../components/TrackList";
-import { dialogContent, dialogOverlay, PageTitle, primaryButton, secondaryButton } from "../components/ui";
+import { caps, Confirm, secondaryButton } from "../components/ui";
 import { toApiError } from "../lib/api";
 import { dataApi } from "../lib/data";
+import { lengthOf } from "../lib/length";
 import { useLibraryMutation } from "../lib/queries";
 import { useHistoryQuery } from "../lib/useHistory";
 
+const LIST = "/library/rules";
+
 export default function RulePlaylist() {
-  const { t } = useTranslation();
   const id = useParams().id!;
+  return id === "new" ? <New /> : <Page key={id} id={id} />;
+}
+
+function New() {
+  const navigate = useNavigate();
+  return <RuleEditor done={(id) => void navigate(`${LIST}/${id}`, { replace: true })} cancel={() => void navigate(LIST)} />;
+}
+
+function Page({ id }: { id: string }) {
+  const { t } = useTranslation();
   const navigate = useNavigate();
   const { data, error, refetch } = useHistoryQuery(["rules", id], () => dataApi.rulePage(id));
   const [editing, setEditing] = useState(false);
-  const remove = useLibraryMutation(dataApi.deleteRules, () => void navigate("/library?tab=rules"));
+  const [deleting, setDeleting] = useState(false);
+  const remove = useLibraryMutation(dataApi.deleteRules, () => void navigate(LIST));
   if (error) return <ErrorState error={toApiError(error)} retry={() => void refetch()} />;
   if (!data) return <Skeleton />;
   const { playlist, tracks } = data;
+  const close = () => setEditing(false);
+  if (editing) return <RuleEditor initial={playlist} done={close} cancel={close} />;
   return (
     <>
-      <PageTitle>{playlist.name}</PageTitle>
-      <p className="mt-1 text-fg-secondary">{t("track.count", { count: tracks.length })}</p>
-      <div className="my-4 flex flex-wrap gap-2">
+      <CollectionHeader
+        kind="playlist"
+        title={playlist.name}
+        cover={tracks[0]?.thumbnailUrl}
+        art={() => (
+          <span aria-hidden className="flex items-center justify-center rounded-surface bg-accent text-accent-on">
+            <FilterIcon className="size-[36%]" />
+          </span>
+        )}
+        over={t("collection.rules")}
+        meta={<span className={caps}>{lengthOf(tracks, t)}</span>}
+      >
         <PlayButtons tracks={tracks} />
         <button type="button" className={secondaryButton} onClick={() => setEditing(true)}>
+          <EditIcon aria-hidden className="size-[18px]" />
           {t("rules.edit")}
         </button>
-        <AlertDialog.Root>
-          <AlertDialog.Trigger className={secondaryButton}>{t("library.delete")}</AlertDialog.Trigger>
-          <AlertDialog.Portal>
-            <AlertDialog.Overlay className={dialogOverlay} />
-            <AlertDialog.Content className={dialogContent}>
-              <AlertDialog.Title className="font-display text-[18px] font-bold">
-                {t("rules.deleteTitle", { name: playlist.name })}
-              </AlertDialog.Title>
-              <AlertDialog.Description className="mt-2 text-fg-secondary">{t("library.deleteBody")}</AlertDialog.Description>
-              <div className="mt-4 flex justify-end gap-2">
-                <AlertDialog.Cancel className={secondaryButton}>{t("library.cancel")}</AlertDialog.Cancel>
-                <AlertDialog.Action className={primaryButton} onClick={() => remove.mutate(id)}>
-                  {t("library.delete")}
-                </AlertDialog.Action>
-              </div>
-            </AlertDialog.Content>
-          </AlertDialog.Portal>
-        </AlertDialog.Root>
-      </div>
+        <button type="button" className={secondaryButton} onClick={() => setDeleting(true)}>
+          {t("library.delete")}
+        </button>
+        <ExportMenu icon="ring" name={playlist.name} tracks={tracks} />
+      </CollectionHeader>
       {tracks.length === 0 ? <Empty text={t("rules.none")} /> : <TrackList tracks={tracks} />}
-      <RuleDialog key={JSON.stringify(playlist)} open={editing} onClose={() => setEditing(false)} initial={playlist} />
+      <Confirm
+        open={deleting}
+        title={t("rules.deleteTitle", { name: playlist.name })}
+        body={t("library.deleteBody")}
+        action={t("library.delete")}
+        onClose={() => setDeleting(false)}
+        onConfirm={() => remove.mutate(id)}
+      />
     </>
   );
 }

@@ -125,3 +125,22 @@ Chưa đo CPU: cần Windows và âm thanh thật. Engine chỉ tính phổ (30 
 - [ ] Bốn kiểu vẽ theo Accent, khớp với tai nghe (không sớm hay trễ thấy rõ).
 - [ ] Mở thì cửa sổ toàn màn hình, đóng (nút hoặc Esc) thì về như cũ.
 - [ ] Bật "giảm chuyển động" của Windows: hình đứng yên.
+
+## Giao diện mới M5 (#171)
+
+Chưa đo: cần Windows, bản release. Đo như phần đầu file, theme Volt, ánh nền mức mặc định, trang Album, cả cây process. Mốc so sánh là bản release ngay trước M5: CPU khi phát không cao hơn, RAM tăng không quá 10%.
+
+| Trạng thái | Trước M5 | M5 |
+| --- | --- | --- |
+| RAM khi đang phát | | |
+| CPU khi đang phát, thanh gợn sóng | | |
+| CPU khi đang phát, thanh thẳng | | |
+| CPU khi đang phát, bật Edge light | | |
+| CPU khi đang phát, thu nhỏ | | |
+
+- [ ] Icon app màu lime ở taskbar, installer và khay; icon khay một màu đổi theo nền taskbar sáng / tối.
+- [ ] Kéo cửa sổ bằng thanh tiêu đề và bằng bìa của Mini player; đủ ba cỡ.
+- [ ] Đổi Windows sang nền sáng / tối khi chọn "Theo Windows": Kumo đổi theo.
+- [ ] Bốn mức âm lượng với engine Native: đổi khi đang phát, Very loud không rè.
+- [ ] Cỡ giao diện 80% và 150%: không mất nút, không cắt chữ.
+- [ ] Đi hết app chỉ bằng bàn phím.
