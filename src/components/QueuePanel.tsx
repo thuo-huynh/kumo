@@ -11,6 +11,7 @@ import { useState } from "react";
 import { isEnhanced } from "../lib/queue";
 import { useJam } from "../player/jamState";
 import { enhanceQueue } from "../player/radio";
+import { ExportMenu } from "./ExportMenu";
 import SmartIcon from "../assets/icons/shuffle-smart.svg?react";
 import { Cover } from "./Cover";
 import { SmartReorder } from "./SmartReorder";
@@ -93,7 +94,12 @@ export function QueuePanel() {
     >
       <div className="mb-2 flex items-center justify-between">
         <h2 className="font-display text-[18px] font-bold">{t("player.queue")}</h2>
-        <span className="ml-auto">
+        <span className="ml-auto flex items-center gap-1">
+          <ExportMenu
+            name={t("player.queue")}
+            tracks={queue.order.map((i) => queue.items[i])}
+            className="h-8 rounded-control px-2 text-[13px] text-fg-secondary hover:bg-overlay-hover disabled:opacity-50"
+          />
           <EnhanceButton />
         </span>
         <IconButton label={t("library.close")} onClick={() => useUi.setState({ queueOpen: false })}>

@@ -363,3 +363,16 @@ describe("Made for you", () => {
     expect(called("smart_lists_discovery")).toHaveLength(1);
   });
 });
+
+describe("Export", () => {
+  it("saves a playlist in the chosen format and says where it went", async () => {
+    const track = { videoId: "a", title: "Song", artists: ["X"], durationSec: 90 };
+    replies.library_playlist_get = { playlist: { id: "p1", name: "Road", isLiked: false, trackCount: 1 }, tracks: [track] };
+    replies.export_tracks = "C:\\Documents\\Kumo\\Road.csv";
+    open("/library/playlist/p1");
+    fireEvent.keyDown(await button("Export"), { key: "Enter" });
+    fireEvent.click(await screen.findByRole("menuitem", { name: "CSV" }));
+    await vi.waitFor(() => expect(called("export_tracks")).toEqual([{ name: "Road", format: "csv", tracks: [track] }]));
+    await vi.waitFor(() => expect(useUi.getState().toasts.map((x) => x.text).join()).toContain("Road.csv"));
+  });
+});

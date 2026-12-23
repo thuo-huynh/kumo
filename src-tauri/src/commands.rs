@@ -8,6 +8,7 @@ use crate::backup;
 use crate::catalog::Filter;
 use crate::credits::{self, Credits};
 use crate::error::{AppError, Code, Result};
+use crate::export;
 use crate::library::{Block, Playlist, PlaylistPage};
 use crate::lyrics::{self, Candidate, Lyrics};
 use crate::model::*;
@@ -499,6 +500,23 @@ fn backup_export(app: tauri::AppHandle, state: State<AppState>) -> Result<String
     Ok(path.to_string_lossy().into_owned())
 }
 
+/// Writes a list of Tracks into Documents\Kumo for another app and returns where it went.
+#[tauri::command]
+fn export_tracks(
+    app: tauri::AppHandle,
+    name: String,
+    format: export::Format,
+    tracks: Vec<Track>,
+) -> Result<String> {
+    let dir = app
+        .path()
+        .document_dir()
+        .map_err(|e| AppError::new(Code::Internal, e.to_string()))?
+        .join("Kumo");
+    let path = export::save(&dir, format, &name, &tracks)?;
+    Ok(path.to_string_lossy().into_owned())
+}
+
 #[tauri::command]
 fn backup_restore(app: tauri::AppHandle, state: State<AppState>, data: Vec<u8>) -> Result<()> {
     let restored = backup::restore(&state.library, &state.settings, &data, &state.data_dir)?;
@@ -580,6 +598,7 @@ pub fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static 
         catalog_track,
         sponsor_segments,
         backup_export,
+        export_tracks,
         backup_restore,
         crate::engine::ipc::engine_load,
         crate::engine::ipc::engine_prepare,

@@ -8,6 +8,7 @@ import { toast } from "../stores/ui";
 import { api, toApiError, type Track } from "../lib/api";
 import { useLibraryMutation, useLiked, usePlaylist, useToggleLiked } from "../lib/queries";
 import { Empty, ErrorState, Skeleton } from "../components/PageState";
+import { ExportMenu } from "../components/ExportMenu";
 import { SmartReorder } from "../components/SmartReorder";
 import { PlayButtons, TrackList } from "../components/TrackList";
 import { PageTitle, secondaryButton } from "../components/ui";
@@ -68,6 +69,7 @@ export function Liked() {
       <div className="my-4 flex flex-wrap gap-2">
         <PlayButtons tracks={enhanced.shown} />
         <EnhanceButton enhanced={enhanced} empty={!tracks.length} />
+        <ExportMenu name={t("library.liked")} tracks={tracks} />
       </div>
       <div className="mb-4">
         <SmartReorder
@@ -118,6 +120,7 @@ function Page({ id }: { id: string }) {
       <div className="my-4 flex flex-wrap gap-2">
         <PlayButtons tracks={enhanced.shown} />
         <EnhanceButton enhanced={enhanced} empty={!tracks.length} />
+        <ExportMenu name={playlist.name} tracks={tracks} />
       </div>
       <div className="mb-4">
         <SmartReorder

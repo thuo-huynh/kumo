@@ -19,6 +19,7 @@ import { Skeleton } from "./components/PageState";
 import { useAccentFromCover } from "./lib/accent";
 import i18n from "./lib/i18n";
 import "./lib/i18nCast";
+import "./lib/i18nContent";
 import "./lib/i18nData";
 import "./lib/i18nSound";
 import "./lib/i18nPremium";

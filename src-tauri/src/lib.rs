@@ -11,6 +11,7 @@ mod data_commands;
 mod desktop;
 pub mod engine;
 pub mod error;
+pub mod export;
 pub mod headphones;
 pub mod history;
 pub mod jam;

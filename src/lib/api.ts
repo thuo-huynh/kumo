@@ -16,6 +16,8 @@ export interface Track {
   suggested?: boolean;
 }
 
+export type ExportFormat = "m3u8" | "csv" | "xspf" | "json";
+
 export interface AlbumSummary {
   browseId: string;
   title: string;
@@ -399,6 +401,8 @@ export const api = {
   track: (videoId: string) => call<Track>("catalog_track", { videoId }),
   sponsorSegments: (videoId: string) => call<Segment[]>("sponsor_segments", { videoId }),
   exportBackup: () => call<string>("backup_export"),
+  exportTracks: (name: string, format: ExportFormat, tracks: Track[]) =>
+    call<string>("export_tracks", { name, format, tracks }),
   restoreBackup: (data: Uint8Array) => call<void>("backup_restore", { data: Array.from(data) }),
   engineLoad: (url: string, session: number) => call<void>("engine_load", { url, session }),
   enginePrepare: (url: string | null, session: number, transition: Transition) =>
