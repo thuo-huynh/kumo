@@ -11,7 +11,7 @@ use super::biquad::Biquad;
 use super::eq::Equalizer;
 use super::job::Job;
 use super::limiter::Limiter;
-use super::loudness::Meter;
+use super::loudness::{Level, Meter};
 use super::media::{Limits, Network};
 use super::sound::{Sound, Transition};
 use super::stream::{Source, Stream};
@@ -146,7 +146,8 @@ pub struct Core {
     waiting: bool,
     ended: bool,
     eq: Equalizer,
-    normalize: bool,
+    /// How loud every Track is made, when it is.
+    normalize: Option<Level>,
     trim: bool,
     voice: Voice,
     archive: Option<Arc<dyn Archive>>,
@@ -179,7 +180,13 @@ fn measure(stream: &mut Stream, needed: bool, archive: Option<&Arc<dyn Archive>>
 }
 
 /// Moves frames from a stream into `out`, turned up or down as its loudness asks.
-fn take(stream: &mut Stream, out: &mut [f32], hold: usize, normalize: bool, rate: u32) -> usize {
+fn take(
+    stream: &mut Stream,
+    out: &mut [f32],
+    hold: usize,
+    normalize: Option<Level>,
+    rate: u32,
+) -> usize {
     // Nothing of it was heard yet, so the gain can start where it belongs.
     let fresh = stream.level.fresh;
     let samples = stream.read(out, hold);
@@ -189,18 +196,17 @@ fn take(stream: &mut Stream, out: &mut [f32], hold: usize, normalize: bool, rate
     stream.level.fresh = false;
     let frames = &mut out[..samples];
     let level = &mut stream.level;
-    let target = if !normalize {
-        1.0
-    } else if let Some(measured) = level.analysis.and_then(|a| a.loudness) {
-        measured.gain()
-    } else {
-        *level.guess.get_or_insert_with(|| {
-            let mut meter = Meter::new(rate);
-            meter.push(frames);
-            meter.push(stream.pending.make_contiguous());
-            meter.loudness().map_or(1.0, |l| l.gain())
-        })
-    };
+    let target = normalize.map_or(1.0, |loudness| {
+        let measured = level.analysis.and_then(|a| a.loudness).or_else(|| {
+            *level.guess.get_or_insert_with(|| {
+                let mut meter = Meter::new(rate);
+                meter.push(frames);
+                meter.push(stream.pending.make_contiguous());
+                meter.loudness()
+            })
+        });
+        measured.map_or(1.0, |l| l.gain(loudness))
+    });
     if fresh {
         level.gain = target;
     }
@@ -241,7 +247,7 @@ impl Core {
             waiting: false,
             ended: false,
             eq: Equalizer::new(rate),
-            normalize: false,
+            normalize: None,
             trim: false,
             voice: Voice::new(rate),
             archive: None,
@@ -297,7 +303,7 @@ impl Core {
 
     pub fn set_sound(&mut self, sound: &Sound) {
         self.eq.set(sound.eq);
-        self.normalize = sound.normalize;
+        self.normalize = sound.normalize.then_some(sound.loudness);
         self.trim = sound.trim_silence;
         self.voice.set(sound.voice_boost);
     }
@@ -521,7 +527,7 @@ impl Core {
     fn feed(&mut self, wanted: usize) {
         let fading = self.fade_frames() * 2;
         let wanted = wanted.max(self.hold_samples().max(fading) + self.source.rate as usize * 2);
-        let needed = self.normalize || self.transition.auto_mix;
+        let needed = self.normalize.is_some() || self.transition.auto_mix;
         if let Some(fade) = &mut self.fade {
             fade.old.pull(&self.source, wanted);
         }
@@ -744,7 +750,7 @@ impl Core {
         let frames = samples / 2;
         if frames > 0 {
             let louder = self.eq.is_active()
-                || self.normalize
+                || self.normalize.is_some()
                 || self.voice.is_on()
                 || self.fade.is_some()
                 || self.correction.iter().any(|p| p.boosts());

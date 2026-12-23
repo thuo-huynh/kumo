@@ -342,7 +342,17 @@ pub fn run() {
                 win::audio::watch(app.handle().clone());
             }
             let settings = app.state::<AppState>().settings.get();
+            app.manage(desktop::Tint::default());
             desktop::tray(app.handle(), settings.language)?;
+            #[cfg(windows)]
+            win::theme::watch({
+                let app = app.handle().clone();
+                move || {
+                    if app.state::<AppState>().settings.get().tray_mono {
+                        let _ = desktop::dress_tray(&app, true);
+                    }
+                }
+            });
             if let Err(e) = desktop::hotkeys(app.handle(), settings.global_hotkeys) {
                 tracing::warn!("global hotkeys: {e}");
             }

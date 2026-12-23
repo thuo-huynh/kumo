@@ -1,13 +1,43 @@
 //! Integrated loudness after ITU-R BS.1770: K-weighted, in overlapping 400 ms blocks,
 //! with the quiet ones gated out. Also the sample peak.
 
+use serde::{Deserialize, Serialize};
+
 use super::biquad::Biquad;
 use crate::profile::{Filter, Kind};
 
-/// Volume normalization brings every Track to this, in LUFS.
-pub const TARGET: f64 = -14.0;
 /// The most a quiet Track is turned up, or a loud one down, in dB.
 const MOST: f64 = 12.0;
+/// The same where peaks may go past full scale and the limiter has to hold them.
+const MOST_LIMITED: f64 = 8.0;
+
+/// How loud volume normalization makes every Track.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Level {
+    Quiet,
+    #[default]
+    Normal,
+    Loud,
+    VeryLoud,
+}
+
+impl Level {
+    /// In LUFS.
+    fn target(self) -> f64 {
+        match self {
+            Level::Quiet => -19.0,
+            Level::Normal => -14.0,
+            Level::Loud => -11.0,
+            Level::VeryLoud => -7.0,
+        }
+    }
+
+    /// Whether the limiter may have to press the peaks down to get there.
+    fn limited(self) -> bool {
+        matches!(self, Level::Loud | Level::VeryLoud)
+    }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Loudness {
@@ -18,10 +48,14 @@ pub struct Loudness {
 }
 
 impl Loudness {
-    /// What to multiply by, never enough to push the peak past full scale.
-    pub fn gain(&self) -> f32 {
-        let db = (TARGET - self.integrated).clamp(-MOST, MOST);
+    /// What to multiply by. Only the two loud levels may push the peak past full scale.
+    pub fn gain(&self, level: Level) -> f32 {
+        let most = if level.limited() { MOST_LIMITED } else { MOST };
+        let db = (level.target() - self.integrated).clamp(-MOST, most);
         let gain = 10f64.powf(db / 20.0) as f32;
+        if level.limited() {
+            return gain;
+        }
         gain.min(1.0 / self.peak.max(f32::MIN_POSITIVE)).max(0.0)
     }
 }
@@ -133,6 +167,40 @@ mod tests {
             integrated: -30.0,
             peak: 0.8,
         };
-        assert!(quiet_but_peaky.gain() * 0.8 <= 1.0001);
+        for level in [Level::Quiet, Level::Normal] {
+            assert!(quiet_but_peaky.gain(level) * 0.8 <= 1.0001);
+        }
+    }
+
+    #[test]
+    fn each_level_has_its_target_and_the_loud_ones_a_limit() {
+        let measured = Loudness {
+            integrated: -14.0,
+            peak: 0.1,
+        };
+        let db = |level| 20.0 * measured.gain(level).log10();
+        assert!((db(Level::Quiet) + 5.0).abs() < 0.01);
+        assert!(db(Level::Normal).abs() < 0.01);
+        assert!((db(Level::Loud) - 3.0).abs() < 0.01);
+        assert!((db(Level::VeryLoud) - 7.0).abs() < 0.01);
+        let quiet = Loudness {
+            integrated: -40.0,
+            peak: 0.1,
+        };
+        assert!((20.0 * quiet.gain(Level::VeryLoud).log10() - 8.0).abs() < 0.01);
+    }
+
+    #[test]
+    fn very_loud_does_not_clip() {
+        let mut sound: Vec<f32> = tone(0.05, 1);
+        sound.extend(tone(0.95, 1));
+        sound.extend(tone(0.2, 1));
+        let mut meter = Meter::new(48_000);
+        meter.push(&sound);
+        let gain = meter.loudness().unwrap().gain(Level::VeryLoud).max(2.5);
+        sound.iter_mut().for_each(|s| *s *= gain);
+        assert!(sound.iter().any(|s| s.abs() > 1.0));
+        crate::engine::limiter::Limiter::new(48_000).process(&mut sound);
+        assert!(sound.iter().all(|s| s.abs() <= 1.0));
     }
 }

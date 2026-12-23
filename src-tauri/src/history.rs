@@ -4,12 +4,12 @@
 use std::sync::Mutex;
 
 use rusqlite::params;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 use crate::error::{AppError, Code, Result};
 use crate::library::{now, track_from, LibraryRepo};
 use crate::model::Track;
-use crate::origin::is_music;
+use crate::origin::{is_music, Origin};
 
 /// Schema step. The Tracks are copied here because the Library drops the ones it no
 /// longer holds.
@@ -92,6 +92,29 @@ impl History {
     }
 }
 
+impl History {
+    /// Remembers a search, unless a Private session is on.
+    pub fn searched(&self, library: &LibraryRepo, query: &str) -> Result<()> {
+        let query = query.trim();
+        let private = self.private();
+        if private.on || query.is_empty() || query.chars().count() > 200 {
+            return Ok(());
+        }
+        let db = library.db();
+        // Replacing gives a new rowid, which tells apart two in the same millisecond.
+        db.execute(
+            "INSERT OR REPLACE INTO searches VALUES (?1, ?2)",
+            params![query, now()],
+        )?;
+        db.execute(
+            "DELETE FROM searches WHERE query NOT IN
+                (SELECT query FROM searches ORDER BY at DESC, rowid DESC LIMIT ?1)",
+            [MOST_SEARCHES],
+        )?;
+        Ok(())
+    }
+}
+
 fn write(library: &LibraryRepo, play: &Play) -> Result<()> {
     let t = &play.track;
     if t.video_id.is_empty() {
@@ -131,6 +154,49 @@ fn write(library: &LibraryRepo, play: &Play) -> Result<()> {
     Ok(())
 }
 
+/// Schema step: what was searched for.
+pub const SEARCHES: &str = "CREATE TABLE searches (query TEXT PRIMARY KEY, at INTEGER NOT NULL);";
+const MOST_SEARCHES: u32 = 12;
+
+const PAGE: usize = 100;
+
+/// Where the listens of a page may come from.
+#[derive(Debug, Clone, Copy, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Source {
+    Youtube,
+    Local,
+    /// Known only by name: brought in from another service.
+    Imported,
+}
+
+impl Source {
+    fn has(self, origin: Origin) -> bool {
+        match self {
+            Source::Youtube => origin == Origin::Youtube,
+            Source::Local => origin == Origin::Local,
+            Source::Imported => matches!(origin, Origin::Heard | Origin::Spotify),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct PageOf {
+    /// The start and the Track of the last listen of the page before.
+    pub before: Option<(i64, String)>,
+    pub query: String,
+    pub source: Option<Source>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Entry {
+    pub track: Track,
+    pub started_at: i64,
+    pub listened_sec: u32,
+}
+
 /// One recorded listen.
 #[derive(Debug, Clone)]
 pub struct Listen {
@@ -163,6 +229,71 @@ impl LibraryRepo {
             )?
             .collect::<rusqlite::Result<_>>()?;
         Ok(rows)
+    }
+
+    /// One page of the history, the latest first, starting after `before`.
+    pub fn history_page(&self, asked: &PageOf) -> Result<Vec<Entry>> {
+        let words: Vec<String> = asked
+            .query
+            .to_lowercase()
+            .split_whitespace()
+            .map(str::to_owned)
+            .collect();
+        let (at, id) = asked.before.clone().unwrap_or((i64::MAX, String::new()));
+        let db = self.db();
+        let mut statement = db.prepare(
+            "SELECT t.*, p.started_at, p.listened_sec
+             FROM plays p JOIN history_tracks t ON t.video_id = p.video_id
+             WHERE (p.started_at, p.video_id) < (?1, ?2)
+             ORDER BY p.started_at DESC, p.video_id DESC",
+        )?;
+        let mut rows = statement.query(params![at, id])?;
+        let mut page = Vec::new();
+        // SQLite folds the case of ASCII only, so the words are looked for here.
+        while let Some(row) = rows.next()? {
+            let track = track_from(row)?;
+            let origin = Origin::of(&track.video_id);
+            if asked.source.is_some_and(|s| !s.has(origin)) {
+                continue;
+            }
+            if !words.is_empty() {
+                let album = track.album.as_ref().map_or("", |a| a.title.as_str());
+                let text = format!("{} {} {album}", track.title, track.artists.join(" "));
+                let text = text.to_lowercase();
+                if !words.iter().all(|w| text.contains(w.as_str())) {
+                    continue;
+                }
+            }
+            page.push(Entry {
+                track,
+                started_at: row.get("started_at")?,
+                listened_sec: row.get("listened_sec")?,
+            });
+            if page.len() == PAGE {
+                break;
+            }
+        }
+        Ok(page)
+    }
+
+    /// What was searched for, the latest first.
+    pub fn searches(&self) -> Result<Vec<String>> {
+        let db = self.db();
+        let mut statement =
+            db.prepare("SELECT query FROM searches ORDER BY at DESC, rowid DESC")?;
+        let found = statement
+            .query_map([], |r| r.get(0))?
+            .collect::<rusqlite::Result<_>>()?;
+        Ok(found)
+    }
+
+    /// Forgets one search, or all of them.
+    pub fn forget_search(&self, query: Option<&str>) -> Result<()> {
+        self.db().execute(
+            "DELETE FROM searches WHERE ?1 IS NULL OR query = ?1",
+            [query],
+        )?;
+        Ok(())
     }
 
     /// Deletes the listens that started in `from..to`; an open end has no limit.
@@ -268,6 +399,63 @@ pub(crate) mod tests {
         assert!(rows(&repo).is_empty());
         history.record(&repo, &play(now() + 1000, 150)).unwrap();
         assert_eq!(rows(&repo).len(), 1);
+    }
+
+    #[test]
+    fn pages_go_back_in_time_and_find_words_and_sources() {
+        let (_dir, repo) = repo();
+        let history = History::default();
+        for at in 1..=150 {
+            // Two at each moment, as an imported history may have.
+            for id in ["a", "local:b"] {
+                let play = Play {
+                    track: track(id, if id == "a" { "Đen Vâu" } else { "B" }),
+                    ..play(at, 150)
+                };
+                history.record(&repo, &play).unwrap();
+            }
+        }
+        let mut asked = PageOf::default();
+        let mut seen = Vec::new();
+        loop {
+            let page = repo.history_page(&asked).unwrap();
+            let Some(last) = page.last() else { break };
+            asked.before = Some((last.started_at, last.track.video_id.clone()));
+            seen.extend(page.into_iter().map(|e| (e.started_at, e.track.video_id)));
+        }
+        assert_eq!(seen.len(), 300);
+        assert!(seen.windows(2).all(|w| w[0] > w[1]));
+
+        let count = |query: &str, source| {
+            let asked = PageOf {
+                query: query.into(),
+                source,
+                before: Some((20, String::new())),
+            };
+            repo.history_page(&asked).unwrap().len()
+        };
+        assert_eq!(count("vâu ĐEN", None), 19);
+        assert_eq!(count("", Some(Source::Local)), 19);
+        assert_eq!(count("đen", Some(Source::Local)), 0);
+    }
+
+    #[test]
+    fn searches_are_kept_latest_first_and_not_in_a_private_session() {
+        let (_dir, repo) = repo();
+        let history = History::default();
+        for i in 0..20 {
+            history.searched(&repo, &format!("q{i}")).unwrap();
+        }
+        history.searched(&repo, " q10 ").unwrap();
+        history.set_private(true);
+        history.searched(&repo, "secret").unwrap();
+        let found = repo.searches().unwrap();
+        assert_eq!(found.len(), MOST_SEARCHES as usize);
+        assert_eq!(found[..2], ["q10", "q19"]);
+        repo.forget_search(Some("q10")).unwrap();
+        assert_eq!(repo.searches().unwrap()[0], "q19");
+        repo.forget_search(None).unwrap();
+        assert!(repo.searches().unwrap().is_empty());
     }
 
     #[test]

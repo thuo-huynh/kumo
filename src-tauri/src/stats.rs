@@ -1,9 +1,9 @@
 //! Listening statistics, all of them worked out from the history.
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::hash::Hash;
 
-use chrono::{Datelike, TimeZone, Timelike};
+use chrono::{Datelike, NaiveDate, TimeZone, Timelike};
 use serde::Serialize;
 
 use crate::error::Result;
@@ -24,7 +24,52 @@ pub struct TopTrack {
 pub struct TopArtist {
     pub name: String,
     pub id: Option<String>,
+    /// The cover of the last of their Tracks heard; the history has no pictures of people.
+    pub thumbnail_url: Option<String>,
     pub plays: u32,
+}
+
+/// What was heard on one day of the listener's calendar.
+#[derive(Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Day {
+    pub date: NaiveDate,
+    pub plays: u32,
+    pub listened_sec: u64,
+}
+
+/// Days in a row with at least one listen that counted.
+#[derive(Debug, Default, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Streaks {
+    pub longest: u32,
+    pub from: Option<NaiveDate>,
+    pub to: Option<NaiveDate>,
+    /// The one still going: it reaches today, or yesterday while today is young.
+    pub current: u32,
+}
+
+fn streaks(days: &[Day], today: NaiveDate) -> Streaks {
+    let mut found = Streaks::default();
+    let mut start: Option<NaiveDate> = None;
+    let mut last: Option<NaiveDate> = None;
+    for date in days.iter().filter(|d| d.plays > 0).map(|d| d.date) {
+        if last.and_then(|l| l.succ_opt()) != Some(date) {
+            start = Some(date);
+        }
+        last = Some(date);
+        let from = start.unwrap_or(date);
+        let length = (date - from).num_days() as u32 + 1;
+        if length > found.longest {
+            found.longest = length;
+            (found.from, found.to) = (Some(from), Some(date));
+        }
+        // A listen dated after today can only come from a clock put back.
+        if date >= today || date.succ_opt() == Some(today) {
+            found.current = length;
+        }
+    }
+    found
 }
 
 #[derive(Debug, Serialize)]
@@ -48,6 +93,11 @@ pub struct Stats {
     pub albums: Vec<TopAlbum>,
     /// Plays by day, Monday first, and by hour of the day.
     pub heatmap: [[u32; 24]; 7],
+    /// Only the days with something in them, in order.
+    pub days: Vec<Day>,
+    pub streaks: Streaks,
+    pub different_tracks: u32,
+    pub different_artists: u32,
     /// The years with anything in them, whatever the range asked for.
     pub years: Vec<i32>,
 }
@@ -78,27 +128,35 @@ pub fn compute<Tz: TimeZone>(
     from: Option<i64>,
     to: Option<i64>,
     zone: &Tz,
+    now: i64,
 ) -> Result<Stats> {
     let local = |ms: i64| zone.timestamp_millis_opt(ms).single();
     let mut tracks = Tally::new();
     let mut artists = Tally::new();
     let mut albums = Tally::new();
     let mut heatmap = [[0u32; 24]; 7];
+    let mut days: BTreeMap<NaiveDate, (u32, u64)> = BTreeMap::new();
     let (mut plays, mut listened_sec) = (0, 0);
     for listen in library.listens(from, to)? {
         listened_sec += u64::from(listen.listened_sec);
+        let at = local(listen.started_at);
+        if let Some(at) = &at {
+            let day = days.entry(at.date_naive()).or_default();
+            day.0 += u32::from(listen.counted);
+            day.1 += u64::from(listen.listened_sec);
+        }
         if !listen.counted {
             continue;
         }
         plays += 1;
-        if let Some(at) = local(listen.started_at) {
+        if let Some(at) = at {
             heatmap[at.weekday().num_days_from_monday() as usize][at.hour() as usize] += 1;
         }
         let t = listen.track;
         for (i, name) in t.artists.iter().enumerate() {
             // The channel id a Track carries is its first Artist's.
             let id = t.artist_id.clone().filter(|_| i == 0);
-            artists.add(name.clone(), (name.clone(), id));
+            artists.add(name.clone(), (name.clone(), id, t.thumbnail_url.clone()));
         }
         if let Some(album) = &t.album {
             let key = album.browse_id.clone().unwrap_or_else(|| {
@@ -118,7 +176,20 @@ pub fn compute<Tz: TimeZone>(
         .filter(|l| l.counted)
         .filter_map(|l| local(l.started_at).map(|at| at.year()))
         .collect();
+    let days: Vec<Day> = days
+        .into_iter()
+        .map(|(date, (plays, listened_sec))| Day {
+            date,
+            plays,
+            listened_sec,
+        })
+        .collect();
+    let today = local(now).map_or_else(NaiveDate::default, |at| at.date_naive());
     Ok(Stats {
+        streaks: streaks(&days, today),
+        days,
+        different_tracks: tracks.0.len() as u32,
+        different_artists: artists.0.len() as u32,
         plays,
         listened_sec,
         tracks: tracks
@@ -127,7 +198,12 @@ pub fn compute<Tz: TimeZone>(
             .collect(),
         artists: artists
             .top()
-            .map(|((name, id), plays)| TopArtist { name, id, plays })
+            .map(|((name, id, thumbnail_url), plays)| TopArtist {
+                name,
+                id,
+                thumbnail_url,
+                plays,
+            })
             .collect(),
         albums: albums
             .top()
@@ -189,7 +265,14 @@ mod tests {
         record(&repo, on_album("y", "B"), at(2026, 1, 5, 10), 150);
         record(&repo, track("skipped", "C"), at(2026, 1, 5, 11), 10);
 
-        let stats = compute(&repo, Some(at(2026, 1, 1, 0)), None, &Utc).unwrap();
+        let stats = compute(
+            &repo,
+            Some(at(2026, 1, 1, 0)),
+            None,
+            &Utc,
+            at(2026, 1, 6, 0),
+        )
+        .unwrap();
         assert_eq!((stats.plays, stats.listened_sec), (3, 460));
         let ids: Vec<_> = stats
             .tracks
@@ -212,15 +295,51 @@ mod tests {
 
         // The hour and the year are the listener's, not Greenwich's.
         let east = FixedOffset::east_opt(7 * 3600).unwrap();
-        let stats = compute(&repo, None, None, &east).unwrap();
+        let stats = compute(&repo, None, None, &east, at(2026, 1, 6, 0)).unwrap();
         assert_eq!(stats.heatmap[3][6], 1);
         assert_eq!(stats.years, [2026]);
     }
 
     #[test]
+    fn days_and_streaks_follow_the_listeners_midnight_across_a_new_year() {
+        let (_dir, repo) = repo();
+        // In UTC+7 these are 00:00 to 02:00 on 31 December, 1, 2 and 5 January.
+        for (y, m, d) in [(2025, 12, 30), (2025, 12, 31), (2026, 1, 1), (2026, 1, 4)] {
+            record(&repo, track("a", "A"), at(y, m, d, 17), 150);
+        }
+        // Skipped at once: heard, but no day of the streak.
+        record(&repo, track("b", "B"), at(2026, 1, 5, 17), 5);
+        let east = FixedOffset::east_opt(7 * 3600).unwrap();
+        let day = |y, m, d| NaiveDate::from_ymd_opt(y, m, d).unwrap();
+        let on = |now| compute(&repo, None, None, &east, now).unwrap();
+        let stats = on(at(2026, 1, 5, 18));
+        assert_eq!(stats.days.len(), 5);
+        assert_eq!(
+            stats.days[0],
+            Day {
+                date: day(2025, 12, 31),
+                plays: 1,
+                listened_sec: 150
+            }
+        );
+        assert_eq!(
+            stats.streaks,
+            Streaks {
+                longest: 3,
+                from: Some(day(2025, 12, 31)),
+                to: Some(day(2026, 1, 2)),
+                // Yesterday's still stands on the 6th, just after midnight.
+                current: 1,
+            }
+        );
+        assert_eq!(on(at(2026, 1, 7, 18)).streaks.current, 0);
+        assert_eq!((stats.different_tracks, stats.different_artists), (1, 1));
+    }
+
+    #[test]
     fn is_empty_without_history() {
         let (_dir, repo) = repo();
-        let stats = compute(&repo, None, None, &Utc).unwrap();
+        let stats = compute(&repo, None, None, &Utc, 0).unwrap();
         assert_eq!(stats.plays, 0);
         assert!(stats.tracks.is_empty() && stats.years.is_empty());
     }

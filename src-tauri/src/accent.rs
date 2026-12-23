@@ -228,6 +228,13 @@ pub fn tint(rgba: &mut [u8], accent: [u8; 3]) {
     }
 }
 
+/// Every pixel in this one colour, only its opacity kept.
+pub fn flatten(rgba: &mut [u8], color: [u8; 3]) {
+    for pixel in rgba.chunks_exact_mut(4) {
+        pixel[..3].copy_from_slice(&color);
+    }
+}
+
 /// `#rrggbb` as bytes.
 pub fn parse_hex(value: &str) -> Option<[u8; 3]> {
     let digits = value
@@ -252,5 +259,12 @@ mod tint_tests {
             "now red: {pixels:?}"
         );
         assert_eq!(parse_hex("red"), None);
+    }
+
+    #[test]
+    fn flatten_keeps_only_the_shape() {
+        let mut pixels = [9, 8, 7, 0, 1, 2, 3, 128];
+        flatten(&mut pixels, [255; 3]);
+        assert_eq!(pixels, [255, 255, 255, 0, 255, 255, 255, 128]);
     }
 }

@@ -6,7 +6,7 @@ use serde_json::{json, Value};
 
 use crate::catalog::YtMusicSource;
 use crate::error::{AppError, Code, Result};
-use crate::model::{AlbumRef, Track};
+use crate::model::{AlbumRef, AlbumSummary, CatalogItem, CatalogPlaylistSummary, HomeShelf, Track};
 
 /// What a radio starts from.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -177,6 +177,69 @@ pub fn category_playlists(raw: &Value) -> Vec<String> {
     ids
 }
 
+/// The shelves of a category page. They hold playlists, and Albums now and then.
+pub fn category_shelves(raw: &Value) -> Vec<HomeShelf> {
+    let shelf = |title: Option<&str>, key: &str, value: &Value| {
+        let items: Vec<_> = value
+            .get(key)?
+            .as_array()?
+            .iter()
+            .filter_map(category_item)
+            .collect();
+        (!items.is_empty()).then(|| HomeShelf {
+            title: title.unwrap_or_default().into(),
+            items,
+        })
+    };
+    let carousels = every(raw, "musicCarouselShelfRenderer")
+        .into_iter()
+        .filter_map(|v| {
+            let title = "/header/musicCarouselShelfBasicHeaderRenderer/title/runs/0/text";
+            shelf(text(v, title), "contents", v)
+        });
+    let grids = every(raw, "gridRenderer").into_iter().filter_map(|v| {
+        let title = "/header/gridHeaderRenderer/title/runs/0/text";
+        shelf(text(v, title), "items", v)
+    });
+    carousels.chain(grids).collect()
+}
+
+fn category_item(value: &Value) -> Option<CatalogItem> {
+    let item = value.get("musicTwoRowItemRenderer")?;
+    let id = text(item, "/navigationEndpoint/browseEndpoint/browseId")?;
+    let title = text(item, "/title/runs/0/text")?.to_string();
+    let thumbnail_url = every(item, "thumbnails")
+        .first()
+        .and_then(|t| t.as_array()?.last())
+        .and_then(|t| text(t, "/url"))
+        .map(String::from);
+    // The kind of thing it is, then who made it.
+    let author = item
+        .pointer("/subtitle/runs")
+        .and_then(Value::as_array)
+        .and_then(|runs| runs.iter().filter_map(|r| text(r, "/text")).nth(2))
+        .map(String::from);
+    if let Some(playlist_id) = id.strip_prefix("VL") {
+        return Some(CatalogItem::Playlist(CatalogPlaylistSummary {
+            playlist_id: playlist_id.into(),
+            title,
+            author,
+            thumbnail_url,
+            track_count: None,
+        }));
+    }
+    id.starts_with("MPRE").then(|| {
+        CatalogItem::Album(AlbumSummary {
+            browse_id: id.into(),
+            title,
+            artists: author.into_iter().collect(),
+            year: None,
+            thumbnail_url,
+            kind: "album".into(),
+        })
+    })
+}
+
 /// The radio of an Artist page.
 pub fn artist_radio(raw: &Value) -> Option<&str> {
     every(raw, "startRadioButton")
@@ -205,6 +268,17 @@ pub fn interleave(lists: Vec<Vec<Track>>) -> Vec<Track> {
 }
 
 impl YtMusicSource {
+    /// What the Catalog has for a genre or a mood.
+    pub async fn category(&self, params: &str) -> Result<Vec<HomeShelf>> {
+        let page = self
+            .raw(
+                "browse",
+                json!({ "browseId": "FEmusic_moods_and_genres_category", "params": params }),
+            )
+            .await?;
+        Ok(category_shelves(&page))
+    }
+
     async fn panel(&self, playlist_id: &str, video_id: Option<&str>) -> Result<Vec<Track>> {
         let mut body = json!({
             "playlistId": playlist_id,
@@ -276,6 +350,24 @@ mod tests {
             env!("CARGO_MANIFEST_DIR")
         );
         serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap()
+    }
+
+    #[test]
+    fn reads_the_shelves_of_a_category() {
+        let path = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/tests/fixtures/ytmusic/mood.json"
+        );
+        let raw = serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
+        let shelves = category_shelves(&raw);
+        assert_eq!(shelves[0].title, "Coffee shop blends");
+        assert_eq!(shelves[0].items.len(), 3);
+        let CatalogItem::Playlist(first) = &shelves[0].items[0] else {
+            panic!("not a playlist");
+        };
+        assert_eq!(first.title, "Coffee Shop Blend");
+        assert_eq!(first.author.as_deref(), Some("YouTube Music"));
+        assert!(first.playlist_id.starts_with("RDCLAK") && first.thumbnail_url.is_some());
     }
 
     #[test]

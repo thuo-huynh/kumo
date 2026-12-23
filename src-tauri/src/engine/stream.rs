@@ -7,6 +7,7 @@ use std::sync::Arc;
 use super::analysis::Analysis;
 use super::deck::{Block, Deck};
 use super::job::Job;
+use super::loudness::Loudness;
 use super::media::{Limits, Media, Network};
 use super::stretch::Stretch;
 use crate::error::AppError;
@@ -37,7 +38,7 @@ pub struct Level {
     pub job: Option<Job>,
     pub asked: bool,
     /// From what was decoded ahead, until the whole Track is measured.
-    pub guess: Option<f32>,
+    pub guess: Option<Option<Loudness>>,
     pub gain: f32,
     /// Nothing of it was heard yet.
     pub fresh: bool,

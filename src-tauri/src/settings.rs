@@ -3,6 +3,7 @@ use std::path::PathBuf;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+use crate::engine::loudness::Level;
 use crate::error::{AppError, Code, Result};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
@@ -104,6 +105,8 @@ pub struct Settings {
     pub accent_mode: AccentMode,
     /// The close button hides to the tray instead of quitting.
     pub close_to_tray: bool,
+    /// The tray icon in one colour, light or dark after the taskbar.
+    pub tray_mono: bool,
     pub autostart: bool,
     /// Only for a launch made by Windows at sign-in.
     pub start_hidden: bool,
@@ -159,6 +162,8 @@ pub struct Settings {
     pub eq_presets: Vec<EqPreset>,
     /// Every Track at about the same loudness (native engine).
     pub normalize: bool,
+    /// How loud that is.
+    pub loudness: Level,
     /// Seconds of crossfade between Tracks (native engine); 0 is gapless.
     pub crossfade_sec: u8,
     /// Beat-matched transitions where both tempos are sure (native engine).

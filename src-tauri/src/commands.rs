@@ -75,6 +75,12 @@ async fn catalog_search(
     state.catalog.search(&query, filter).await
 }
 
+/// Uploads of any kind, for a Track whose own audio is wrong.
+#[tauri::command]
+async fn catalog_videos(state: State<'_, AppState>, query: String) -> Result<Vec<Track>> {
+    state.catalog.videos(&query).await
+}
+
 #[tauri::command]
 async fn catalog_artist(state: State<'_, AppState>, channel_id: String) -> Result<ArtistPage> {
     let id = required(&channel_id, "channelId")?;
@@ -427,10 +433,10 @@ fn playback_state(app: AppHandle, playing: bool, has_track: bool) {
 
 /// Colours the window and tray icons with the Accent.
 #[tauri::command]
-fn icon_accent(app: AppHandle, color: String) -> Result<()> {
+fn icon_accent(app: AppHandle, state: State<AppState>, color: String) -> Result<()> {
     let color = accent::parse_hex(&color)
         .ok_or_else(|| AppError::new(Code::InvalidInput, "Not a colour"))?;
-    crate::desktop::tint_icons(&app, color)
+    crate::desktop::tint_icons(&app, color, state.settings.get().tray_mono)
         .map_err(|e| AppError::new(Code::Internal, e.to_string()))
 }
 
@@ -686,6 +692,7 @@ pub fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static 
         catalog_home,
         catalog_search,
         catalog_artist,
+        catalog_videos,
         catalog_album,
         catalog_playlist,
         stream_resolve,
@@ -809,6 +816,11 @@ pub fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static 
         crate::system_media::media_controls,
         crate::data_commands::history_record,
         crate::data_commands::history_clear,
+        crate::data_commands::history_page,
+        crate::data_commands::searches_list,
+        crate::data_commands::searches_add,
+        crate::data_commands::searches_forget,
+        crate::data_commands::stats_export,
         crate::data_commands::history_import,
         crate::data_commands::history_private_get,
         crate::data_commands::history_private_set,
@@ -845,6 +857,7 @@ pub fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static 
         crate::radio::commands::radio_build,
         crate::radio::commands::radio_enhance,
         crate::radio::commands::radio_categories,
+        crate::radio::commands::catalog_category,
         crate::radio::commands::taste_reset,
         crate::cast::commands::cast_discover,
         crate::cast::commands::cast_connect,

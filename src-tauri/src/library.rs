@@ -248,6 +248,7 @@ const MIGRATIONS: &[&str] = &[
     crate::spotify::MATCHES,
     crate::spotify::SYNC,
     crate::spotify::COVERS,
+    crate::history::SEARCHES,
 ];
 
 /// A database as an older Kumo left it, with only the first `steps` of the schema.

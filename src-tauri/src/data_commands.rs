@@ -9,7 +9,7 @@ use crate::analysis::{self, TrackTone};
 use crate::engine::media::Cancel;
 
 use crate::error::{AppError, Code, Result};
-use crate::history::Play;
+use crate::history::{Entry, PageOf, Play};
 use crate::library::Playlist;
 use crate::model::Track;
 use crate::past::Outcome;
@@ -97,7 +97,54 @@ pub fn queues_position(state: State<AppState>, id: String, position_sec: f64) ->
 /// The listens in `from..to`, or all of them, by the computer's own clock.
 #[tauri::command]
 pub fn stats_get(state: State<AppState>, from: Option<i64>, to: Option<i64>) -> Result<Stats> {
-    stats::compute(&state.library, from, to, &chrono::Local)
+    stats::compute(
+        &state.library,
+        from,
+        to,
+        &chrono::Local,
+        chrono::Local::now().timestamp_millis(),
+    )
+}
+
+/// Writes the listens in `from..to` as a spreadsheet and says where.
+#[tauri::command]
+pub fn stats_export(
+    app: tauri::AppHandle,
+    state: State<AppState>,
+    from: Option<i64>,
+    to: Option<i64>,
+) -> Result<String> {
+    let text = crate::export::history_csv(&state.library.listens(from, to)?, &chrono::Local);
+    let stamp = chrono::Local::now().format("%Y%m%d-%H%M%S");
+    let dir = app
+        .path()
+        .download_dir()
+        .map_err(|e| AppError::new(Code::Internal, e.to_string()))?;
+    std::fs::create_dir_all(&dir)?;
+    let path = dir.join(format!("kumo-history-{stamp}.csv"));
+    std::fs::write(&path, text)?;
+    Ok(path.to_string_lossy().into_owned())
+}
+
+#[tauri::command]
+pub fn history_page(state: State<AppState>, asked: PageOf) -> Result<Vec<Entry>> {
+    state.library.history_page(&asked)
+}
+
+#[tauri::command]
+pub fn searches_list(state: State<AppState>) -> Result<Vec<String>> {
+    state.library.searches()
+}
+
+#[tauri::command]
+pub fn searches_add(state: State<AppState>, query: String) -> Result<()> {
+    state.history.searched(&state.library, &query)
+}
+
+/// Forgets one search, or all of them.
+#[tauri::command]
+pub fn searches_forget(state: State<AppState>, query: Option<String>) -> Result<()> {
+    state.library.forget_search(query.as_deref())
 }
 
 #[tauri::command]
