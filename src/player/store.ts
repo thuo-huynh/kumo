@@ -2,7 +2,9 @@ import { create } from "zustand";
 import { api, toApiError, type ApiError, type StreamInfo, type Track, type Transition } from "../lib/api";
 import { isSkipped } from "../lib/blocks";
 import { needsNetwork, watchNetwork } from "../lib/downloads";
+import i18n from "../lib/i18n";
 import * as q from "../lib/queue";
+import { toast } from "../stores/ui";
 import { useSettings } from "../stores/settings";
 import { speedOf } from "../lib/speed";
 import { dataApi } from "../lib/data";
@@ -14,7 +16,7 @@ import { MAX_QUEUES, newSlot, singleQueue, snapshot, type Queues, type QueueSlot
 
 export { singleQueue };
 import { OutputEngine } from "./outputs";
-import { isMusic, isYoutube } from "../lib/origin";
+import { isMusic, isSpotify, isYoutube } from "../lib/origin";
 import { isSpoken, resumeAt } from "../lib/shows";
 import { playedFor, useVideo } from "../lib/video";
 import { isStation } from "../lib/stations";
@@ -59,6 +61,8 @@ export interface PlayerState extends Queues {
   switchQueue(id: string): void;
   /** The last Queue stays. */
   deleteQueue(id: string): void;
+  /** Tracks whose copy in the Catalog was found, by the id they had. */
+  replaceTracks(now: Record<string, Track>): void;
   /** Takes over the Queues saved earlier, stopped where they were. */
   restoreQueues(saved: QueueSlot[], active: string): void;
 }
@@ -105,6 +109,8 @@ export function createPlayer(
     let parked = false;
     /** Where the Track being loaded is to start. */
     let startAt = 0;
+    /** Songs of Spotify's in a row that the Catalog does not have. */
+    let lost = 0;
     const listen = createListenTracker(record);
 
     const fail = (error: unknown) => {
@@ -151,6 +157,7 @@ export function createPlayer(
       try {
         const stream = await resolve(track.videoId, fresh);
         if (mine !== generation) return;
+        lost = 0;
         engine.load(stream.url);
         set({ stream });
         if (startAt > 0) engine.seek(startAt);
@@ -161,10 +168,18 @@ export function createPlayer(
         if (mine !== generation) return;
         const { queue } = get();
         // The network went just now: on to what can play without it.
-        const next = onward && skip(track) && !q.isAtEnd(queue) ? passing(queue, q.advance) : queue;
-        if (next === queue) return fail(error);
+        const gone = isSpotify(track.videoId) && toApiError(error).code === "not_found";
+        if (gone) toast(i18n.t("spotify.notFound", { title: track.title }), "error");
+        // Once around at most, should nothing in the Queue be found.
+        lost = gone ? lost + 1 : 0;
+        const on = gone ? lost < queue.order.length : onward && skip(track);
+        const next = on && !q.isAtEnd(queue) ? passing(queue, q.advance) : queue;
+        if (next === queue) {
+          lost = 0;
+          return fail(error);
+        }
         set({ queue: next });
-        void load(false, { onward });
+        void load(false, { onward: onward || gone });
       }
     };
 
@@ -276,7 +291,10 @@ export function createPlayer(
       if (!similar || !seed) return Promise.resolve(false);
       const key = `${activeQueue} ${seed.videoId} ${queue.order.length}`;
       if (extending?.key === key) return extending.added;
-      const added = similar(seed, queue.items.map((t) => t.videoId))
+      const added = similar(
+        seed,
+        queue.items.map((t) => t.videoId),
+      )
         .then((tracks) => {
           const now = get();
           // The user may have moved on while the source was answering.
@@ -427,6 +445,12 @@ export function createPlayer(
         const rest = current().filter((s) => s.id !== id);
         set({ queues: rest });
         if (id === activeQueue) activate(rest[Math.min(at, rest.length - 1)]);
+      },
+      replaceTracks(now) {
+        const queue = q.replaceTracks(get().queue, now);
+        const queues = get().queues.map((slot) => ({ ...slot, queue: q.replaceTracks(slot.queue, now) }));
+        if (queue !== get().queue || queues.some((slot, i) => slot.queue !== get().queues[i].queue))
+          set({ queue, queues });
       },
       restoreQueues(saved, active) {
         const slot = saved.find((s) => s.id === active);
@@ -590,7 +614,12 @@ useJam.subscribe(applySpeed);
 
 export const { usePlayer, useProgress } = createPlayer(
   output,
-  watchNetwork((id, fresh) => api.resolveStream(playedFor(id), fresh)),
+  watchNetwork(async (id, fresh) => {
+    if (!isSpotify(id)) return api.resolveStream(playedFor(id), fresh);
+    const track = await api.spotifyFind(id);
+    usePlayer.getState().replaceTracks({ [id]: track });
+    return api.resolveStream(playedFor(track.videoId), fresh);
+  }),
   api.playbackFailed,
   (track) => isSkipped(track) || needsNetwork(track),
   (play) => void dataApi.recordPlay(play),

@@ -1,5 +1,4 @@
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-use std::sync::Mutex;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use async_trait::async_trait;
 
@@ -11,15 +10,14 @@ use crate::spotify::Export;
 #[derive(Default)]
 struct Songbook {
     searches: AtomicUsize,
-    /// Goes offline after this many searches; 0 never does.
-    offline_after: usize,
+    offline: bool,
 }
 
 #[async_trait]
 impl Songs for Songbook {
     async fn songs(&self, query: &str) -> Result<Vec<Track>> {
-        let n = self.searches.fetch_add(1, Ordering::SeqCst) + 1;
-        if self.offline_after != 0 && n > self.offline_after {
+        self.searches.fetch_add(1, Ordering::SeqCst);
+        if self.offline {
             return Err(AppError::new(Code::Network, "offline"));
         }
         let title = query.trim_end_matches(" Ana");
@@ -37,34 +35,6 @@ impl Songs for Songbook {
     }
     async fn artists(&self, query: &str) -> Result<Vec<Track>> {
         self.songs(query).await
-    }
-}
-
-struct Seen {
-    progress: Mutex<Vec<(usize, usize)>>,
-    changes: AtomicUsize,
-    on: AtomicBool,
-}
-
-impl Default for Seen {
-    fn default() -> Self {
-        Self {
-            progress: Mutex::default(),
-            changes: AtomicUsize::default(),
-            on: AtomicBool::new(true),
-        }
-    }
-}
-
-impl Watch for Seen {
-    fn progress(&self, done: usize, total: usize) {
-        self.progress.lock().unwrap().push((done, total));
-    }
-    fn changed(&self) {
-        self.changes.fetch_add(1, Ordering::SeqCst);
-    }
-    fn wanted(&self) -> bool {
-        self.on.load(Ordering::SeqCst)
     }
 }
 
@@ -89,6 +59,7 @@ fn spotify(lists: &[(Kind, &str, bool, &[&str])]) -> Library {
         sources.push(Source {
             address: format!("{kind:?} {name}"),
             follows: *kind == Kind::Playlist && !own,
+            cover: None,
         });
     }
     Library {
@@ -99,10 +70,9 @@ fn spotify(lists: &[(Kind, &str, bool, &[&str])]) -> Library {
     }
 }
 
-async fn sync(library: &LibraryRepo, songs: &Songbook, read: Library) -> Result<Seen> {
-    let seen = Seen::default();
-    run(library, songs, read, Duration::ZERO, &seen).await?;
-    Ok(seen)
+fn ids(library: &LibraryRepo) -> Vec<String> {
+    let liked = library.liked().unwrap();
+    liked.into_iter().map(|t| t.video_id).collect()
 }
 
 fn titles(library: &LibraryRepo, name: &str) -> Vec<String> {
@@ -117,43 +87,149 @@ fn titles(library: &LibraryRepo, name: &str) -> Vec<String> {
     tracks.into_iter().map(|t| t.title).collect()
 }
 
+#[test]
+fn shows_everything_at_once_by_spotifys_own_names() {
+    let (_dir, library) = repo();
+    let read = || {
+        let mut read = spotify(&[
+            (Kind::Liked, "", true, &["B", "A", "Gone"]),
+            (Kind::Playlist, "Road", true, &["C", "A"]),
+            (Kind::Albums, "", true, &["Tides", "Dunes"]),
+            (Kind::Artists, "", true, &["Ana"]),
+        ]);
+        read.items[0].cover = Some("https://i.scdn.co/image/b".into());
+        read.items[0].album = Some("Wet".into());
+        read.sources[1].cover = Some("https://i.scdn.co/image/road".into());
+        read
+    };
+    assert_eq!(bring_in(&library, read()).unwrap(), 8);
+    assert_eq!(titles(&library, "Liked Songs"), ["B", "A", "Gone"]);
+    assert_eq!(titles(&library, "Road"), ["C", "A"]);
+    let first = &library.liked().unwrap()[0];
+    assert_eq!(first.video_id, "spotify:track:B");
+    assert_eq!(first.album.as_ref().unwrap().title, "Wet");
+    let covers: Vec<_> = library.playlists().unwrap();
+    let covers: Vec<_> = covers.iter().map(|p| p.thumbnail_url.as_deref()).collect();
+    let image = |name| Some(format!("https://i.scdn.co/image/{name}"));
+    assert_eq!(covers, [image("b").as_deref(), image("road").as_deref()]);
+    let albums = library.saved_albums().unwrap();
+    let albums: Vec<_> = albums.iter().map(|a| a.title.as_str()).collect();
+    assert_eq!(albums, ["Tides", "Dunes"]);
+    assert_eq!(library.followed_artists().unwrap()[0].name, "Ana");
+
+    assert_eq!(bring_in(&library, read()).unwrap(), 0);
+}
+
 #[tokio::test]
-async fn brings_everything_in_without_asking_and_only_once() {
+async fn a_song_is_looked_for_once_and_keeps_its_place() {
     let (_dir, library) = repo();
     let songs = Songbook::default();
     let read = || {
         spotify(&[
-            (Kind::Liked, "", true, &["B", "A", "Gone"]),
-            (Kind::Playlist, "Road", true, &["C", "A"]),
-            (Kind::Albums, "", true, &["Tides"]),
-            (Kind::Artists, "", true, &["Ana"]),
+            (Kind::Liked, "", true, &["A", "B", "Gone"]),
+            (Kind::Playlist, "Road", true, &["C", "B"]),
         ])
     };
-    let seen = sync(&library, &songs, read()).await.unwrap();
-    assert_eq!(titles(&library, "Liked Songs"), ["B", "A"]);
-    assert_eq!(titles(&library, "Road"), ["C", "A"]);
-    assert_eq!(library.saved_albums().unwrap().len(), 1);
-    assert_eq!(library.followed_artists().unwrap().len(), 1);
-    assert_eq!(songs.searches.load(Ordering::SeqCst), 6);
-    assert_eq!(seen.progress.lock().unwrap().last(), Some(&(6, 6)));
-    assert_eq!(seen.changes.load(Ordering::SeqCst), 4);
+    bring_in(&library, read()).unwrap();
+    let play = crate::history::Play {
+        track: library.liked().unwrap()[1].clone(),
+        started_at: 1,
+        listened_sec: 100,
+        finished: true,
+    };
+    let history = crate::history::History::default();
+    history.record(&library, &play).unwrap();
+    for _ in 0..2 {
+        let found = find(&library, &songs, "spotify:track:B").await.unwrap();
+        assert_eq!(found.video_id, "id-B");
+    }
+    assert_eq!(songs.searches.load(Ordering::SeqCst), 1);
+    assert_eq!(
+        ids(&library),
+        ["spotify:track:A", "id-B", "spotify:track:Gone"]
+    );
+    assert_eq!(titles(&library, "Road"), ["C", "B"]);
+    // Whatever still has the old id plays the same video.
+    assert_eq!(library.source_of("spotify:track:B").unwrap(), "id-B");
+    let listens = library.listens(None, None).unwrap();
+    assert_eq!(listens[0].track.video_id, "id-B");
 
-    let seen = sync(&library, &songs, read()).await.unwrap();
-    assert_eq!(songs.searches.load(Ordering::SeqCst), 6);
-    assert_eq!(seen.changes.load(Ordering::SeqCst), 0);
-    assert_eq!(library.playlists().unwrap().len(), 2);
+    let gone = find(&library, &songs, "spotify:track:Gone").await;
+    assert_eq!(gone.unwrap_err().code, Code::NotFound);
+    let unknown = find(&library, &songs, "spotify:track:Z").await;
+    assert_eq!(unknown.unwrap_err().code, Code::NotFound);
+    assert_eq!(ids(&library).len(), 3);
+    assert_eq!(bring_in(&library, read()).unwrap(), 0);
+}
+
+#[tokio::test]
+async fn an_album_and_an_artist_are_found_when_opened() {
+    let (_dir, library) = repo();
+    let songs = Songbook::default();
+    let read = [
+        (Kind::Albums, "", true, &["Tides"][..]),
+        (Kind::Artists, "", true, &["Ana"][..]),
+    ];
+    bring_in(&library, spotify(&read)).unwrap();
+    find(&library, &songs, "spotify:Albums:Tides")
+        .await
+        .unwrap();
+    find(&library, &songs, "spotify:Artists:Ana").await.unwrap();
+    let albums = library.saved_albums().unwrap();
+    assert_eq!(
+        (albums.len(), albums[0].browse_id.as_str()),
+        (1, "id-Tides")
+    );
+    let artists = library.followed_artists().unwrap();
+    assert_eq!(
+        (artists.len(), artists[0].channel_id.as_str()),
+        (1, "id-Ana")
+    );
+}
+
+#[tokio::test]
+async fn a_song_the_playlist_already_has_is_not_there_twice() {
+    let (_dir, library) = repo();
+    let own = Track {
+        title: "A".into(),
+        ..track("id-A", "Ana")
+    };
+    library.toggle_liked(&own).unwrap();
+    let read = spotify(&[(Kind::Liked, "", true, &["A", "B"])]);
+    bring_in(&library, read).unwrap();
+    find(&library, &Songbook::default(), "spotify:track:A")
+        .await
+        .unwrap();
+    assert_eq!(ids(&library), ["id-A", "spotify:track:B"]);
+}
+
+#[tokio::test]
+async fn a_download_goes_on_by_the_id_that_was_found() {
+    let (_dir, library) = repo();
+    bring_in(&library, spotify(&[(Kind::Liked, "", true, &["A"])])).unwrap();
+    let liked = library.liked().unwrap();
+    library.keep_tracks("track", &liked, false).unwrap();
+    find(&library, &Songbook::default(), "spotify:track:A")
+        .await
+        .unwrap();
+    let job = library.next_download(&HashSet::new()).unwrap().unwrap();
+    assert_eq!(job.track.video_id, "id-A");
+    assert!(library.drop_unkept().unwrap().is_empty());
+    assert_eq!(library.downloads().unwrap().len(), 1);
 }
 
 #[tokio::test]
 async fn what_the_user_took_out_stays_out() {
     let (_dir, library) = repo();
-    let songs = Songbook::default();
     let first = [
         (Kind::Liked, "", true, &["A", "B"][..]),
         (Kind::Playlist, "Road", true, &["A", "B"][..]),
         (Kind::Playlist, "Old", true, &["A"][..]),
     ];
-    sync(&library, &songs, spotify(&first)).await.unwrap();
+    bring_in(&library, spotify(&first)).unwrap();
+    find(&library, &Songbook::default(), "spotify:track:A")
+        .await
+        .unwrap();
     let playlists = library.playlists().unwrap();
     let named = |name: &str| {
         playlists
@@ -173,7 +249,7 @@ async fn what_the_user_took_out_stays_out() {
         (Kind::Playlist, "Road", true, &["A", "C"][..]),
         (Kind::Playlist, "Old", true, &["A", "C"][..]),
     ];
-    sync(&library, &songs, spotify(&later)).await.unwrap();
+    bring_in(&library, spotify(&later)).unwrap();
     assert_eq!(titles(&library, "Liked Songs"), ["B", "C"]);
     assert_eq!(titles(&library, "Road"), ["B", "C"]);
     assert_eq!(library.playlists().unwrap().len(), 2);
@@ -182,50 +258,30 @@ async fn what_the_user_took_out_stays_out() {
 #[tokio::test]
 async fn a_playlist_of_someone_else_follows_theirs() {
     let (_dir, library) = repo();
-    let songs = Songbook::default();
     let hits = |titles| spotify(&[(Kind::Playlist, "Hits", false, titles)]);
-    sync(&library, &songs, hits(&["A", "B"])).await.unwrap();
+    bring_in(&library, hits(&["A", "B", "D"])).unwrap();
+    find(&library, &Songbook::default(), "spotify:track:A")
+        .await
+        .unwrap();
     let id = library.playlists().unwrap()[1].id.clone();
     let mine = Track {
         title: "Mine".into(),
         ..track("mine", "Bo")
     };
     library.add_track(&id, &mine).unwrap();
-    let seen = sync(&library, &songs, hits(&["B", "C"])).await.unwrap();
+    assert_eq!(bring_in(&library, hits(&["B", "C"])).unwrap(), 3);
     assert_eq!(titles(&library, "Hits"), ["B", "Mine", "C"]);
-    assert!(seen.changes.load(Ordering::SeqCst) > 0);
 }
 
 #[tokio::test]
-async fn carries_on_where_the_network_failed() {
+async fn without_a_network_nothing_is_lost() {
     let (_dir, library) = repo();
     let songs = Songbook {
-        offline_after: 2,
+        offline: true,
         ..Songbook::default()
     };
-    let read = || spotify(&[(Kind::Liked, "", true, &["A", "B", "C"])]);
-    let failed = sync(&library, &songs, read()).await;
-    assert_eq!(failed.err().unwrap().code, Code::Network);
-    assert_eq!(titles(&library, "Liked Songs"), ["A", "B"]);
-    let songs = Songbook::default();
-    sync(&library, &songs, read()).await.unwrap();
-    assert_eq!(songs.searches.load(Ordering::SeqCst), 1);
-    assert_eq!(titles(&library, "Liked Songs"), ["A", "B", "C"]);
-}
-
-#[tokio::test]
-async fn stops_when_the_user_signs_out_and_leaves_an_open_import_alone() {
-    let (_dir, library) = repo();
-    let import = library.start_import("Road", vec![Item::default()]).unwrap();
-    let seen = Seen::default();
-    seen.on.store(false, Ordering::SeqCst);
-    let songs = Songbook::default();
-    let read = spotify(&[(Kind::Liked, "", true, &["A"])]);
-    run(&library, &songs, read, Duration::ZERO, &seen)
-        .await
-        .unwrap();
-    assert!(library.liked().unwrap().is_empty());
-    let read = spotify(&[(Kind::Liked, "", true, &["A"])]);
-    sync(&library, &songs, read).await.unwrap();
-    assert_eq!(library.current_import().unwrap().unwrap().id, import.id);
+    bring_in(&library, spotify(&[(Kind::Liked, "", true, &["A"])])).unwrap();
+    let failed = find(&library, &songs, "spotify:track:A").await;
+    assert_eq!(failed.unwrap_err().code, Code::Network);
+    assert_eq!(ids(&library), ["spotify:track:A"]);
 }

@@ -15,6 +15,7 @@ import { connectJam } from "./player/jam";
 import { connectRemote } from "./player/remote";
 import { connectDiscord } from "./player/discord";
 import { connectScrobble } from "./player/scrobble";
+import { connectSpotify } from "./player/spotify";
 import { connectSponsorBlock } from "./player/sponsor";
 import { connectSystemControls } from "./player/systemControls";
 import { output, usePlayer, useProgress } from "./player/store";
@@ -41,6 +42,7 @@ void loadBlocks();
 connectDownloads();
 void loadHeard();
 followLibrary(queryClient);
+connectSpotify();
 
 // Settings come first so the first render has the right Theme and language.
 void loadSettings().then(() => {

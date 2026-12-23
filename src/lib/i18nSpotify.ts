@@ -5,7 +5,7 @@ const vi = {
   spotify: {
     fromAccount: "Từ tài khoản Spotify",
     about:
-      "Đọc bài đã thích, playlist, album và nghệ sĩ của bạn rồi tự thêm vào Library: ngay khi đăng nhập, mỗi lần mở Kumo và cứ 6 giờ một lần. Bài bạn xoá khỏi Kumo sẽ không bị thêm lại. Kumo không ghi gì lên tài khoản và không phát nhạc từ Spotify. Đây là API không chính thức: có thể trái điều khoản của Spotify, khiến tài khoản bị hạn chế, và có thể ngừng chạy khi Spotify đổi.",
+      "Đọc bài đã thích, playlist, album và nghệ sĩ của bạn rồi hiện ngay trong Library và trên Trang chủ: khi đăng nhập, mỗi lần mở Kumo và cứ 6 giờ một lần. Bài bạn xoá khỏi Kumo sẽ không bị thêm lại. Kumo chỉ tìm bài trên YouTube Music khi bạn bấm nghe, không ghi gì lên tài khoản và không phát nhạc từ Spotify. Đây là API không chính thức: có thể trái điều khoản của Spotify, khiến tài khoản bị hạn chế, và có thể ngừng chạy khi Spotify đổi.",
     needsWindows: "Đăng nhập cần Windows.",
     signIn: "Đăng nhập Spotify",
     waiting: "Đăng nhập trong cửa sổ vừa mở…",
@@ -13,7 +13,8 @@ const vi = {
     signOut: "Đăng xuất Spotify",
     sync: "Đồng bộ ngay",
     reading: "Đang đọc thư viện Spotify…",
-    matching: "Đang tìm bài trên YouTube Music: {{done}}/{{total}}. Bạn cứ dùng Kumo bình thường.",
+    notFound: "YouTube Music không có “{{title}}”.",
+    finding: "Đang tìm bài trên YouTube Music…",
     synced: "Đã đồng bộ lúc {{at}}.",
     orCookie: "Hoặc đăng nhập bằng cookie",
     cookieHint:
@@ -32,7 +33,7 @@ const en: typeof vi = {
   spotify: {
     fromAccount: "From a Spotify account",
     about:
-      "Reads your liked songs, playlists, albums and Artists and adds them to the Library by itself: right after you sign in, whenever Kumo starts and every 6 hours. What you remove from Kumo is not added again. Kumo writes nothing to the account and plays nothing from Spotify. The API is unofficial: it may break Spotify's terms, get the account restricted, and stop working when Spotify changes it.",
+      "Reads your liked songs, playlists, albums and Artists and shows them in the Library and on Home by itself: right after you sign in, whenever Kumo starts and every 6 hours. What you remove from Kumo is not added again. Kumo looks for a song on YouTube Music only when you play it, writes nothing to the account and plays nothing from Spotify. The API is unofficial: it may break Spotify's terms, get the account restricted, and stop working when Spotify changes it.",
     needsWindows: "Signing in needs Windows.",
     signIn: "Sign in to Spotify",
     waiting: "Sign in in the window that just opened…",
@@ -40,7 +41,8 @@ const en: typeof vi = {
     signOut: "Sign out of Spotify",
     sync: "Sync now",
     reading: "Reading the Spotify library…",
-    matching: "Finding songs on YouTube Music: {{done}}/{{total}}. You can keep using Kumo.",
+    notFound: "YouTube Music does not have “{{title}}”.",
+    finding: "Finding the songs on YouTube Music…",
     synced: "Synced at {{at}}.",
     orCookie: "Or sign in with a cookie",
     cookieHint:

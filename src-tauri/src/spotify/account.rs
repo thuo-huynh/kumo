@@ -116,6 +116,8 @@ pub struct Source {
     pub address: String,
     /// Someone else's playlist, read whole: Kumo's copy loses what theirs lost.
     pub follows: bool,
+    /// The picture of a playlist.
+    pub cover: Option<String>,
 }
 
 /// Everything read, in the order it is to be brought in.
@@ -482,6 +484,7 @@ impl<W: Wire> Account<W> {
         let of_user = |what: &str| Source {
             address: format!("{what}:{}", session.user),
             follows: false,
+            cover: None,
         };
 
         let variables = json!({ "limit": SONGS_AT_ONCE, "order": null });
@@ -514,7 +517,7 @@ impl<W: Wire> Account<W> {
         let albums = self.collection(sp_dc, "Albums").await?;
         let albums = albums.iter().filter_map(|data| {
             let artists = names(&data["artists"]);
-            named(data, text(data, "name"), artists)
+            named(data, text(data, "name"), artists, &data["coverArt"])
         });
         library.add(
             Kind::Albums,
@@ -524,9 +527,10 @@ impl<W: Wire> Account<W> {
         );
 
         let artists = self.collection(sp_dc, "Artists").await?;
-        let artists = artists
-            .iter()
-            .filter_map(|data| named(data, text(&data["profile"], "name"), Vec::new()));
+        let artists = artists.iter().filter_map(|data| {
+            let name = text(&data["profile"], "name");
+            named(data, name, Vec::new(), &data["visuals"]["avatarImage"])
+        });
         library.add(
             Kind::Artists,
             String::new(),
@@ -582,6 +586,7 @@ impl<W: Wire> Account<W> {
         let source = Source {
             address: text(list, "uri"),
             follows: follows && whole,
+            cover: picture(&list["images"]["items"][0]),
         };
         library.add(Kind::Playlist, name, source, songs.collect());
         Ok(())
@@ -616,10 +621,25 @@ fn names(artists: &Value) -> Vec<String> {
         .collect()
 }
 
-fn named(data: &Value, title: String, artists: Vec<String>) -> Option<(String, Item)> {
+/// The smallest picture that is large enough for a card, else the first there is.
+fn picture(image: &Value) -> Option<String> {
+    let sources = image["sources"].as_array()?;
+    let width = |s: &&Value| s["width"].as_u64().unwrap_or(0);
+    let enough = sources.iter().filter(|s| width(s) >= 300).min_by_key(width);
+    let url = text(enough.or(sources.first())?, "url");
+    super::is_cover(&url).then_some(url)
+}
+
+fn named(
+    data: &Value,
+    title: String,
+    artists: Vec<String>,
+    image: &Value,
+) -> Option<(String, Item)> {
     let item = Item {
         title,
         artists,
+        cover: picture(image),
         ..Item::default()
     };
     let uri = text(data, "uri");
@@ -638,6 +658,9 @@ fn song(data: &Value, uri: &str) -> Option<(String, Item)> {
         title,
         artists: names(&data["artists"]),
         duration_sec: (length.unwrap_or(0) / 1000) as u32,
+        album: Some(text(&data["albumOfTrack"], "name")).filter(|a| !a.is_empty()),
+        cover: picture(&data["albumOfTrack"]["coverArt"]),
+        explicit: data["contentRating"]["label"] == "EXPLICIT",
         ..Item::default()
     };
     (!uri.is_empty() && !item.title.is_empty()).then_some((uri, item))

@@ -63,6 +63,13 @@ pub struct Item {
     pub places: Vec<Place>,
     /// Spotify's address of it.
     pub uri: Option<String>,
+    /// What Spotify shows with it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub album: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cover: Option<String>,
+    #[serde(skip)]
+    pub explicit: bool,
 }
 
 impl Item {
@@ -77,6 +84,7 @@ impl Item {
             choice: Some(0),
             places: Vec::new(),
             uri: None,
+            ..Self::default()
         }
     }
 }

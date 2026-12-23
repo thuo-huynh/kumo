@@ -42,7 +42,8 @@ export function prefetchItem(client: QueryClient, item: CatalogItem) {
     void client.prefetchQuery({ queryKey: ["catalog", key], queryFn, staleTime: STALE });
   if (item.type === "album" && isYoutube(item.browseId))
     query(catalogKeys.album(item.browseId), () => api.album(item.browseId));
-  if (item.type === "artist") query(catalogKeys.artist(item.channelId), () => api.artist(item.channelId));
+  if (item.type === "artist" && isYoutube(item.channelId))
+    query(catalogKeys.artist(item.channelId), () => api.artist(item.channelId));
   if (item.type === "playlist")
     query(catalogKeys.playlist(item.playlistId), () => api.catalogPlaylist(item.playlistId));
 }

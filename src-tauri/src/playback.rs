@@ -159,7 +159,10 @@ pub async fn cover(state: &AppState, url: &str, size: u32) -> Result<Vec<u8>> {
         return state.covers.get(url, size).await;
     }
     if Origin::of(url) != Origin::Local {
-        if !state.shown.has(url) && !state.library.knows_cover(url)? {
+        if !crate::spotify::is_cover(url)
+            && !state.shown.has(url)
+            && !state.library.knows_cover(url)?
+        {
             return Err(none());
         }
         return state.covers.from_web(url, size).await;
@@ -195,6 +198,10 @@ pub async fn resolve(state: &AppState, shows: &Shows, id: &str, fresh: bool) -> 
     let source = match Origin::of(id) {
         Origin::Youtube => state.library.source_of(id)?,
         Origin::Heard => crate::past::video_for(&state.library, &state.catalog, id).await?,
+        Origin::Spotify => {
+            let found = crate::spotify::find(&state.library, &state.catalog, id).await?;
+            state.library.source_of(&found.video_id)?
+        }
         _ => return tune(state, shows, id).await,
     };
     // A file that would not play is passed over.

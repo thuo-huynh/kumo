@@ -88,9 +88,12 @@ export type CatalogItem =
   | ({ type: "artist" } & ArtistSummary)
   | ({ type: "playlist" } & CatalogPlaylistSummary);
 
+/** `library` is a playlist of the user's own. */
+export type ShelfItem = CatalogItem | ({ type: "library" } & Playlist);
+
 export interface HomeShelf {
   title: string;
-  items: CatalogItem[];
+  items: ShelfItem[];
 }
 
 export interface SearchResults {
@@ -137,6 +140,7 @@ export interface Playlist {
   name: string;
   isLiked: boolean;
   trackCount: number;
+  thumbnailUrl?: string | null;
 }
 
 export interface PlaylistPage {
@@ -395,9 +399,6 @@ export interface SpotifyStatus {
   /** Syncing runs by itself. */
   sync: {
     running: boolean;
-    done: number;
-    /** Null while Spotify is still being read. */
-    total: number | null;
     /** When the last one since Kumo started ended well, in ms. */
     syncedAt: number | null;
     error: ErrorCode | null;
@@ -508,6 +509,9 @@ export const api = {
   spotifySignIn: () => call<SpotifyStatus>("spotify_sign_in"),
   spotifyUseCookie: (cookie: string) => call<SpotifyStatus>("spotify_use_cookie", { cookie }),
   spotifySignOut: () => call<SpotifyStatus>("spotify_sign_out"),
+  /** The Catalog's copy; an Album or an Artist comes in the shape of a Track. */
+  spotifyFind: (id: string) => call<Track>("spotify_find", { id }),
+  spotifyFound: (ids: string[]) => call<Record<string, Track> | null>("spotify_found", { ids }),
   spotifySync: () => call<SpotifyStatus>("spotify_sync"),
   importSpotify: () => call<ImportJob | null>("import_spotify"),
   chooseImportLists: (id: string, on: boolean[]) => call<void>("import_lists", { id, on }),

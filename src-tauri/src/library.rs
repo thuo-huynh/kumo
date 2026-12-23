@@ -19,6 +19,8 @@ pub struct Playlist {
     pub name: String,
     pub is_liked: bool,
     pub track_count: u32,
+    /// Spotify's picture of it, or the cover of its first Track.
+    pub thumbnail_url: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -179,7 +181,11 @@ fn require(db: &Connection, id: &str, editable: bool) -> Result<()> {
 }
 
 const PLAYLIST_SELECT: &str = "SELECT p.id, p.name, p.is_liked,
-        (SELECT COUNT(*) FROM playlist_tracks t WHERE t.playlist_id = p.id)
+        (SELECT COUNT(*) FROM playlist_tracks t WHERE t.playlist_id = p.id),
+        COALESCE(
+            (SELECT cover FROM spotify_lists s WHERE s.playlist_id = p.id),
+            (SELECT t.thumbnail_url FROM playlist_tracks e JOIN tracks t ON t.video_id = e.video_id
+             WHERE e.playlist_id = p.id ORDER BY e.position LIMIT 1))
      FROM playlists p";
 
 fn playlist_from(row: &Row) -> rusqlite::Result<Playlist> {
@@ -188,6 +194,7 @@ fn playlist_from(row: &Row) -> rusqlite::Result<Playlist> {
         name: row.get(1)?,
         is_liked: row.get(2)?,
         track_count: row.get(3)?,
+        thumbnail_url: row.get(4)?,
     })
 }
 
@@ -240,6 +247,7 @@ const MIGRATIONS: &[&str] = &[
     crate::spotify::SCHEMA,
     crate::spotify::MATCHES,
     crate::spotify::SYNC,
+    crate::spotify::COVERS,
 ];
 
 /// A database as an older Kumo left it, with only the first `steps` of the schema.
@@ -355,6 +363,7 @@ impl LibraryRepo {
             name: name.to_string(),
             is_liked: false,
             track_count: 0,
+            thumbnail_url: None,
         })
     }
 

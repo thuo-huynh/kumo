@@ -12,6 +12,8 @@ pub enum Origin {
     Radio,
     /// A song an imported history names; which video plays it is found when it is played.
     Heard,
+    /// Something in a Spotify library whose copy in the Catalog is not known yet.
+    Spotify,
 }
 
 impl Origin {
@@ -22,6 +24,7 @@ impl Origin {
             Some(("book", _)) => Self::Audiobook,
             Some(("radio", _)) => Self::Radio,
             Some(("heard", _)) => Self::Heard,
+            Some(("spotify", _)) => Self::Spotify,
             _ => Self::Youtube,
         }
     }
@@ -36,7 +39,7 @@ pub fn is_youtube(id: &str) -> bool {
 pub fn is_music(id: &str) -> bool {
     matches!(
         Origin::of(id),
-        Origin::Youtube | Origin::Local | Origin::Heard
+        Origin::Youtube | Origin::Local | Origin::Heard | Origin::Spotify
     )
 }
 
@@ -56,6 +59,7 @@ mod tests {
         assert_eq!(Origin::of("pod:1:ep"), Origin::Podcast);
         assert_eq!(Origin::of("book:47:1"), Origin::Audiobook);
         assert_eq!(Origin::of("radio:0cef"), Origin::Radio);
+        assert_eq!(Origin::of("spotify:track:4u"), Origin::Spotify);
         assert!(!is_youtube("local:x"));
     }
 }

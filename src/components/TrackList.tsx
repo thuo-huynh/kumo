@@ -1,8 +1,8 @@
 import { DropdownMenu } from "radix-ui";
 import { useTranslation } from "react-i18next";
 import { Link, useNavigate } from "react-router";
-import { toApiError, type Track } from "../lib/api";
-import { isMusic, isYoutube, originOf } from "../lib/origin";
+import { api, toApiError, type Track } from "../lib/api";
+import { isMusic, isSpotify, isYoutube, originOf } from "../lib/origin";
 import { canDownload, downloadsApi, needsNetwork, useDownloads } from "../lib/downloads";
 import { addBlock, artistKey } from "../lib/blocks";
 import { isStation } from "../lib/stations";
@@ -40,6 +40,16 @@ export function TrackMenu({ track }: { track: Track }) {
   const toggle = useToggleLiked();
   const { playNext, addToQueue } = usePlayer.getState();
   const act = useDownloadAction();
+  const known = isYoutube(track.videoId);
+  /** Does it with the Catalog's copy of the song, which one of Spotify's may still lack. */
+  const withCopy = (use: (track: Track) => unknown) =>
+    known
+      ? use(track)
+      : api.spotifyFind(track.videoId).then(use, (error) => {
+          const { code } = toApiError(error);
+          toast(code === "not_found" ? t("spotify.notFound", { title: track.title }) : t(`error.${code}`), "error");
+        });
+  const copied = known || isSpotify(track.videoId);
   const downloaded = useDownloads((s) => track.videoId in s.downloads);
   const block = (kind: "track" | "artist", id: string, name: string, days?: number) =>
     addBlock(kind, id, name, days).then(
@@ -76,10 +86,10 @@ export function TrackMenu({ track }: { track: Track }) {
           >
             {t("track.addToQueue")}
           </DropdownMenu.Item>
-          {isYoutube(track.videoId) && (
+          {copied && (
             <DropdownMenu.Item
               className={menuItem}
-              onSelect={() => void startRadio({ kind: "track", videoId: track.videoId }, track)}
+              onSelect={() => void withCopy((x) => startRadio({ kind: "track", videoId: x.videoId }, x))}
             >
               {t("radio.start")}
             </DropdownMenu.Item>
@@ -104,13 +114,19 @@ export function TrackMenu({ track }: { track: Track }) {
               {t(downloaded ? "downloads.remove" : "downloads.get")}
             </DropdownMenu.Item>
           )}
-          {isYoutube(track.videoId) && (
-            <DropdownMenu.Item className={menuItem} onSelect={() => useUi.setState({ sourceTrack: track })}>
+          {copied && (
+            <DropdownMenu.Item
+              className={menuItem}
+              onSelect={() => void withCopy((x) => useUi.setState({ sourceTrack: x }))}
+            >
               {t("track.wrongAudio")}
             </DropdownMenu.Item>
           )}
-          {isYoutube(track.videoId) && (
-            <DropdownMenu.Item className={menuItem} onSelect={() => useUi.setState({ creditsTrack: track })}>
+          {copied && (
+            <DropdownMenu.Item
+              className={menuItem}
+              onSelect={() => void withCopy((x) => useUi.setState({ creditsTrack: x }))}
+            >
               {t("track.credits")}
             </DropdownMenu.Item>
           )}

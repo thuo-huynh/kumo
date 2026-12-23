@@ -2,7 +2,7 @@
 import { listen } from "@tauri-apps/api/event";
 import { create } from "zustand";
 import { call, toApiError, type Track } from "./api";
-import { isYoutube } from "./origin";
+import { isSpotify, isYoutube } from "./origin";
 import { isSpoken } from "./shows";
 
 export interface Download {
@@ -105,7 +105,8 @@ export function connectDownloads() {
   window.addEventListener("offline", () => networkSeen(false));
 }
 
-export const canDownload = (track: Track) => isYoutube(track.videoId) || isSpoken(track.videoId);
+export const canDownload = (track: Track) =>
+  isYoutube(track.videoId) || isSpotify(track.videoId) || isSpoken(track.videoId);
 
 export function formatBytes(bytes: number) {
   const units = ["B", "KB", "MB", "GB", "TB"];

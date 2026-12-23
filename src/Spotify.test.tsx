@@ -1,16 +1,17 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Providers, routes } from "./App";
 import { DEFAULT_SETTINGS } from "./lib/api";
 import i18n from "./lib/i18n";
+import { usePlayer } from "./player/store";
 import { useSettings } from "./stores/settings";
 
 const invoke = vi.hoisted(() => vi.fn());
 vi.mock("@tauri-apps/api/core", () => ({ invoke, isTauri: () => false, convertFileSrc: (p: string) => p }));
 
-const idle = { running: false, done: 0, total: null, syncedAt: null, error: null, skipped: [] };
+const idle = { running: false, syncedAt: null, error: null, skipped: [] };
 const out = { supported: true, signedIn: false, name: "", sync: idle };
 const signedIn = { supported: true, signedIn: true, name: "Ana", sync: idle };
 const running = { ...signedIn, sync: { ...idle, running: true } };
@@ -23,8 +24,9 @@ beforeEach(async () => {
     history_private_get: false,
     spotify_status: out,
   };
-  invoke.mockReset().mockImplementation(async (command: string) => {
+  invoke.mockReset().mockImplementation(async (command: string, args: unknown) => {
     const reply = replies[command] ?? null;
+    if (typeof reply === "function") return reply(args);
     if (reply instanceof Error) throw (reply as Error & { cause: unknown }).cause;
     return reply;
   });
@@ -60,8 +62,6 @@ describe("The Spotify account", () => {
     await screen.findByText("Reading the Spotify library…");
     expect(await button("Sync now")).toBeDisabled();
     expect(called("spotify_sync")).toHaveLength(0);
-    replies.spotify_status = { ...running, sync: { ...idle, running: true, done: 3, total: 40 } };
-    await screen.findByText(/YouTube Music: 3\/40/, {}, { timeout: 4000 });
     replies.spotify_status = { ...signedIn, sync: { ...idle, syncedAt: Date.now(), skipped: ["Closed"] } };
     await screen.findByText(/^Synced at/, {}, { timeout: 4000 });
     await screen.findByText("Spotify would not give: Closed");
@@ -88,6 +88,53 @@ describe("The Spotify account", () => {
     replies.spotify_sign_out = out;
     fireEvent.click(await button("Sign out of Spotify"));
     expect((await screen.findByLabelText<HTMLInputElement>("sp_dc cookie")).value).toBe("");
+  });
+
+  it("shows the library on Home at once, and looks a song up only when it is played", async () => {
+    const song = (id: string, title: string) => ({ videoId: id, title, artists: ["Ana"], durationSec: 100 });
+    const [rain, gone, tide] = ["Rain", "Gone", "Tide"].map((title) => song(`spotify:track:${title}`, title));
+    replies.catalog_home = [{ title: "Charts", items: [] }];
+    replies.library_playlists_list = [
+      { id: "liked", name: "Liked Songs", isLiked: true, trackCount: 3 },
+      { id: "p", name: "Road", isLiked: false, trackCount: 3, thumbnailUrl: "https://i.scdn.co/image/1" },
+    ];
+    replies.library_saved_albums_list = [
+      { browseId: "spotify:album:1", title: "Tides", artists: ["Ana"], kind: "album" },
+    ];
+    replies.library_playlist_get = {
+      playlist: { id: "p", name: "Road", isLiked: false, trackCount: 3 },
+      tracks: [rain, gone, tide],
+    };
+    replies.spotify_find = ({ id }: { id: string }) => {
+      if (id === gone.videoId) throw { code: "not_found", message: "" };
+      return song(`yt-${id.split(":")[2]}`, "Found");
+    };
+    replies.stream_resolve = { url: "u", mimeType: "audio/webm" };
+    open("/");
+    await screen.findByRole("heading", { name: "Your playlists" });
+    await screen.findByRole("heading", { name: "Charts" });
+    const shelf = screen.getByRole("heading", { name: "Your playlists" }).parentElement!;
+    fireEvent.click(within(shelf).getByRole("link", { name: /Road/ }));
+    await screen.findByText("Tide");
+    expect(called("spotify_find")).toEqual([]);
+
+    fireEvent.click(screen.getByText("Gone"));
+    await screen.findByText("YouTube Music does not have “Gone”.");
+    // Passed over, and the next one plays by the id it has now.
+    await vi.waitFor(() => expect(called("stream_resolve")).toEqual([{ videoId: "yt-Tide", fresh: false }]));
+    const queue = usePlayer.getState().queue.items.map((t) => t.videoId);
+    expect(queue).toEqual([rain.videoId, gone.videoId, "yt-Tide"]);
+  });
+
+  it("finds an album when it is opened", async () => {
+    replies.spotify_find = { videoId: "MPRE1", title: "Tides", artists: ["Ana"], durationSec: 0 };
+    replies.catalog_album = {
+      album: { browseId: "MPRE1", title: "Tides", artists: ["Ana"], kind: "album" },
+      tracks: [],
+    };
+    open("/album/spotify:album:1");
+    await screen.findByRole("heading", { name: "Tides" });
+    expect(called("catalog_album")).toEqual([{ browseId: "MPRE1" }]);
   });
 
   it("asks to sign in again when Spotify ended the session", async () => {

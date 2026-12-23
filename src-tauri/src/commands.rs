@@ -16,7 +16,7 @@ use crate::lyrics::LyricsSource;
 use crate::lyrics::{self, Candidate, Lyrics};
 use crate::model::*;
 use crate::netease::NetEase;
-use crate::origin::is_youtube;
+use crate::origin::{is_youtube, Origin};
 use crate::publish;
 use crate::romanize;
 use crate::settings::LyricsOrder;
@@ -132,6 +132,7 @@ fn source_with_video(state: &AppState, id: &str) -> Result<String> {
 
 #[tauri::command]
 async fn stream_resolve(
+    app: AppHandle,
     state: State<'_, AppState>,
     shows: State<'_, crate::playback::Shows>,
     video_id: String,
@@ -141,6 +142,8 @@ async fn stream_resolve(
     let result = crate::playback::resolve(&state, &shows, id, fresh.unwrap_or(false)).await;
     if let Err(error) = &result {
         tracing::warn!(video_id = id, "playback failed: {error:?}");
+    } else if Origin::of(id) == Origin::Spotify {
+        crate::spotify::commands::library_changed(&app);
     }
     result
 }
@@ -599,12 +602,25 @@ fn backup_export(app: AppHandle, state: State<AppState>) -> Result<String> {
 
 /// Writes a list of Tracks into Documents\Kumo for another app and returns where it went.
 #[tauri::command]
-fn export_tracks(
+async fn export_tracks(
     app: AppHandle,
+    state: State<'_, AppState>,
     name: String,
     format: export::Format,
-    tracks: Vec<Track>,
+    mut tracks: Vec<Track>,
 ) -> Result<String> {
+    // Such a file is nothing but addresses; the others say what a song is by its name.
+    if format == export::Format::M3u8 {
+        let spotify = |t: &&mut Track| Origin::of(&t.video_id) == Origin::Spotify;
+        for track in tracks.iter_mut().filter(spotify) {
+            match crate::spotify::find(&state.library, &state.catalog, &track.video_id).await {
+                Ok(found) => *track = found,
+                Err(e) if e.code == Code::NotFound => {}
+                Err(e) => return Err(e),
+            }
+        }
+        crate::spotify::commands::library_changed(&app);
+    }
     let dir = app
         .path()
         .document_dir()
@@ -842,5 +858,7 @@ pub fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static 
         crate::spotify::commands::spotify_use_cookie,
         crate::spotify::commands::spotify_sign_out,
         crate::spotify::commands::spotify_sync,
+        crate::spotify::commands::spotify_find,
+        crate::spotify::commands::spotify_found,
     ]
 }

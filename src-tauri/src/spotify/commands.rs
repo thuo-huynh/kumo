@@ -1,17 +1,19 @@
 //! IPC for the Spotify account.
 
+use std::collections::HashMap;
 use std::sync::atomic::AtomicBool;
 use std::sync::{Mutex, MutexGuard};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager};
 use tokio::sync::Notify;
 
 use super::account::session_in;
-use super::sync::{self, Watch};
+use super::sync;
 use crate::error::{AppError, Code, Result};
 use crate::library::now;
+use crate::model::Track;
 use crate::sign_in::Page;
 use crate::AppState;
 
@@ -27,16 +29,11 @@ const AFTER_START: Duration = Duration::from_secs(20);
 const EVERY: Duration = Duration::from_secs(6 * 60 * 60);
 /// After a failure that may pass.
 const AGAIN: Duration = Duration::from_secs(15 * 60);
-/// Between two searches, so a sync does not hammer the Catalog.
-const PACE: Duration = Duration::from_millis(400);
 
 #[derive(Default, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 struct Progress {
     running: bool,
-    /// Entries looked up in the Catalog; no total while Spotify is still being read.
-    done: usize,
-    total: Option<usize>,
     /// When the last sync since Kumo started ended well, in ms.
     synced_at: Option<i64>,
     error: Option<Code>,
@@ -77,38 +74,28 @@ fn status(app: &AppHandle) -> Status {
     }
 }
 
-/// The Library, or the state of the sync, is to be asked for again.
-struct Watching<'a> {
-    app: &'a AppHandle,
-    /// Of the sign-in this sync belongs to.
-    user: String,
-}
-
-impl Watch for Watching<'_> {
-    fn progress(&self, done: usize, total: usize) {
-        let syncing = self.app.state::<Syncing>();
-        let mut progress = syncing.progress();
-        progress.done = done;
-        progress.total = Some(total);
-    }
-
-    fn changed(&self) {
-        crate::download_commands::library_changed(self.app);
-        let _ = self.app.emit("library", ());
-    }
-
-    fn wanted(&self) -> bool {
-        let session = self.app.state::<AppState>().spotify.session();
-        session.is_some_and(|s| s.user() == self.user)
-    }
+/// Something came to the Library, or gave way to the Catalog's copy.
+pub fn library_changed(app: &AppHandle) {
+    crate::download_commands::library_changed(app);
+    let _ = app.emit("library", ());
 }
 
 async fn sync_once(app: &AppHandle, user: String) -> Result<Vec<String>> {
     let state = app.state::<AppState>();
+    let started = Instant::now();
     let read = state.spotify.library().await?;
+    let (lists, entries) = (read.lists.len(), read.items.len());
+    tracing::info!(lists, entries, took = ?started.elapsed(), "Spotify read");
     let skipped = read.skipped.clone();
-    let watch = Watching { app, user };
-    sync::run(&state.library, &state.catalog, read, PACE, &watch).await?;
+    // Signed out while it was read.
+    if state.spotify.session().is_none_or(|s| s.user() != user) {
+        return Ok(skipped);
+    }
+    let changes = sync::bring_in(&state.library, read)?;
+    tracing::info!(changes, took = ?started.elapsed(), "Spotify library shown");
+    if changes > 0 {
+        library_changed(app);
+    }
     Ok(skipped)
 }
 
@@ -216,4 +203,27 @@ pub async fn spotify_sign_out(app: AppHandle) -> Result<Status> {
     state.spotify.sign_out().await?;
     *app.state::<Syncing>().progress() = Progress::default();
     Ok(status(&app))
+}
+
+/// The Catalog's copy of something the Library has only Spotify's address of. An Album or an
+/// Artist comes in the shape of a Track.
+#[tauri::command]
+pub async fn spotify_find(app: AppHandle, id: String) -> Result<Track> {
+    let state = app.state::<AppState>();
+    let track = sync::find(&state.library, &state.catalog, &id).await?;
+    library_changed(&app);
+    Ok(track)
+}
+
+/// Which of `ids` the Catalog's copy is known of by now.
+#[tauri::command]
+pub fn spotify_found(app: AppHandle, ids: Vec<String>) -> Result<HashMap<String, Track>> {
+    let library = &app.state::<AppState>().library;
+    let mut found = HashMap::new();
+    for id in ids {
+        if let Some(track) = library.match_of(&id)? {
+            found.insert(id, track);
+        }
+    }
+    Ok(found)
 }

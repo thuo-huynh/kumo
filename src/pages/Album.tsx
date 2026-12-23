@@ -4,13 +4,14 @@ import { api } from "../lib/api";
 import { catalogKeys, useCatalog, useSavedAlbums, useToggleSavedAlbum } from "../lib/queries";
 import { ExportMenu } from "../components/ExportMenu";
 import { KeepButton } from "../components/Downloads";
+import { Matched } from "../components/Matched";
 import { PinButton } from "../components/PinButton";
 import { CollectionHeader } from "../components/CollectionHeader";
 import { ErrorState, Skeleton, StaleNotice } from "../components/PageState";
 import { PlayButtons, TrackList } from "../components/TrackList";
 import { RadioButton } from "../components/RadioButton";
 import { secondaryButton } from "../components/ui";
-import { isYoutube } from "../lib/origin";
+import { isSpotify, isYoutube } from "../lib/origin";
 import { isSpoken } from "../lib/shows";
 import { LocalAlbum } from "./Local";
 import Show from "./Show";
@@ -18,6 +19,7 @@ import Show from "./Show";
 export default function Album() {
   const id = useParams().browseId!;
   if (isSpoken(id)) return <Show />;
+  if (isSpotify(id)) return <Matched id={id} to="album" />;
   return isYoutube(id) ? <CatalogAlbum /> : <LocalAlbum />;
 }
 

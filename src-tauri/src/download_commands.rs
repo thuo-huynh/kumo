@@ -10,9 +10,9 @@ use tauri_plugin_dialog::DialogExt;
 use tokio::sync::Notify;
 
 use crate::downloads::{self, Download, Job, KeptList, Outcome, ALONE};
-use crate::error::{Code, Result};
+use crate::error::{AppError, Code, Result};
 use crate::model::Track;
-use crate::origin::{is_spoken, is_youtube};
+use crate::origin::{is_spoken, is_youtube, Origin};
 use crate::playback::{download_dir, Live};
 use crate::AppState;
 
@@ -42,10 +42,10 @@ pub fn changed(app: &AppHandle) {
     let _ = app.emit("downloads", ());
 }
 
-/// Audio a download can be made of.
+/// Audio a download can be made of, some of it after its copy in the Catalog is found.
 fn fetchable(track: &Track) -> bool {
     let id = &track.video_id;
-    (is_youtube(id) && !id.is_empty()) || is_spoken(id)
+    (is_youtube(id) && !id.is_empty()) || is_spoken(id) || Origin::of(id) == Origin::Spotify
 }
 
 /// Deletes what nothing keeps any more, and fetches what is missing.
@@ -113,6 +113,14 @@ async fn fetch(app: &AppHandle, origin: &Live, job: &Job, passed: &mut HashSet<S
     let state = app.state::<AppState>();
     let id = &job.track.video_id;
     let dir = download_dir(&state);
+    if Origin::of(id) == Origin::Spotify {
+        match crate::spotify::find(&state.library, &state.catalog, id).await {
+            // Downloaded next, by the id it has now.
+            Ok(_) => crate::spotify::commands::library_changed(app),
+            Err(e) => not_fetched(&state, id, &e, passed),
+        }
+        return changed(app);
+    }
     let result = downloads::run(&state.library, origin, &dir, job, |bytes, total| {
         let _ = app.emit(
             "download-progress",
@@ -144,18 +152,20 @@ async fn fetch(app: &AppHandle, origin: &Live, job: &Job, passed: &mut HashSet<S
             }
         }
         Ok(Outcome::Stopped) => {}
-        Err(e) if e.code == Code::Network => {
-            passed.insert(id.clone());
-        }
-        Err(e) => {
-            tracing::warn!(video_id = id, "download failed: {e}");
-            if let Err(e) = state.library.download_failed(id, &e.message) {
-                tracing::error!("downloads: {e}");
-                passed.insert(id.clone());
-            }
-        }
+        Err(e) => not_fetched(&state, id, &e, passed),
     }
     changed(app);
+}
+
+fn not_fetched(state: &AppState, id: &str, error: &AppError, passed: &mut HashSet<String>) {
+    if error.code != Code::Network {
+        tracing::warn!(video_id = id, "download failed: {error}");
+        match state.library.download_failed(id, &error.message) {
+            Ok(()) => return,
+            Err(e) => tracing::error!("downloads: {e}"),
+        }
+    }
+    passed.insert(id.to_string());
 }
 
 #[tauri::command]

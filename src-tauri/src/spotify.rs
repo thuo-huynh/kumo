@@ -7,7 +7,7 @@ pub mod account;
 pub mod commands;
 mod live;
 mod sync;
-pub use sync::SCHEMA as SYNC;
+pub use sync::{find, COVERS, SCHEMA as SYNC};
 mod totp;
 
 use std::collections::{HashMap, HashSet};
@@ -62,6 +62,15 @@ pub struct Saved {
     pub playlists: usize,
     pub albums: usize,
     pub artists: usize,
+}
+
+/// Pictures come from Spotify's own hosts only.
+pub fn is_cover(url: &str) -> bool {
+    let url = url::Url::parse(url).ok().filter(|u| u.scheme() == "https");
+    let host = url.as_ref().and_then(|u| u.host_str()).unwrap_or_default();
+    [".scdn.co", ".spotifycdn.com"]
+        .iter()
+        .any(|suffix| host.ends_with(suffix))
 }
 
 fn invalid(message: &str) -> AppError {

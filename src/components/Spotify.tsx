@@ -65,8 +65,7 @@ export function Spotify() {
             </button>
           </div>
           <p role="status" className="mt-2 text-[13px] text-fg-tertiary">
-            {sync?.running && sync.total === null && t("spotify.reading")}
-            {sync?.running && sync.total !== null && t("spotify.matching", { done: sync.done, total: sync.total })}
+            {sync?.running && t("spotify.reading")}
             {!sync?.running &&
               sync?.syncedAt &&
               !sync.error &&

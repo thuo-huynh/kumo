@@ -59,6 +59,12 @@ fn track(n: usize) -> Value {
         "name": format!("Song {n}"),
         "trackDuration": { "totalMilliseconds": 61_900 },
         "artists": { "items": [{ "profile": { "name": "Ana" } }, { "profile": { "name": "Bo" } }] },
+        "contentRating": { "label": "EXPLICIT" },
+        "albumOfTrack": { "name": "Tides", "coverArt": { "sources": [
+            { "url": "https://i.scdn.co/image/640", "width": 640 },
+            { "url": "https://i.scdn.co/image/64", "width": 64 },
+            { "url": "https://i.scdn.co/image/300", "width": 300 },
+        ] } },
     })
 }
 
@@ -66,6 +72,7 @@ fn playlist(uri: &str, name: &str, owner: &str) -> Value {
     json!({ "item": { "data": {
         "__typename": "Playlist", "uri": uri, "name": name,
         "ownerV2": { "data": { "username": owner } },
+        "images": { "items": [{ "sources": [{ "url": "https://mosaic.scdn.co/1", "width": null }] }] },
     } } })
 }
 
@@ -105,6 +112,7 @@ impl Fake {
                     } } })],
                     _ => vec![json!({ "item": { "data": {
                         "uri": "spotify:artist:1", "profile": { "name": "Ana" },
+                        "visuals": { "avatarImage": { "sources": [{ "url": "https://elsewhere.example/1" }] } },
                     } } })],
                 };
                 json!({ "me": { "libraryV3": page(entries) } })
@@ -332,6 +340,14 @@ async fn reads_the_whole_library_in_spotifys_order() {
     assert_eq!(fourth.artists, ["Ana", "Bo"]);
     assert_eq!((fourth.title.as_str(), fourth.duration_sec), ("Song 3", 61));
     assert_eq!(fourth.uri.as_deref(), Some("spotify:track:3"));
+    assert_eq!(fourth.cover.as_deref(), Some("https://i.scdn.co/image/300"));
+    assert_eq!(
+        (fourth.album.as_deref(), fourth.explicit),
+        (Some("Tides"), true)
+    );
+    let road = library.sources[1].cover.as_deref();
+    assert_eq!(road, Some("https://mosaic.scdn.co/1"));
+    assert_eq!(library.items[231].cover, None);
     let places: Vec<_> = fourth.places.iter().map(|p| (p.list, p.at)).collect();
     assert_eq!(places, [(0, 3), (1, 1), (4, 1)]);
     assert!(library.skipped.is_empty());

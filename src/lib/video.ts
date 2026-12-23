@@ -18,7 +18,7 @@ export const useVideo = create(() => ({
   instead: null as { of: string; video: Track } | null,
 }));
 
-export const canWatch = (track: Track) => ["youtube", "heard"].includes(originOf(track.videoId));
+export const canWatch = (track: Track) => ["youtube", "heard", "spotify"].includes(originOf(track.videoId));
 
 /** The video to load for `id`: its own, unless its music video stands in and is watched. */
 export function playedFor(id: string) {

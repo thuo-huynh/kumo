@@ -5,7 +5,7 @@ const vi = {
   nav: { home: "Trang chủ", search: "Tìm kiếm", library: "Thư viện", settings: "Cài đặt", back: "Quay lại", forward: "Tiến", collapse: "Thu gọn sidebar", expand: "Mở rộng sidebar", resize: "Đổi độ rộng sidebar" },
   app: { tagline: "Nhạc của bạn, trên mây." },
   window: { minimize: "Thu nhỏ", maximize: "Phóng to", restore: "Khôi phục", close: "Đóng" },
-  home: { title: "Trang chủ", empty: "Chưa có gì để hiển thị.", customize: "Tuỳ chỉnh", done: "Xong", pinned: "Đã ghim", pin: "Ghim lên Home", unpin: "Bỏ ghim" },
+  home: { title: "Trang chủ", empty: "Chưa có gì để hiển thị.", customize: "Tuỳ chỉnh", done: "Xong", pinned: "Đã ghim", pin: "Ghim lên Home", unpin: "Bỏ ghim", playlists: "Playlist của bạn", albums: "Album đã lưu", artists: "Nghệ sĩ đang theo dõi" },
   search: {
     title: "Tìm kiếm",
     placeholder: "Tìm bài hát, album, nghệ sĩ, playlist…",
@@ -251,7 +251,7 @@ const en: typeof vi = {
   nav: { home: "Home", search: "Search", library: "Library", settings: "Settings", back: "Back", forward: "Forward", collapse: "Collapse the sidebar", expand: "Expand the sidebar", resize: "Resize the sidebar" },
   app: { tagline: "Your music, on the cloud." },
   window: { minimize: "Minimize", maximize: "Maximize", restore: "Restore", close: "Close" },
-  home: { title: "Home", empty: "Nothing to show yet.", customize: "Customize", done: "Done", pinned: "Pinned", pin: "Pin to Home", unpin: "Unpin" },
+  home: { title: "Home", empty: "Nothing to show yet.", customize: "Customize", done: "Done", pinned: "Pinned", pin: "Pin to Home", unpin: "Unpin", playlists: "Your playlists", albums: "Your Saved albums", artists: "Artists you follow" },
   search: {
     title: "Search",
     placeholder: "Search songs, albums, artists, playlists…",
