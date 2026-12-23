@@ -12,7 +12,7 @@ Nguồn dữ liệu công khai của YouTube Music mà Kumo đọc (trang chủ,
 _Avoid_: Thư viện, library, nguồn
 
 **Track**:
-Một bài hát trong Catalog hoặc trong Library, có tiêu đề, Artist, Album, thời lượng và ảnh bìa. Khi phát, mỗi Track được gắn với một video YouTube.
+Một thứ nghe được trong Catalog hoặc trong Library, có tiêu đề, Artist, Album, thời lượng và ảnh bìa. Track của Catalog gắn với một video YouTube; Track từ nguồn khác (file trên máy, tập podcast, chương sách, đài radio internet) thì không.
 _Avoid_: Song, bài, item, media
 
 **Artist**:

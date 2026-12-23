@@ -1,4 +1,5 @@
 import { api, type Segment } from "../lib/api";
+import { isYoutube } from "../lib/origin";
 import { currentTrack } from "../lib/queue";
 import { useSettings } from "../stores/settings";
 import type { createPlayer } from "./store";
@@ -18,7 +19,7 @@ export function connectSponsorBlock(
     if (next === videoId) return;
     videoId = next;
     segments = [];
-    if (next && enabled()) {
+    if (next && isYoutube(next) && enabled()) {
       fetch(next).then(
         (found) => videoId === next && (segments = found),
         () => {},

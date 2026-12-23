@@ -163,6 +163,8 @@ pub fn analysis_run(
     video_ids: Vec<String>,
 ) -> Result<()> {
     let network = Arc::new(crate::engine::ipc::network(&app)?);
+    let mut video_ids = video_ids;
+    video_ids.retain(|id| crate::origin::is_youtube(id));
     let cancel = Cancel::default();
     analysing.replace(Some(cancel.clone()));
     std::thread::spawn(move || {

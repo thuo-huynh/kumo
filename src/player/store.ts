@@ -13,6 +13,7 @@ import { MAX_QUEUES, newSlot, singleQueue, snapshot, type Queues, type QueueSlot
 
 export { singleQueue };
 import { OutputEngine } from "./outputs";
+import { isYoutube } from "../lib/origin";
 import { radioApi } from "../lib/radio";
 import { useJam } from "./jamState";
 
@@ -536,6 +537,8 @@ export const { usePlayer, useProgress } = createPlayer(
   async (seed, exclude) => {
     // A Jam guest follows the host's Queue, so adds nothing of its own.
     if (useSettings.getState().autoplayOff || useJam.getState().role === "guest") return [];
+    // A radio only knows YouTube ids; after anything else the Queue just ends.
+    if (!isYoutube(seed.videoId)) return [];
     return radioApi.radio({ kind: "track", videoId: seed.videoId }, exclude);
   },
 );

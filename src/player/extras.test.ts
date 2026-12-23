@@ -45,4 +45,13 @@ describe("SponsorBlock", () => {
     player.useProgress.setState({ positionSec: 13, durationSec: 100 });
     expect(seek).not.toHaveBeenCalled();
   });
+
+  it("is not asked about a Track that is not on YouTube", async () => {
+    const fetch = vi.fn(async () => []);
+    const player = createPlayer(fake({}), async () => ({ url: "u", mimeType: "" }));
+    connectSponsorBlock(player, () => true, fetch);
+    player.usePlayer.getState().playQueue([{ ...track, videoId: "local:1" }]);
+    await flush();
+    expect(fetch).not.toHaveBeenCalled();
+  });
 });

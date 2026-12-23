@@ -11,6 +11,7 @@ use crate::error::{AppError, Code, Result};
 use crate::library::{Block, Playlist, PlaylistPage};
 use crate::lyrics::{self, Candidate, Lyrics};
 use crate::model::*;
+use crate::origin::is_youtube;
 use crate::settings::Settings;
 use crate::sponsor::{self, Segment};
 use crate::stream::StreamInfo;
@@ -97,6 +98,13 @@ async fn stream_resolve(
     fresh: Option<bool>,
 ) -> Result<StreamInfo> {
     let id = required(&video_id, "videoId")?;
+    // The one place an id becomes a stream; other origins bring their own here (ADR-0019).
+    if !is_youtube(id) {
+        return Err(AppError::new(
+            Code::NotFound,
+            "Nothing can play this Track yet",
+        ));
+    }
     let source = state.library.source_of(id)?;
     let on = state.settings.get().max_quality;
     let result = state
@@ -245,7 +253,11 @@ fn block_remove(state: State<AppState>, kind: String, id: String) -> Result<()> 
 
 #[tauri::command]
 async fn song_credits(video_id: String) -> Result<Option<Credits>> {
-    credits::fetch(required(&video_id, "videoId")?).await
+    let id = required(&video_id, "videoId")?;
+    if !is_youtube(id) {
+        return Ok(None);
+    }
+    credits::fetch(id).await
 }
 
 /// One artist a call: MusicBrainz asks for a second between requests.
@@ -459,12 +471,20 @@ async fn catalog_releases(
 
 #[tauri::command]
 async fn catalog_track(state: State<'_, AppState>, video_id: String) -> Result<Track> {
-    state.catalog.track(required(&video_id, "videoId")?).await
+    let id = required(&video_id, "videoId")?;
+    if !is_youtube(id) {
+        return Err(AppError::new(Code::InvalidInput, "Not a YouTube video"));
+    }
+    state.catalog.track(id).await
 }
 
 #[tauri::command]
 async fn sponsor_segments(state: State<'_, AppState>, video_id: String) -> Result<Vec<Segment>> {
-    sponsor::segments(&state.web, required(&video_id, "videoId")?).await
+    let id = required(&video_id, "videoId")?;
+    if !is_youtube(id) {
+        return Ok(Vec::new());
+    }
+    sponsor::segments(&state.web, id).await
 }
 
 /// Saves a backup into Documents\Kumo and returns where it went.

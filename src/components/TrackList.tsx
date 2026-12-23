@@ -2,6 +2,7 @@ import { DropdownMenu } from "radix-ui";
 import { useTranslation } from "react-i18next";
 import { Link, useNavigate } from "react-router";
 import { toApiError, type Track } from "../lib/api";
+import { isYoutube } from "../lib/origin";
 import { addBlock, artistKey } from "../lib/blocks";
 import { useLiked, useToggleLiked } from "../lib/queries";
 import { dragTrack } from "../lib/dnd";
@@ -70,24 +71,30 @@ export function TrackMenu({ track }: { track: Track }) {
           >
             {t("track.addToQueue")}
           </DropdownMenu.Item>
-          <DropdownMenu.Item
-            className={menuItem}
-            onSelect={() => void startRadio({ kind: "track", videoId: track.videoId }, track)}
-          >
-            {t("radio.start")}
-          </DropdownMenu.Item>
+          {isYoutube(track.videoId) && (
+            <DropdownMenu.Item
+              className={menuItem}
+              onSelect={() => void startRadio({ kind: "track", videoId: track.videoId }, track)}
+            >
+              {t("radio.start")}
+            </DropdownMenu.Item>
+          )}
           <DropdownMenu.Item className={menuItem} onSelect={() => useUi.setState({ addingTrack: track })}>
             {t("track.addToPlaylist")}
           </DropdownMenu.Item>
           <DropdownMenu.Item className={menuItem} onSelect={() => toggle.mutate(track)}>
             {t(liked ? "track.unlike" : "track.like")}
           </DropdownMenu.Item>
-          <DropdownMenu.Item className={menuItem} onSelect={() => useUi.setState({ sourceTrack: track })}>
-            {t("track.wrongAudio")}
-          </DropdownMenu.Item>
-          <DropdownMenu.Item className={menuItem} onSelect={() => useUi.setState({ creditsTrack: track })}>
-            {t("track.credits")}
-          </DropdownMenu.Item>
+          {isYoutube(track.videoId) && (
+            <DropdownMenu.Item className={menuItem} onSelect={() => useUi.setState({ sourceTrack: track })}>
+              {t("track.wrongAudio")}
+            </DropdownMenu.Item>
+          )}
+          {isYoutube(track.videoId) && (
+            <DropdownMenu.Item className={menuItem} onSelect={() => useUi.setState({ creditsTrack: track })}>
+              {t("track.credits")}
+            </DropdownMenu.Item>
+          )}
           <DropdownMenu.Item className={menuItem} onSelect={() => block("track", track.videoId, track.title, 30)}>
             {t("track.snooze")}
           </DropdownMenu.Item>

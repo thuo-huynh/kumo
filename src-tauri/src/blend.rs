@@ -64,7 +64,9 @@ pub fn summarize(library: &LibraryRepo, filter: &Filter) -> Result<Summary> {
         let liked = c.liked_at.is_some_and(|at| at > since);
         let weight =
             c.plays.iter().filter(|at| **at > since).count() as f64 + if liked { 3.0 } else { 0.0 };
-        if weight == 0.0 || !filter.allows(&c.track) {
+        // The other person cannot play what is only on this computer (ADR-0019).
+        let shareable = crate::origin::is_youtube(&c.track.video_id);
+        if weight == 0.0 || !shareable || !filter.allows(&c.track) {
             continue;
         }
         if let Some(name) = c.track.artists.first() {
@@ -184,6 +186,17 @@ mod tests {
 
     fn names() -> [String; 2] {
         ["An".into(), "Bo".into()]
+    }
+
+    #[test]
+    fn a_track_only_on_this_computer_is_not_shared() {
+        let mine = side(&[("a", "X"), ("local:1", "Y")]);
+        let ids: Vec<_> = mine
+            .tracks
+            .iter()
+            .map(|t| t.track.video_id.as_str())
+            .collect();
+        assert_eq!(ids, ["a"]);
     }
 
     #[test]
