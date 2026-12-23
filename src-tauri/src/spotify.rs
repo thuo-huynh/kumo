@@ -1,7 +1,12 @@
 //! A whole Library out of the "Account data" that Spotify sends on request
 //! (`my_spotify_data.zip`): liked songs, playlists, albums and Artists. It becomes one import
 //! (`import.rs`) of several lists. The layout of the files was learned from ShadeTube
-//! (`SpotifyExport.cpp`).
+//! (`SpotifyExport.cpp`). `account` reads the same out of the account itself.
+
+pub mod account;
+pub mod commands;
+mod live;
+mod totp;
 
 use std::collections::{HashMap, HashSet};
 use std::fs::File;
@@ -13,13 +18,18 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::error::{AppError, Code, Result};
-use crate::import::{Item, Place};
+use crate::import::{Item, Place, Status};
 use crate::library::{append, artists_json, now, save_track, LibraryRepo, LIKED_ID};
 use crate::model::Track;
 use crate::past::content;
 
 /// Schema step: an import of several lists.
 pub const SCHEMA: &str = "ALTER TABLE imports ADD COLUMN lists_json TEXT NOT NULL DEFAULT '[]';";
+
+/// Schema step: what an address of Spotify's was matched with, so syncing again asks the
+/// Catalog only about what is new.
+pub const MATCHES: &str =
+    "CREATE TABLE spotify_matches (uri TEXT PRIMARY KEY, track_json TEXT NOT NULL);";
 
 /// Matching takes about half a second for each.
 const MAX_ITEMS: usize = 20_000;
@@ -107,13 +117,24 @@ impl Export {
             name,
             on: true,
         });
-        for (at, (uri, item)) in entries.into_iter().enumerate() {
-            let index = *self.seen.entry(uri).or_insert_with(|| {
+        for (at, (uri, mut item)) in entries.into_iter().enumerate() {
+            let index = *self.seen.entry(uri.clone()).or_insert_with(|| {
+                item.uri = Some(uri).filter(|uri| uri.starts_with("spotify:"));
                 self.items.push(item);
                 self.items.len() - 1
             });
             self.items[index].places.push(Place { list, at });
         }
+    }
+
+    fn check(&self) -> Result<()> {
+        if self.items.is_empty() {
+            return Err(invalid("This Spotify library is empty"));
+        }
+        if self.items.len() > MAX_ITEMS {
+            return Err(invalid("This Spotify library is too large"));
+        }
+        Ok(())
     }
 
     fn read(&mut self, name: &str, json: &str) -> Result<()> {
@@ -210,12 +231,7 @@ pub fn read(files: &[PathBuf]) -> Result<(Vec<List>, Vec<Item>)> {
     if export.documents == 0 {
         return Err(invalid("No YourLibrary.json or Playlist1.json in it"));
     }
-    if export.items.is_empty() {
-        return Err(invalid("This Spotify library is empty"));
-    }
-    if export.items.len() > MAX_ITEMS {
-        return Err(invalid("This Spotify library is too large"));
-    }
+    export.check()?;
     Ok((export.lists, export.items))
 }
 
@@ -239,15 +255,38 @@ impl LibraryRepo {
         Ok(())
     }
 
+    /// Fills in what earlier imports from Spotify settled.
+    pub fn recall_matches(&self, items: &mut [Item]) -> Result<()> {
+        let db = self.db();
+        let mut known = db.prepare("SELECT track_json FROM spotify_matches WHERE uri = ?1")?;
+        for item in items {
+            let Some(uri) = &item.uri else { continue };
+            let json: Option<String> = known.query_row([uri], |r| r.get(0)).optional()?;
+            if let Some(track) = json.and_then(|json| serde_json::from_str(&json).ok()) {
+                item.candidates = vec![track];
+                item.choice = Some(0);
+                item.status = Status::Sure;
+            }
+        }
+        Ok(())
+    }
+
     /// Adds what was matched to the Library and forgets the import. A playlist that is there
     /// by the same name gets only what it lacks, so a second time adds nothing twice.
     pub fn save_lists(&self, id: &str) -> Result<Saved> {
         let job = self.import_named(id)?;
         let mut chosen: Vec<Vec<(usize, &Track)>> = vec![Vec::new(); job.lists.len()];
+        let mut matched = Vec::new();
         for item in &job.items {
             let Some(track) = item.choice.and_then(|c| item.candidates.get(c)) else {
                 continue;
             };
+            let wanted = |p: &Place| job.lists.get(p.list).is_some_and(|l| l.on);
+            if let Some(uri) = item.uri.as_ref().filter(|_| item.places.iter().any(wanted)) {
+                let json = serde_json::to_string(track)
+                    .map_err(|e| AppError::new(Code::Internal, e.to_string()))?;
+                matched.push((uri, json));
+            }
             for place in &item.places {
                 if let Some(list) = chosen.get_mut(place.list) {
                     list.push((place.at, track));
@@ -320,6 +359,12 @@ impl LibraryRepo {
         if job.items.iter().all(|i| i.choice.is_none()) {
             return Err(invalid("Nothing chosen to save"));
         }
+        for (uri, json) in matched {
+            tx.execute(
+                "INSERT OR REPLACE INTO spotify_matches VALUES (?1, ?2)",
+                params![uri, json],
+            )?;
+        }
         tx.execute("DELETE FROM imports", [])?;
         tx.commit()?;
         Ok(saved)
@@ -369,7 +414,7 @@ impl LibraryRepo {
 mod tests {
     use super::*;
     use crate::history::tests::{repo, track};
-    use crate::import::{step, Songs, Status};
+    use crate::import::{step, Songs};
     use async_trait::async_trait;
 
     const ZIP: &str = concat!(
@@ -491,6 +536,29 @@ mod tests {
         assert_eq!(library.saved_albums().unwrap()[0].browse_id, "album Tides");
         assert_eq!(library.followed_artists().unwrap()[0].name, "Ana");
         assert!(library.current_import().unwrap().is_none());
+    }
+
+    #[tokio::test]
+    async fn what_was_matched_once_is_not_searched_for_again() {
+        let (_dir, library) = repo();
+        let (lists, items) = export();
+        let job = library.start_lists("Spotify", lists, items).unwrap();
+        library
+            .choose_lists(&job.id, &[true, false, true, false])
+            .unwrap();
+        while step(&library, &Echo, &job.id).await.unwrap().is_some() {}
+        library.save_lists(&job.id).unwrap();
+
+        let (lists, mut items) = export();
+        library.recall_matches(&mut items).unwrap();
+        let known: Vec<_> = items.iter().map(|i| i.status == Status::Sure).collect();
+        assert_eq!(known, [true, false, true, false]);
+        let job = library.start_lists("Spotify", lists, items).unwrap();
+        let mut steps = 0;
+        while step(&library, &Echo, &job.id).await.unwrap().is_some() {
+            steps += 1;
+        }
+        assert_eq!(steps, 2);
     }
 
     #[tokio::test]

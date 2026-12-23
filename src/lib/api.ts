@@ -388,7 +388,13 @@ export interface PremiumStatus {
   signedIn: boolean;
 }
 
-export type ErrorCode = "network" | "not_found" | "parse" | "db" | "stream" | "invalid_input" | "hotkey_taken" | "internal";
+export interface SpotifyStatus {
+  supported: boolean;
+  signedIn: boolean;
+  name: string;
+}
+
+export type ErrorCode = "network" | "not_found" | "parse" | "db" | "stream" | "invalid_input" | "hotkey_taken" | "signed_out" | "internal";
 
 export class ApiError extends Error {
   code: ErrorCode;
@@ -486,6 +492,12 @@ export const api = {
   importStep: (id: string) => call<{ index: number; item: ImportItem } | null>("import_step", { id }),
   chooseImport: (id: string, index: number, choice: number | null) => call<void>("import_choose", { id, index, choice }),
   saveImport: (id: string, name: string) => call<Playlist>("import_save", { id, name }),
+  spotifyStatus: () => call<SpotifyStatus>("spotify_status"),
+  spotifySignIn: () => call<SpotifyStatus>("spotify_sign_in"),
+  spotifyUseCookie: (cookie: string) => call<SpotifyStatus>("spotify_use_cookie", { cookie }),
+  spotifySignOut: () => call<SpotifyStatus>("spotify_sign_out"),
+  /** Reads the account's library into an import; `skipped` names the playlists Spotify would not give. */
+  spotifySync: () => call<{ job: ImportJob; skipped: string[] }>("spotify_sync"),
   importSpotify: () => call<ImportJob | null>("import_spotify"),
   chooseImportLists: (id: string, on: boolean[]) => call<void>("import_lists", { id, on }),
   saveImportLists: (id: string) =>

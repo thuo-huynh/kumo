@@ -6,6 +6,7 @@ import { api, toApiError, type ImportItem, type ImportJob } from "../lib/api";
 import { parseLink } from "../lib/links";
 import { Cover } from "../components/Cover";
 import { Empty } from "../components/PageState";
+import { Spotify } from "../components/Spotify";
 import { PageTitle, primaryButton, secondaryButton } from "../components/ui";
 import { VirtualList } from "../components/VirtualList";
 import { toast } from "../stores/ui";
@@ -177,6 +178,10 @@ export default function Import() {
           </button>
         </form>
       </div>
+      <details className="mb-4" open={!job}>
+        <summary className="cursor-pointer text-[13px]">{t("spotify.fromAccount")}</summary>
+        <Spotify onRead={show} />
+      </details>
       {job && (
         <>
           {lists.length > 0 && (

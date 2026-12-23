@@ -1,12 +1,14 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
+import { useNavigate } from "react-router";
 import { Equalizer } from "../components/Equalizer";
 import { Backup } from "../components/Backup";
 import { HistorySettings } from "../components/History";
 import { DownloadSettings } from "../components/Downloads";
 import { Blocked, Proxy } from "../components/Network";
 import { Premium } from "../components/Premium";
+import { Spotify } from "../components/Spotify";
 import { LastFm, Scrobbling } from "../components/Scrobbling";
 import { ThemeStudio } from "../components/ThemeStudio";
 import { JamSettings } from "../components/Jam";
@@ -187,6 +189,7 @@ const Group = ({ title }: { title: string }) => (
 );
 
 export default function Settings() {
+  const navigate = useNavigate();
   const { t } = useTranslation();
   const scale = clampScale(useSettings((s) => s.uiScale));
   const info = useQuery({ queryKey: ["appInfo"], queryFn: () => api.appInfo().catch(() => null) });
@@ -297,6 +300,8 @@ export default function Settings() {
       <DownloadSettings />
       <Group title={t("premium.title")} />
       <Premium />
+      <Group title="Spotify" />
+      <Spotify onRead={() => void navigate("/library/import")} />
       <Group title="ListenBrainz" />
       <Scrobbling />
       <Group title="Last.fm" />

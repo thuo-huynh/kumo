@@ -96,7 +96,7 @@ impl<T: Serialize + DeserializeOwned> Store<T> {
 
     pub fn save(&self, account: &T) -> Result<()> {
         if !self.supported() {
-            return Err(AppError::new(Code::Internal, "Scrobbling needs Windows"));
+            return Err(AppError::new(Code::Internal, "Signing in needs Windows"));
         }
         let plain = serde_json::to_vec(account)
             .map_err(|e| AppError::new(Code::Internal, e.to_string()))?;

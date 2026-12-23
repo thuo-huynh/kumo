@@ -47,6 +47,7 @@ pub mod rules;
 pub mod scrobble;
 mod scrobble_commands;
 pub mod settings;
+mod sign_in;
 pub mod smart_lists;
 pub mod song_cache;
 pub mod spoken;
@@ -80,6 +81,7 @@ pub struct AppState {
     pictures: CachedResolver<InnertubeResolver<videos::Pictures>>,
     /// Premium's 256 kbps audio, for a signed-in user who turned it on.
     max: premium::Max,
+    spotify: spotify::account::Account,
     library: LibraryRepo,
     history: history::History,
     settings: SettingsRepo,
@@ -206,10 +208,7 @@ pub fn run() {
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .setup(move |app| {
             backup::record_crashes(data_dir.join("crashes"));
-            // Left behind only if Kumo stopped in the middle of a sign-in.
-            tauri::async_runtime::spawn(premium::commands::remove_profile(
-                premium::commands::profile(&data_dir),
-            ));
+            tauri::async_runtime::spawn(sign_in::sweep(data_dir.clone()));
             let max = premium::Max::new(
                 std::sync::Arc::new(premium::Store::new(
                     data_dir.join("youtube-session.bin"),
@@ -230,6 +229,13 @@ pub fn run() {
                     4,
                 ),
                 max,
+                spotify: spotify::account::Account::new(
+                    scrobble::Store::new(
+                        data_dir.join("spotify-session.bin"),
+                        Box::new(premium::commands::Dpapi),
+                    ),
+                    spotify::account::live()?,
+                ),
                 library: LibraryRepo::open(&data_dir.join("kumo.db"))?,
                 history: Default::default(),
                 settings: SettingsRepo::new(data_dir.join("settings.json")),
@@ -340,7 +346,7 @@ pub fn run() {
                     return;
                 }
                 // Left open it would keep Kumo running without its main window.
-                premium::commands::close_window(window.app_handle());
+                sign_in::close_all(window.app_handle());
                 if window.state::<AppState>().settings.get().close_to_tray {
                     api.prevent_close();
                     desktop::hide(window.app_handle());
@@ -360,8 +366,7 @@ pub fn run() {
         .register_asynchronous_uri_scheme_protocol("kumo-cover", |ctx, request, responder| {
             let app = ctx.app_handle().clone();
             let uri = request.uri().to_string();
-            // Google's sign-in pages get nothing of Kumo's.
-            if ctx.webview_label() == premium::commands::WINDOW {
+            if sign_in::is_page(ctx.webview_label()) {
                 responder.respond(tauri::http::Response::new(Vec::new()));
                 return;
             }

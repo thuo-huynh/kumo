@@ -12,7 +12,6 @@ use crate::engine::media::{FetchError, Part};
 use crate::error::{AppError, Code, Result};
 use crate::files::{self, Audio, OnDisk};
 use crate::origin::{is_spoken, Origin};
-use crate::premium;
 use crate::remote::server;
 use crate::settings::Settings;
 use crate::spoken;
@@ -293,8 +292,7 @@ pub fn respond(
     request: tauri::http::Request<Vec<u8>>,
     responder: tauri::UriSchemeResponder,
 ) {
-    // Google's sign-in pages get nothing of Kumo's.
-    if ctx.webview_label() == premium::commands::WINDOW {
+    if crate::sign_in::is_page(ctx.webview_label()) {
         responder.respond(tauri::http::Response::new(Vec::new()));
         return;
     }

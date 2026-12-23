@@ -61,6 +61,8 @@ pub struct Item {
     pub choice: Option<usize>,
     /// Only in an import of several lists.
     pub places: Vec<Place>,
+    /// Spotify's address of it.
+    pub uri: Option<String>,
 }
 
 impl Item {
@@ -74,6 +76,7 @@ impl Item {
             candidates: vec![track],
             choice: Some(0),
             places: Vec::new(),
+            uri: None,
         }
     }
 }

@@ -11,6 +11,8 @@ pub enum Code {
     InvalidInput,
     /// The message lists the global hotkeys that could not be registered.
     HotkeyTaken,
+    /// The service ended the session: only signing in again helps.
+    SignedOut,
     Internal,
 }
 

@@ -837,5 +837,10 @@ pub fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static 
         crate::premium::commands::premium_status,
         crate::premium::commands::premium_sign_in,
         crate::premium::commands::premium_sign_out,
+        crate::spotify::commands::spotify_status,
+        crate::spotify::commands::spotify_sign_in,
+        crate::spotify::commands::spotify_use_cookie,
+        crate::spotify::commands::spotify_sign_out,
+        crate::spotify::commands::spotify_sync,
     ]
 }

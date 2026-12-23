@@ -30,6 +30,7 @@ import { failureText, isStation, useAskOnAir } from "./lib/stations";
 import "./lib/i18nDownloads";
 import "./lib/i18nSound";
 import "./lib/i18nPremium";
+import "./lib/i18nSpotify";
 import "./lib/i18nRadio";
 import { usePasteLink } from "./lib/usePasteLink";
 import { useShortcuts } from "./lib/useShortcuts";

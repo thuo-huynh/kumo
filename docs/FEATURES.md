@@ -128,6 +128,7 @@ Cột **Kumo** ghi mốc dự kiến:
 
 | Tính năng ShadeTube | Kumo | Ghi chú |
 |---|---|---|
+| Đăng nhập Spotify, đồng bộ liked, playlist, album, artist về Library (#136) | **M4** | |
 | Import Spotify (my_spotify_data.zip: liked, playlist, album, artist) | **M4** | |
 | Import Deezer / Apple Music / TIDAL | **M4** | |
 | Xuất playlist / Liked / album / queue ra M3U8, CSV, XSPF, JSON | **M4** | |
