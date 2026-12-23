@@ -121,7 +121,7 @@ Cột **Kumo** ghi mốc dự kiến:
 | Local files (MP3, FLAC, M4A/ALAC, AAC, WAV, WMA), duyệt theo thư mục, sửa tag & bìa | **M4** | |
 | Podcasts (Apple directory, RSS, subscribe, episode, show notes, tải offline) | **M4** | |
 | Audiobooks (LibriVox, theo ngôn ngữ / thể loại, chapter, nghe tiếp, tải offline) | **M4** | |
-| Chapter & transcript podcast, speaker name, Trim silence, Voice boost | **M4** | |
+| Chapter & transcript podcast, speaker name, Trim silence, Voice boost | **M4** | Feed không có transcript thì lấy phụ đề của cùng tập trên YouTube (ADR-0030) |
 | Internet radio (radio-browser.info, yêu thích, bài đang phát) | **M4** | |
 | Video mode (Now Playing, cửa sổ always-on-top, đồng bộ với audio) | **M4** | |
 | Official music video cho bài audio-only | **M4** | |

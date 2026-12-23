@@ -143,7 +143,9 @@ async fn fetch(app: &AppHandle, origin: &Live, job: &Job, passed: &mut HashSet<S
                 }
             }
             let words = if is_spoken(id) {
-                crate::spoken_commands::texts(&state, id).await.map(drop)
+                crate::spoken_commands::all_texts(&state, id)
+                    .await
+                    .map(drop)
             } else {
                 crate::commands::keep_lyrics(&state, &job.track).await
             };

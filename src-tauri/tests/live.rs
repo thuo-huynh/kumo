@@ -415,3 +415,22 @@ async fn a_spotify_library_is_matched() {
     // The file of the listener's own in it is made up.
     assert!(missing <= 1);
 }
+
+#[tokio::test]
+#[ignore = "needs network access to YouTube"]
+async fn captions_of_a_podcast() {
+    use kumo_lib::spoken::captions::{find, Wanted};
+    // Its feed has no transcript; the length is that in the feed.
+    let wanted = Wanted {
+        title: "753 クリスマスについて話そう！",
+        show: "The Bite size Japanese Podcast",
+        duration_sec: 1553.0,
+    };
+    let found = find(&wanted).await.unwrap().expect("captions");
+    println!("{}: {} lines", found.video_id, found.lines.len());
+    assert!(found.lines.len() > 100);
+    assert!(found
+        .lines
+        .windows(2)
+        .all(|w| w[0].start_sec <= w[1].start_sec));
+}

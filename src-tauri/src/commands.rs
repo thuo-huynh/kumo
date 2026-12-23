@@ -747,6 +747,7 @@ pub fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static 
         crate::spoken_commands::spoken_heard,
         crate::spoken_commands::spoken_set_heard,
         crate::spoken_commands::spoken_details,
+        crate::spoken_commands::spoken_captions,
         crate::spoken_commands::open_link,
         crate::local_commands::local_list,
         crate::local_commands::local_add_folder,

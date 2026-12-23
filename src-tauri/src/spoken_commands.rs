@@ -12,7 +12,8 @@ use crate::origin::is_spoken;
 use crate::playback::Shows;
 use crate::spoken::transcript::{self, Said};
 use crate::spoken::{
-    books, directory, feed, notes, web, Chapter, Found, Heard, Kind, Page, Part, Show,
+    books, captions, directory, feed, notes, web, Chapter, Found, Heard, Kind, Page, Part, Show,
+    Texts,
 };
 use crate::AppState;
 
@@ -153,12 +154,15 @@ pub fn spoken_set_heard(
     )
 }
 
-/// Chapters and transcript, fetched once and then kept.
-pub async fn texts(state: &AppState, id: &str) -> Result<(Vec<Chapter>, Vec<Said>)> {
-    if let Some(kept) = state.library.episode_texts(id)? {
-        return Ok(kept);
-    }
+/// Chapters and transcript as the feed has them, fetched once and then kept.
+async fn texts(state: &AppState, id: &str) -> Result<Texts> {
     let part = state.library.stored_part(id)?;
+    if let Some(kept) = state.library.episode_texts(id)? {
+        // A transcript can come later than its episode.
+        if !kept.said.is_empty() || part.extras.transcripts.is_empty() {
+            return Ok(kept);
+        }
+    }
     let client = web::client()?;
     let mut chapters = part.extras.chapters;
     if let (true, Some(address)) = (chapters.is_empty(), &part.extras.chapters_url) {
@@ -174,8 +178,51 @@ pub async fn texts(state: &AppState, id: &str) -> Result<(Vec<Chapter>, Vec<Said
             break;
         }
     }
-    state.library.keep_episode_texts(id, &chapters, &said)?;
-    Ok((chapters, said))
+    let texts = Texts {
+        chapters,
+        said,
+        captions_of: None,
+    };
+    state.library.keep_episode_texts(id, &texts)?;
+    Ok(texts)
+}
+
+/// Those, and for a podcast without a transcript the captions of the same episode on YouTube.
+/// That it has none is not kept: they are often added days later.
+pub async fn all_texts(state: &AppState, id: &str) -> Result<Texts> {
+    let mut texts = texts(state, id).await?;
+    if !texts.said.is_empty() || !Kind::Podcast.owns(id) {
+        return Ok(texts);
+    }
+    let track = state.library.part(id)?.track;
+    let wanted = captions::Wanted {
+        title: &track.title,
+        show: track.album.as_ref().map_or("", |show| &show.title),
+        duration_sec: f64::from(track.duration_sec),
+    };
+    if let Some(found) = captions::find(&wanted).await? {
+        texts.said = found.lines;
+        texts.captions_of = Some(found.video_id);
+        state.library.keep_episode_texts(id, &texts)?;
+    }
+    Ok(texts)
+}
+
+/// Apart from the details, which should not wait for a search.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Transcript {
+    transcript: Vec<Said>,
+    captions_of: Option<String>,
+}
+
+#[tauri::command]
+pub async fn spoken_captions(state: State<'_, AppState>, id: String) -> Result<Transcript> {
+    let texts = all_texts(&state, &id).await?;
+    Ok(Transcript {
+        transcript: texts.said,
+        captions_of: texts.captions_of,
+    })
 }
 
 #[derive(Serialize)]
@@ -185,23 +232,31 @@ pub struct Details {
     notes: Vec<notes::Line>,
     people: Vec<String>,
     chapters: Vec<Chapter>,
-    transcript: Vec<Said>,
+    #[serde(flatten)]
+    transcript: Transcript,
 }
 
 #[tauri::command]
 pub async fn spoken_details(state: State<'_, AppState>, id: String) -> Result<Details> {
     let part = state.library.stored_part(&id)?;
     // The notes are here even when what they link to cannot be reached.
-    let (chapters, transcript) = texts(&state, &id).await.unwrap_or_else(|e| {
+    let texts = texts(&state, &id).await.unwrap_or_else(|e| {
         tracing::info!("no chapters or transcript: {e}");
-        (part.extras.chapters.clone(), Vec::new())
+        let kept = state.library.episode_texts(&id).ok().flatten();
+        kept.unwrap_or_else(|| Texts {
+            chapters: part.extras.chapters.clone(),
+            ..Texts::default()
+        })
     });
     Ok(Details {
         part: state.library.part(&id)?,
         notes: notes::lines(&part.notes),
         people: part.extras.people,
-        chapters,
-        transcript,
+        chapters: texts.chapters,
+        transcript: Transcript {
+            transcript: texts.said,
+            captions_of: texts.captions_of,
+        },
     })
 }
 

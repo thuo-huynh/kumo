@@ -7,8 +7,9 @@ import CheckIcon from "../assets/icons/check.svg?react";
 import PlayIcon from "../assets/icons/play.svg?react";
 import type { Track } from "../lib/api";
 import { needsNetwork, useDownloads } from "../lib/downloads";
+import { originOf } from "../lib/origin";
 import { currentTrack } from "../lib/queue";
-import { setHeard, showsApi, useHeard, type NotePiece, type Part } from "../lib/shows";
+import { setHeard, showsApi, useHeard, type NotePiece, type Part, type PartDetails, type Transcript } from "../lib/shows";
 import { SPEEDS, speedOf } from "../lib/speed";
 import { usePlayer, useProgress } from "../player/store";
 import { updateSettings, useSettings } from "../stores/settings";
@@ -149,7 +150,12 @@ export function Timed({
   const active = useProgress((s) => (live ? lines.findLastIndex((x) => x.startSec <= s.positionSec + 0.1) : -1));
   const list = useRef<HTMLOListElement>(null);
   useEffect(() => {
-    if (active >= 0) list.current?.children[active]?.scrollIntoView({ block: "nearest" });
+    const line = list.current?.children[active];
+    const box = line?.closest(".overflow-y-auto");
+    if (!line || !box) return;
+    // In the middle, to read what comes next; and only this list, not the page around it.
+    const [at, around] = [line.getBoundingClientRect(), box.getBoundingClientRect()];
+    box.scrollTop += at.top + at.height / 2 - (around.top + around.height / 2);
   }, [active]);
   return (
     <ol ref={list}>
@@ -174,6 +180,59 @@ export function Timed({
         </li>
       ))}
     </ol>
+  );
+}
+
+/** An audiobook has no transcript, and nothing to look for one with. */
+export const mayHaveTranscript = (part: Pick<PartDetails, "transcript">, id: string) =>
+  part.transcript.length > 0 || originOf(id) === "podcast";
+
+/** What is said, from the feed or else from YouTube; looked for only once this is shown. */
+export function TranscriptLines({
+  id,
+  details,
+  seek,
+  live,
+}: {
+  id: string;
+  details: Transcript;
+  seek: (s: number) => void;
+  live?: boolean;
+}) {
+  const { t } = useTranslation();
+  const own = details.transcript.length > 0;
+  const { data, isFetching, isError, refetch } = useQuery({
+    queryKey: ["shows", "captions", id],
+    queryFn: () => showsApi.captions(id),
+    enabled: !own,
+    staleTime: Infinity,
+    retry: false,
+  });
+  const { transcript, captionsOf } = own ? details : (data ?? details);
+  if (transcript.length)
+    return (
+      <>
+        {captionsOf && (
+          <button
+            type="button"
+            className="mb-2 px-3 text-[12px] text-fg-secondary hover:text-fg-primary hover:underline"
+            onClick={() => void showsApi.openLink(`https://www.youtube.com/watch?v=${captionsOf}`)}
+          >
+            {t("shows.fromYouTube")}
+          </button>
+        )}
+        <Timed live={live} seek={seek} lines={transcript.map((s) => ({ startSec: s.startSec, head: s.speaker, text: s.text }))} />
+      </>
+    );
+  return (
+    <div role="status" className="px-3 text-fg-secondary">
+      <p>{t(isFetching ? "shows.finding" : isError ? "shows.transcriptFailed" : "shows.noTranscript")}</p>
+      {isError && !isFetching && (
+        <button type="button" className={`${chip} mt-3`} onClick={() => void refetch()}>
+          {t("state.retry")}
+        </button>
+      )}
+    </div>
   );
 }
 
@@ -246,7 +305,7 @@ export function SpokenPanel({ track }: { track: Track }) {
     staleTime: Infinity,
     retry: false,
   });
-  const has = { chapters: !!data?.chapters.length, transcript: !!data?.transcript.length, notes: true };
+  const has = { chapters: !!data?.chapters.length, transcript: !!data && mayHaveTranscript(data, track.videoId), notes: true };
   const tab = chosen ?? TABS.find((name) => has[name])!;
   const seek = (sec: number) => usePlayer.getState().seek(sec);
   return (
@@ -269,10 +328,7 @@ export function SpokenPanel({ track }: { track: Track }) {
           <Timed seek={seek} lines={data.chapters.map((c) => ({ startSec: c.startSec, text: c.title }))} />
         )}
         {data && tab === "transcript" && (
-          <Timed
-            seek={seek}
-            lines={data.transcript.map((s) => ({ startSec: s.startSec, head: s.speaker, text: s.text }))}
-          />
+          <TranscriptLines id={track.videoId} details={data} seek={seek} />
         )}
         {data && tab === "notes" && (
           <>

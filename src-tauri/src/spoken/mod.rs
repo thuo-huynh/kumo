@@ -3,6 +3,7 @@
 //! starts with `pod:` or `book:` (ADR-0019, ADR-0025).
 
 pub mod books;
+pub mod captions;
 pub mod directory;
 pub mod feed;
 pub mod notes;
@@ -41,6 +42,18 @@ pub const SCHEMA: &str = "
         id TEXT PRIMARY KEY, position_sec REAL NOT NULL, played INTEGER NOT NULL,
         updated_at INTEGER NOT NULL);";
 
+/// Schema step: the video a transcript was taken from, when the feed has none of its own.
+pub const CAPTIONS: &str = "ALTER TABLE episode_texts ADD COLUMN captions_of TEXT;";
+
+/// What goes with the audio of one part, as fetched before.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Texts {
+    pub chapters: Vec<Chapter>,
+    pub said: Vec<Said>,
+    /// The YouTube video whose captions `said` are.
+    pub captions_of: Option<String>,
+}
+
 /// From this place on are the parts their source no longer has.
 const GONE: i64 = 1_000_000;
 const UNSAVED_MS: i64 = 30 * 24 * 60 * 60 * 1000;
@@ -60,6 +73,11 @@ impl Kind {
             Self::Podcast => "pod",
             Self::Book => "book",
         }
+    }
+
+    /// Whether the id is that of a part of this kind.
+    pub fn owns(self, id: &str) -> bool {
+        id.split_once(':').is_some_and(|(p, _)| p == self.prefix())
     }
 
     fn name(self) -> &'static str {
@@ -385,31 +403,35 @@ impl LibraryRepo {
     }
 
     /// Chapters and transcript fetched before.
-    pub fn episode_texts(&self, id: &str) -> Result<Option<(Vec<Chapter>, Vec<Said>)>> {
-        let texts: Option<(String, String)> = self
+    pub fn episode_texts(&self, id: &str) -> Result<Option<Texts>> {
+        let texts: Option<(String, String, Option<String>)> = self
             .db()
             .query_row(
-                "SELECT chapters_json, transcript_json FROM episode_texts WHERE id = ?1",
+                "SELECT chapters_json, transcript_json, captions_of FROM episode_texts
+                 WHERE id = ?1",
                 [id],
-                |r| Ok((r.get(0)?, r.get(1)?)),
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
             )
             .optional()?;
-        Ok(texts.and_then(|(chapters, said)| {
-            Some((
-                serde_json::from_str(&chapters).ok()?,
-                serde_json::from_str(&said).ok()?,
-            ))
+        Ok(texts.and_then(|(chapters, said, captions_of)| {
+            Some(Texts {
+                chapters: serde_json::from_str(&chapters).ok()?,
+                said: serde_json::from_str(&said).ok()?,
+                captions_of,
+            })
         }))
     }
 
-    pub fn keep_episode_texts(&self, id: &str, chapters: &[Chapter], said: &[Said]) -> Result<()> {
+    pub fn keep_episode_texts(&self, id: &str, texts: &Texts) -> Result<()> {
         let json = |e: serde_json::Error| AppError::new(Code::Internal, e.to_string());
         self.db().execute(
-            "INSERT OR REPLACE INTO episode_texts VALUES (?1, ?2, ?3)",
+            "INSERT OR REPLACE INTO episode_texts (id, chapters_json, transcript_json, captions_of)
+             VALUES (?1, ?2, ?3, ?4)",
             params![
                 id,
-                serde_json::to_string(chapters).map_err(json)?,
-                serde_json::to_string(said).map_err(json)?
+                serde_json::to_string(&texts.chapters).map_err(json)?,
+                serde_json::to_string(&texts.said).map_err(json)?,
+                texts.captions_of
             ],
         )?;
         Ok(())
@@ -536,6 +558,25 @@ mod tests {
         assert!(page.show.saved);
         let titles: Vec<_> = page.parts.iter().map(|p| p.track.title.as_str()).collect();
         assert_eq!(titles, ["Episode 3", "Episode 2"]);
+    }
+
+    #[test]
+    fn texts_are_kept_with_where_they_are_from() {
+        let (_dir, repo) = repo();
+        let shown = show(vec![episode("1", 1)]);
+        let id = repo.keep_show(Kind::Podcast, FEED, &shown).unwrap();
+        let id = &repo.show(&id).unwrap().parts[0].track.video_id;
+        assert_eq!(repo.episode_texts(id).unwrap(), None);
+        let mut texts = Texts::default();
+        repo.keep_episode_texts(id, &texts).unwrap();
+        texts.said.push(Said {
+            start_sec: 1.5,
+            speaker: None,
+            text: "Good evening".into(),
+        });
+        texts.captions_of = Some("video".into());
+        repo.keep_episode_texts(id, &texts).unwrap();
+        assert_eq!(repo.episode_texts(id).unwrap(), Some(texts));
     }
 
     #[test]
