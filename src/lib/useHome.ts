@@ -89,7 +89,7 @@ export function useHome() {
   const quick = promote(shelves, "track", layout);
   const albums = promote(shelves, "album", layout);
   const daylist = lists.find((l) => l.id === "daylist");
-  const [dayKey, shortcutsKey, quickKey, albumsKey, goingKey, pinnedKey] = SECTIONS;
+  const [shortcutsKey, dayKey, quickKey, albumsKey, goingKey, pinnedKey] = SECTIONS;
   const sections: Section[] = [];
   if (daylist) sections.push({ key: dayKey, name: t("homePage.daylist"), kind: "daylist", list: daylist });
   if (shortcuts.length) sections.push({ key: shortcutsKey, name: t("homePage.shortcuts"), kind: "shortcuts", items: shortcuts });

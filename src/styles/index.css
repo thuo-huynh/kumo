@@ -121,9 +121,22 @@
     outline-offset: 2px;
   }
 
-  * {
-    scrollbar-width: thin;
-    scrollbar-color: var(--k-hairline-strong) transparent;
+  /* Thin and without arrows. Setting scrollbar-width or scrollbar-color would bring Windows' own back. */
+  ::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+  ::-webkit-scrollbar-track,
+  ::-webkit-scrollbar-corner {
+    background: transparent;
+  }
+  ::-webkit-scrollbar-thumb {
+    border: 3px solid transparent;
+    border-radius: 5px;
+    background: var(--k-hairline-default) content-box;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: var(--k-fg-tertiary) content-box;
   }
 }
 

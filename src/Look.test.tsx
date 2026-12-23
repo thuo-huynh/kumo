@@ -25,8 +25,10 @@ const track = (id: string): Track => ({ videoId: id, title: `Song ${id}`, artist
 const list = (id: string, isLiked = false, trackCount = 2): Playlist => ({ id, name: `List ${id}`, isLiked, trackCount });
 const album = (id: string): AlbumSummary => ({ browseId: `MPRE${id}`, title: `Album ${id}`, artists: ["Artist"], kind: "album" });
 
+let replies: Record<string, unknown>;
+
 beforeEach(async () => {
-  const replies: Record<string, unknown> = {
+  replies = {
     catalog_home: [],
     library_liked_list: [],
     library_playlists_list: [list("1"), list("liked", true)],
@@ -118,6 +120,15 @@ describe("the top of Home", () => {
     expect((await within(quick).findAllByRole("link")).map((a) => a.getAttribute("href"))).toEqual(["/liked", "/library/playlist/1", "/album/MPRE1"]);
     fireEvent.click(within(quick).getByRole("button", { name: "Play List 1" }));
     await vi.waitFor(() => expect(usePlayer.getState().queue.items.map((i) => i.videoId)).toEqual(["x", "y"]));
+  });
+
+  it("plays an Album from its card without opening it", async () => {
+    replies.catalog_home = [{ title: "New", items: [{ type: "album", ...album("9") }] }];
+    replies.catalog_album = { album: album("9"), tracks: [track("n")] };
+    open();
+    fireEvent.click(await screen.findByRole("button", { name: "Play Album 9" }));
+    await vi.waitFor(() => expect(usePlayer.getState().queue.items.map((i) => i.videoId)).toEqual(["n"]));
+    expect(screen.getByRole("link", { name: /Album 9/ })).toHaveAttribute("href", "/album/MPRE9");
   });
 
   it("names the hours as the Daylist does", () => {

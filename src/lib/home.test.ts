@@ -5,7 +5,7 @@ import { arrange, EMPTY_HOME, isHidden, moveShelf, promote, SECTIONS, toggleHidd
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: async () => null, isTauri: () => false }));
 
-const [daylist, , quick, albums, going] = SECTIONS;
+const [, daylist, quick, albums, going] = SECTIONS;
 const home = () => useSettings.getState().home ?? EMPTY_HOME;
 const shelf = (title: string, type: "track" | "album"): HomeShelf => ({
   title,
