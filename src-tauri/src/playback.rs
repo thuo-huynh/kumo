@@ -11,7 +11,7 @@ use crate::downloads;
 use crate::engine::media::{FetchError, Part};
 use crate::error::{AppError, Code, Result};
 use crate::files::{self, Audio, OnDisk};
-use crate::origin::{is_youtube, Origin};
+use crate::origin::Origin;
 use crate::premium;
 use crate::remote::server;
 use crate::settings::Settings;
@@ -123,13 +123,16 @@ pub async fn resolve(state: &AppState, id: &str, fresh: bool) -> Result<StreamIn
         }
         return Ok(stream);
     }
-    if !is_youtube(id) {
-        return Err(AppError::new(
-            Code::NotFound,
-            "Nothing can play this Track yet",
-        ));
-    }
-    let source = state.library.source_of(id)?;
+    let source = match Origin::of(id) {
+        Origin::Youtube => state.library.source_of(id)?,
+        Origin::Heard => crate::past::video_for(&state.library, &state.catalog, id).await?,
+        _ => {
+            return Err(AppError::new(
+                Code::NotFound,
+                "Nothing can play this Track yet",
+            ))
+        }
+    };
     // A file that would not play is passed over.
     if let (false, Some(file)) = (fresh, on_disk(state, id, &source)?) {
         return Ok(own(id, file.mime));

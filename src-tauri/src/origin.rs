@@ -10,6 +10,8 @@ pub enum Origin {
     Podcast,
     Audiobook,
     Radio,
+    /// A song an imported history names; which video plays it is found when it is played.
+    Heard,
 }
 
 impl Origin {
@@ -19,6 +21,7 @@ impl Origin {
             Some(("pod", _)) => Self::Podcast,
             Some(("book", _)) => Self::Audiobook,
             Some(("radio", _)) => Self::Radio,
+            Some(("heard", _)) => Self::Heard,
             _ => Self::Youtube,
         }
     }

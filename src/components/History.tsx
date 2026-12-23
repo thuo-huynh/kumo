@@ -45,6 +45,33 @@ function midnight(date: string, days = 0) {
   return new Date(year, month - 1, day + days).getTime();
 }
 
+function ImportHistory() {
+  const { t } = useTranslation();
+  const [busy, setBusy] = useState(false);
+  const bringIn = async () => {
+    setBusy(true);
+    try {
+      const done = await dataApi.importHistory();
+      if (done) {
+        window.dispatchEvent(new Event(HISTORY_CHANGED));
+        toast(t("history.imported", done));
+        if (done.skipped.length > 0) toast(t("history.importSkipped", { files: done.skipped.slice(0, 5).join(", ") }));
+      }
+    } catch (error) {
+      toast(t(`error.${toApiError(error).code}`), "error");
+    }
+    setBusy(false);
+  };
+  return (
+    <div className="mt-4">
+      <button type="button" className={secondaryButton} disabled={busy} onClick={() => void bringIn()}>
+        {t(busy ? "history.importing" : "history.import")}
+      </button>
+      <p className="mt-1 max-w-xl text-[13px] text-fg-tertiary">{t("history.importHint")}</p>
+    </div>
+  );
+}
+
 export function HistorySettings() {
   const { t } = useTranslation();
   const { on, set } = usePrivateSession();
@@ -88,13 +115,19 @@ export function HistorySettings() {
       <div className="mt-3 flex flex-wrap items-center gap-3">
         {date(t("history.from"), from, setFrom)}
         {date(t("history.to"), to, setTo)}
-        <button type="button" className={secondaryButton} disabled={!from || !to || from > to} onClick={() => setAsking("range")}>
+        <button
+          type="button"
+          className={secondaryButton}
+          disabled={!from || !to || from > to}
+          onClick={() => setAsking("range")}
+        >
           {t("history.deleteRange")}
         </button>
       </div>
       <button type="button" className={`mt-3 ${secondaryButton}`} onClick={() => setAsking("all")}>
         {t("history.deleteAll")}
       </button>
+      <ImportHistory />
       <AlertDialog.Root open={asking !== null} onOpenChange={(open) => !open && setAsking(null)}>
         <AlertDialog.Portal>
           <AlertDialog.Overlay className={dialogOverlay} />
@@ -102,7 +135,9 @@ export function HistorySettings() {
             <AlertDialog.Title className="font-display text-[18px] font-bold">
               {asking === "range" ? t("history.confirmRange", { from, to }) : t("history.confirmAll")}
             </AlertDialog.Title>
-            <AlertDialog.Description className="mt-2 text-fg-secondary">{t("library.deleteBody")}</AlertDialog.Description>
+            <AlertDialog.Description className="mt-2 text-fg-secondary">
+              {t("library.deleteBody")}
+            </AlertDialog.Description>
             <div className="mt-4 flex justify-end gap-2">
               <AlertDialog.Cancel className={secondaryButton}>{t("library.cancel")}</AlertDialog.Cancel>
               <AlertDialog.Action className={primaryButton} onClick={() => void clear()}>

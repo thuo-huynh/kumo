@@ -30,6 +30,7 @@ pub mod model;
 pub mod netease;
 pub mod origin;
 pub mod output;
+mod past;
 mod playback;
 pub mod premium;
 pub mod profile;

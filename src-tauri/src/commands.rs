@@ -736,6 +736,7 @@ pub fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static 
         crate::system_media::media_controls,
         crate::data_commands::history_record,
         crate::data_commands::history_clear,
+        crate::data_commands::history_import,
         crate::data_commands::history_private_get,
         crate::data_commands::history_private_set,
         crate::data_commands::queues_load,

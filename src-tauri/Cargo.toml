@@ -60,6 +60,7 @@ roxmltree = "0.21.3"
 lindera = { version = "7.4.2", default-features = false, features = ["embed-ipadic"] }
 lofty = "0.26"
 notify = "8"
+zip = { version = "9", default-features = false, features = ["deflate"] }
 
 # The native engine's DSP runs on a real-time thread; unoptimised it can barely keep up.
 [profile.dev.package.kumo]

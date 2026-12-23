@@ -103,7 +103,7 @@ fn invalid(message: &str) -> AppError {
 }
 
 /// The video a YouTube or YouTube Music address plays.
-fn video_in(address: &str) -> Option<String> {
+pub(crate) fn video_in(address: &str) -> Option<String> {
     let url = url::Url::parse(address.trim()).ok()?;
     let host = url.host_str()?;
     let host = ["www.", "music.", "m."]
@@ -142,7 +142,7 @@ fn item_from_label(label: &str) -> Item {
 }
 
 /// Rows of a comma-separated file; a quoted cell may hold commas, quotes and line breaks.
-fn rows(text: &str) -> Vec<Vec<String>> {
+pub(crate) fn rows(text: &str) -> Vec<Vec<String>> {
     let mut rows = Vec::new();
     let mut row = Vec::new();
     let mut cell = String::new();
@@ -344,7 +344,7 @@ fn plain(value: &str) -> String {
 
 /// How well `track` answers `item`: whether it is surely it, or at least plausibly, and a
 /// score to sort by.
-fn judge(item: &Item, track: &Track) -> (bool, bool, u32) {
+pub(crate) fn judge(item: &Item, track: &Track) -> (bool, bool, u32) {
     let (wanted, found) = (plain(&item.title), plain(&track.title));
     let title = match () {
         _ if wanted.is_empty() => 0,

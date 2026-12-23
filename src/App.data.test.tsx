@@ -64,6 +64,14 @@ describe("Listening history", () => {
     expect(called("history_private_set")).toEqual([{ on: true }, { on: false }]);
   });
 
+  it("brings in a history and says what came of it", async () => {
+    replies.history_import = () => ({ added: 12, known: 3, skipped: ["user.json"] });
+    open("/settings");
+    fireEvent.click(await button("Import listening history"));
+    expect(await screen.findByText("Added 12 listens; 3 were here already.")).toBeInTheDocument();
+    expect(screen.getByText("Not a listening history: user.json")).toBeInTheDocument();
+  });
+
   it("deletes all of the history, or a range of days, after asking", async () => {
     open("/settings");
     fireEvent.click(await button("Delete all history"));

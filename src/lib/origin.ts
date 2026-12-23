@@ -1,7 +1,13 @@
 /** Where a Track comes from, told by its id (ADR-0019). Mirrors `src-tauri/src/origin.rs`. */
-export type Origin = "youtube" | "local" | "podcast" | "audiobook" | "radio";
+export type Origin = "youtube" | "local" | "podcast" | "audiobook" | "radio" | "heard";
 
-const PREFIXES: Record<string, Origin> = { local: "local", pod: "podcast", book: "audiobook", radio: "radio" };
+const PREFIXES: Record<string, Origin> = {
+  local: "local",
+  pod: "podcast",
+  book: "audiobook",
+  radio: "radio",
+  heard: "heard",
+};
 
 export function originOf(id: string): Origin {
   const colon = id.indexOf(":");

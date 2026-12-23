@@ -71,6 +71,8 @@ export const dataApi = {
       () => void window.dispatchEvent(new Event(HISTORY_CHANGED)),
       () => {},
     ),
+  /** Null when no file was picked. */
+  importHistory: () => call<{ added: number; known: number; skipped: string[] } | null>("history_import"),
   clearHistory: (from: number | null, to: number | null) => call<void>("history_clear", { from, to }),
   privateSession: () => call<boolean>("history_private_get").then((on) => on === true),
   setPrivateSession: (on: boolean) => call<void>("history_private_set", { on }),
