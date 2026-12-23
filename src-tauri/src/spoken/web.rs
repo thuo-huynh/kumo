@@ -27,8 +27,12 @@ pub fn client() -> Result<Client> {
 }
 
 pub async fn text(client: &Client, address: &str) -> Result<String> {
+    body(client.get(address)).await
+}
+
+pub async fn body(request: reqwest::RequestBuilder) -> Result<String> {
     let network = |e: reqwest::Error| AppError::new(Code::Network, e.without_url().to_string());
-    let mut response = client.get(address).send().await.map_err(network)?;
+    let mut response = request.send().await.map_err(network)?;
     if response.status().is_client_error() {
         let message = format!("The server answered {}", response.status());
         return Err(AppError::new(Code::NotFound, message));

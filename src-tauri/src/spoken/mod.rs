@@ -443,7 +443,8 @@ impl LibraryRepo {
     pub fn knows_cover(&self, url: &str) -> Result<bool> {
         Ok(self.db().query_row(
             "SELECT EXISTS (SELECT 1 FROM shows WHERE cover = ?1)
-                 OR EXISTS (SELECT 1 FROM episodes WHERE cover = ?1)",
+                 OR EXISTS (SELECT 1 FROM episodes WHERE cover = ?1)
+                 OR EXISTS (SELECT 1 FROM stations WHERE cover = ?1)",
             [url],
             |r| r.get(0),
         )?)

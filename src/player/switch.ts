@@ -1,5 +1,5 @@
 import type { Transition } from "../lib/api";
-import { isOwn, needsNative, type AudioEngine, type EngineEvent, type EngineHandler } from "./engine";
+import { isLive, isOwn, needsNative, type AudioEngine, type EngineEvent, type EngineHandler } from "./engine";
 
 export type EngineKind = "webview" | "native";
 
@@ -59,10 +59,15 @@ export class SwitchableEngine implements AudioEngine {
     for (const handler of this.handlers.get(event) ?? []) handler(url);
   }
 
+  /** The engine for `url`: the chosen one, unless only the other can play it. */
+  private fit(url: string): EngineKind {
+    return needsNative(url) ? "native" : isLive(url) ? "webview" : this.chosen;
+  }
+
   select(kind: EngineKind) {
     if (kind === this.chosen) return;
     this.chosen = kind;
-    this.change(needsNative(this.url) ? "native" : kind);
+    this.change(this.fit(this.url));
   }
 
   private change(kind: EngineKind) {
@@ -88,7 +93,7 @@ export class SwitchableEngine implements AudioEngine {
   }
 
   load(url: string) {
-    const kind = needsNative(url) ? "native" : this.chosen;
+    const kind = this.fit(url);
     if (kind !== this.kind) {
       const old = this.engines.get(this.kind);
       if (this.prepared) old?.prepare?.(null);
@@ -106,8 +111,8 @@ export class SwitchableEngine implements AudioEngine {
   }
 
   prepare(url: string | null, transition?: Transition): void {
-    // Standing in for the WebView, the native engine only carries on into what needs it.
-    if (url !== null && this.kind !== this.chosen && !needsNative(url)) return this.prepare(null);
+    // An engine only carries on into what it is meant to play.
+    if (url !== null && this.kind !== this.fit(url)) return this.prepare(null);
     this.prepared = url === null ? null : { url, transition };
     this.engines.get(this.kind)?.prepare?.(url, transition);
   }

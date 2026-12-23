@@ -20,6 +20,9 @@ export const isOwn = (url: string) => /^(kumo-audio:|http:\/\/kumo-audio\.localh
 /** Audio in a format the WebView has no decoder for; Rust says so in the address. */
 export const needsNative = (url: string) => isOwn(url) && url.endsWith("?native");
 
+/** A Station: it never ends, and only the WebView plays it. Rust says so in the address. */
+export const isLive = (url: string) => url.endsWith("#live");
+
 export interface AudioEngine {
   load(url: string): void;
   play(): Promise<void>;

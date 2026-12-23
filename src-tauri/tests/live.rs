@@ -327,9 +327,7 @@ async fn shows_from_apple_and_librivox() {
     let podcasts = directory::parse(&page);
     println!("{:?}", podcasts.first());
     assert!(podcasts.len() > 5);
-    let address = books::search_address("", 0, 2, 1);
-    let page = web::text(&client, &address).await.unwrap();
-    let found = books::parse_search(&page).unwrap();
+    let found = books::search(&client, "", 0, 2, 1).await.unwrap();
     println!("{:?}", found.first());
     let source = &found.first().expect("a French book").source;
     let page = web::text(&client, source).await.unwrap();
@@ -338,4 +336,23 @@ async fn shows_from_apple_and_librivox() {
         .await
         .unwrap();
     assert!(books::parse_book(&book).is_ok());
+}
+
+#[tokio::test]
+#[ignore = "needs network access to radio-browser.info"]
+async fn stations_from_the_directory() {
+    use kumo_lib::{spoken::web, stations};
+    let client = web::client().unwrap();
+    let found = stations::search(&client, "jazz", "", "", 0).await.unwrap();
+    println!("{} {:?}", found.len(), found.first());
+    assert!(found.len() > 10);
+    let again = stations::look_up(&client, &found[0].id).await.unwrap();
+    assert_eq!(again.name, found[0].name);
+    let countries = stations::countries(&client).await.unwrap();
+    assert!(countries.iter().any(|c| c.code == "VN"));
+    // Stations are on hosts of their own, so this only says what came of it.
+    for station in found.iter().take(5) {
+        let on_air = stations::on_air(&client, &station.url).await;
+        println!("{}: {on_air:?}", station.name);
+    }
 }

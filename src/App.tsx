@@ -19,12 +19,14 @@ import { TagEditor } from "./components/TagEditor";
 import { Welcome } from "./components/Welcome";
 import { Skeleton } from "./components/PageState";
 import { useAccentFromCover } from "./lib/accent";
-import i18n from "./lib/i18n";
+import "./lib/i18n";
+import { currentTrack } from "./lib/queue";
 import "./lib/i18nCast";
 import "./lib/i18nContent";
 import "./lib/i18nData";
 import "./lib/i18nLocal";
 import "./lib/i18nShows";
+import { failureText, isStation, useAskOnAir } from "./lib/stations";
 import "./lib/i18nDownloads";
 import "./lib/i18nSound";
 import "./lib/i18nPremium";
@@ -65,10 +67,15 @@ export function Shell() {
   useMiniWindow();
   useQueueStorage();
   useSoundSettings();
+  useAskOnAir(
+    usePlayer((s) => {
+      const id = currentTrack(s.queue)?.videoId;
+      return s.status === "playing" && isStation(id) ? id! : null;
+    }),
+  );
   const playbackError = usePlayer((s) => (s.status === "error" ? s.error : null));
   useEffect(() => {
-    // Not `t`: it changes with the language, which would repeat the toast.
-    if (playbackError) toast(i18n.t(`error.${playbackError.code}`), "error");
+    if (playbackError) toast(failureText(playbackError, currentTrack(usePlayer.getState().queue)), "error");
   }, [playbackError]);
   return (
     <div className="relative flex h-full flex-col bg-bg-base">
@@ -125,6 +132,7 @@ export const routes: RouteObject[] = [
       { path: "album/:browseId", lazy: page(() => import("./pages/Album")) },
       { path: "artist/:channelId", lazy: page(() => import("./pages/Artist")) },
       { path: "playlist/:playlistId", lazy: page(() => import("./pages/CatalogPlaylist")) },
+      { path: "stations", lazy: page(() => import("./pages/Stations")) },
       { path: "podcasts", lazy: page(() => import("./pages/Podcasts")) },
       { path: "audiobooks", lazy: page(() => import("./pages/Audiobooks")) },
       { path: "local", lazy: page(() => import("./pages/Local")) },

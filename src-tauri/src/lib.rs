@@ -50,6 +50,8 @@ pub mod song_cache;
 pub mod spoken;
 mod spoken_commands;
 pub mod sponsor;
+mod station_commands;
+pub mod stations;
 pub mod stats;
 pub mod stream;
 mod system_media;

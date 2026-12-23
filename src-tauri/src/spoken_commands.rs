@@ -47,12 +47,9 @@ pub async fn spoken_books(
     language: u32,
     page: u32,
 ) -> Result<Vec<Found>> {
-    let address = books::search_address(query.trim(), genre, language, page.max(1));
-    let answer = web::text(&app.state::<Shows>().web, &address).await?;
-    Ok(shown(
-        &app.state::<AppState>(),
-        books::parse_search(&answer)?,
-    ))
+    let client = &app.state::<Shows>().web;
+    let found = books::search(client, query.trim(), genre, language, page.max(1)).await?;
+    Ok(shown(&app.state::<AppState>(), found))
 }
 
 async fn fetch(app: &AppHandle, kind: Kind, source: &str) -> Result<String> {

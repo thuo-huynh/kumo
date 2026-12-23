@@ -44,6 +44,7 @@ function Palette() {
     ["/library", "nav.library"],
     ["/liked", "library.liked"],
     ["/local", "local.title"],
+    ["/stations", "stations.title"],
     ["/podcasts", "shows.podcasts"],
     ["/audiobooks", "shows.books"],
     ["/settings", "nav.settings"],

@@ -16,6 +16,7 @@ use crate::premium;
 use crate::remote::server;
 use crate::settings::Settings;
 use crate::spoken;
+use crate::stations;
 use crate::stream::{MaxState, StreamInfo};
 use crate::AppState;
 
@@ -89,9 +90,10 @@ fn on_disk(state: &AppState, id: &str, source: &str) -> Result<Option<OnDisk>> {
     state.library.cached_song(source)
 }
 
-/// Podcasts and audiobooks as they are fetched while playing.
+/// Podcasts, audiobooks and Stations as they are fetched while playing.
 pub struct Shows {
     pub web: reqwest::Client,
+    pub tuned: stations::Tuned,
     /// The last few heard, so that the way to each is found only once.
     open: Mutex<Vec<(String, Arc<spoken::web::Remote>)>>,
 }
@@ -103,6 +105,7 @@ impl Shows {
     pub fn new() -> Result<Self> {
         Ok(Self {
             web: spoken::web::client()?,
+            tuned: Default::default(),
             open: Mutex::default(),
         })
     }
@@ -170,7 +173,7 @@ pub async fn cover(state: &AppState, url: &str, size: u32) -> Result<Vec<u8>> {
 }
 
 /// The one place an id becomes a stream (ADR-0019). `fresh` when the last one failed.
-pub async fn resolve(state: &AppState, id: &str, fresh: bool) -> Result<StreamInfo> {
+pub async fn resolve(state: &AppState, shows: &Shows, id: &str, fresh: bool) -> Result<StreamInfo> {
     if Origin::of(id) == Origin::Local {
         let file = state
             .library
@@ -193,12 +196,7 @@ pub async fn resolve(state: &AppState, id: &str, fresh: bool) -> Result<StreamIn
     let source = match Origin::of(id) {
         Origin::Youtube => state.library.source_of(id)?,
         Origin::Heard => crate::past::video_for(&state.library, &state.catalog, id).await?,
-        _ => {
-            return Err(AppError::new(
-                Code::NotFound,
-                "Nothing can play this Track yet",
-            ))
-        }
+        _ => return tune(state, shows, id).await,
     };
     // A file that would not play is passed over.
     if let (false, Some(file)) = (fresh, on_disk(state, id, &source)?) {
@@ -216,6 +214,24 @@ pub async fn resolve(state: &AppState, id: &str, fresh: bool) -> Result<StreamIn
     Ok(StreamInfo {
         url: files::url(id),
         ..stream
+    })
+}
+
+/// The address of a Station, which the WebView plays by itself.
+async fn tune(state: &AppState, shows: &Shows, id: &str) -> Result<StreamInfo> {
+    let station = match stations::look_up(&shows.web, id).await {
+        Ok(station) => station,
+        // The directory may be away while the Station is not.
+        Err(e) => state.library.station(id)?.ok_or(e)?,
+    };
+    shows.tuned.set(id, &station.url);
+    let (web, id) = (shows.web.clone(), id.to_string());
+    tauri::async_runtime::spawn(async move { stations::count(&web, &id).await });
+    Ok(StreamInfo {
+        url: station.url + stations::LIVE,
+        mime_type: format!("audio/{}", station.codec.to_lowercase()),
+        bitrate: Some(u64::from(station.bitrate) * 1000).filter(|b| *b > 0),
+        max: None,
     })
 }
 

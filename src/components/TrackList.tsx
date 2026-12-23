@@ -5,6 +5,7 @@ import { toApiError, type Track } from "../lib/api";
 import { isMusic, isYoutube, originOf } from "../lib/origin";
 import { canDownload, downloadsApi, needsNetwork, useDownloads } from "../lib/downloads";
 import { addBlock, artistKey } from "../lib/blocks";
+import { isStation } from "../lib/stations";
 import { useLiked, useToggleLiked } from "../lib/queries";
 import { dragTrack } from "../lib/dnd";
 import { currentTrack } from "../lib/queue";
@@ -83,9 +84,11 @@ export function TrackMenu({ track }: { track: Track }) {
               {t("radio.start")}
             </DropdownMenu.Item>
           )}
-          <DropdownMenu.Item className={menuItem} onSelect={() => useUi.setState({ addingTrack: track })}>
-            {t("track.addToPlaylist")}
-          </DropdownMenu.Item>
+          {!isStation(track.videoId) && (
+            <DropdownMenu.Item className={menuItem} onSelect={() => useUi.setState({ addingTrack: track })}>
+              {t("track.addToPlaylist")}
+            </DropdownMenu.Item>
+          )}
           {isMusic(track.videoId) && (
             <DropdownMenu.Item className={menuItem} onSelect={() => toggle.mutate(track)}>
               {t(liked ? "track.unlike" : "track.like")}

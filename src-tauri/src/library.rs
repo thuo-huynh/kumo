@@ -235,6 +235,7 @@ const MIGRATIONS: &[&str] = &[
     crate::downloads::SCHEMA,
     crate::local::SCHEMA,
     crate::spoken::SCHEMA,
+    crate::stations::SCHEMA,
 ];
 
 /// A database as an older Kumo left it, with only the first `steps` of the schema.
@@ -581,6 +582,7 @@ impl LibraryRepo {
                 "shows",
                 "episodes",
                 "heard_until",
+                "stations",
             ];
             for table in TABLES.iter().rev().filter(|t| held(t)) {
                 tx.execute(&format!("DELETE FROM main.{table}"), [])?;

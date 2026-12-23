@@ -102,11 +102,12 @@ async fn catalog_playlist(
 #[tauri::command]
 async fn stream_resolve(
     state: State<'_, AppState>,
+    shows: State<'_, crate::playback::Shows>,
     video_id: String,
     fresh: Option<bool>,
 ) -> Result<StreamInfo> {
     let id = required(&video_id, "videoId")?;
-    let result = crate::playback::resolve(&state, id, fresh.unwrap_or(false)).await;
+    let result = crate::playback::resolve(&state, &shows, id, fresh.unwrap_or(false)).await;
     if let Err(error) = &result {
         tracing::warn!(video_id = id, "playback failed: {error:?}");
     }
@@ -673,6 +674,11 @@ pub fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static 
         icon_accent,
         accent_from_cover,
         lyrics_get,
+        crate::station_commands::station_search,
+        crate::station_commands::station_countries,
+        crate::station_commands::station_favourites,
+        crate::station_commands::station_save,
+        crate::station_commands::station_on_air,
         crate::spoken_commands::spoken_search,
         crate::spoken_commands::spoken_books,
         crate::spoken_commands::spoken_open,

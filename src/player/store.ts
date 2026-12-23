@@ -16,6 +16,7 @@ export { singleQueue };
 import { OutputEngine } from "./outputs";
 import { isMusic, isYoutube } from "../lib/origin";
 import { isSpoken, resumeAt } from "../lib/shows";
+import { isStation } from "../lib/stations";
 import { createBookmark } from "./spoken";
 import { radioApi } from "../lib/radio";
 import { useJam } from "./jamState";
@@ -129,6 +130,8 @@ export function createPlayer(
       parked = false;
       // From the beginning means from where it was left, for what is remembered.
       if (track && !at && !fresh) at = bookmark?.startOf(track) ?? 0;
+      // A Station is always heard as it is now.
+      if (onStation()) at = 0;
       startAt = at;
       engine.pause();
       set({ stream: null });
@@ -161,6 +164,8 @@ export function createPlayer(
         void load(false, { onward });
       }
     };
+
+    const onStation = () => isStation(q.currentTrack(get().queue)?.videoId);
 
     /** Shows the current Track stopped at `at`, without fetching anything. */
     const park = (at: number) => {
@@ -371,6 +376,7 @@ export function createPlayer(
     );
     engine.on("ended", () => {
       if (!loaded) return;
+      if (onStation()) return fail({ code: "stream", message: "The station stopped sending" });
       listen.end(true);
       heardOut();
       const { queue } = get();
@@ -445,6 +451,8 @@ export function createPlayer(
         const { status } = get();
         if (status === "playing" || (status === "loading" && wantPlay)) {
           wantPlay = false;
+          // Stopped and not paused: it goes on without us.
+          if (onStation()) return park(0);
           engine.pause();
           set({ status: "paused" });
         } else if (status === "paused") {
@@ -461,6 +469,7 @@ export function createPlayer(
         }
       },
       seek(sec) {
+        if (onStation()) return;
         if (parked) return useProgress.setState({ positionSec: sec });
         if (!loaded) return;
         engine.seek(sec);
@@ -558,8 +567,10 @@ export const output = new OutputEngine(engine);
 /** A Jam guest plays at the host's speed, not its own. */
 const applySpeed = () => {
   const { playbackSpeed, spokenSpeed } = useSettings.getState();
-  const spoken = isSpoken(q.currentTrack(usePlayer.getState().queue)?.videoId ?? "");
-  const speed = useJam.getState().speed ?? speedOf(spoken ? spokenSpeed : playbackSpeed);
+  const id = q.currentTrack(usePlayer.getState().queue)?.videoId ?? "";
+  // What is sent now cannot be heard faster than it comes.
+  const own = isStation(id) ? 1 : speedOf(isSpoken(id) ? spokenSpeed : playbackSpeed);
+  const speed = useJam.getState().speed ?? own;
   useSpeed.setState({ speed });
   output.setSpeed(speed);
 };

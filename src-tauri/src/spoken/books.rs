@@ -11,13 +11,26 @@ use crate::error::{AppError, Code, Result};
 const SITE: &str = "https://librivox.org/";
 
 /// `genre` and `language` are the site's own numbers; 0 is any.
-pub fn search_address(query: &str, genre: u32, language: u32, page: u32) -> String {
+fn search_address(query: &str, genre: u32, language: u32, page: u32) -> String {
     let query = url::form_urlencoded::byte_serialize(query.as_bytes()).collect::<String>();
     format!(
         "{SITE}advanced_search?title={query}&author=&reader=&keywords=&genre_id={genre}\
          &status=complete&project_type=either&recorded_language={language}\
          &sort_order=catalog_date&search_page={page}&search_form=advanced"
     )
+}
+
+pub async fn search(
+    client: &reqwest::Client,
+    query: &str,
+    genre: u32,
+    language: u32,
+    page: u32,
+) -> Result<Vec<Found>> {
+    let request = client.get(search_address(query, genre, language, page));
+    // Without this the site sends an empty page.
+    let answer = super::web::body(request.header("X-Requested-With", "XMLHttpRequest")).await?;
+    parse_search(&answer)
 }
 
 fn between<'a>(text: &'a str, open: &str, close: &str) -> Option<&'a str> {
@@ -41,7 +54,7 @@ fn bare(html: &str) -> String {
 }
 
 /// The answer to `search_address`. A part of a collection leads to the collection.
-pub fn parse_search(json: &str) -> Result<Vec<Found>> {
+fn parse_search(json: &str) -> Result<Vec<Found>> {
     let value: Value =
         serde_json::from_str(json).map_err(|e| AppError::new(Code::Parse, e.to_string()))?;
     let html = value["results"].as_str().unwrap_or_default();

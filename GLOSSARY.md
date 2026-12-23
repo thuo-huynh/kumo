@@ -144,7 +144,7 @@ _Avoid_: Karaoke (đó là cách hiển thị Synced lyrics toàn màn hình)
 
 **Radio**:
 Danh sách Track tương tự một hạt giống (Track, Artist, Album, thể loại hay mood), lấy từ Catalog, bỏ thứ bị chặn và xếp theo gu nghe trên máy.
-_Avoid_: Station, mix
+_Avoid_: Mix, đài (đó là Station)
 
 **Autoplay**:
 Thêm Radio của Track cuối vào Queue khi sắp hết, lúc Repeat tắt; tắt được trong Settings.
@@ -176,7 +176,11 @@ _Avoid_: Quick search, launcher
 Bộ màu và phong cách giao diện: dark, light hoặc system (theo Windows).
 _Avoid_: Chế độ tối, skin, palette
 
-### Podcast và sách nói
+### Đài, podcast và sách nói
+
+**Station** (Đài):
+Đài radio phát trực tiếp trên internet. Không có điểm cuối, không tua, không tải, không tính lượt nghe; bấm phát lại là nghe từ hiện tại.
+_Avoid_: Radio (đó là danh sách Track Kumo tự ghép), channel, stream
 
 **Show**:
 Một podcast hoặc một audiobook: thứ có trang riêng và gồm nhiều phần. Theo dõi podcast (subscribe) hay thêm sách vào tủ đều là giữ Show đó.
