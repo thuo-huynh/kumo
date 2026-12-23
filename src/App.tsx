@@ -2,6 +2,7 @@ import { MotionConfig } from "motion/react";
 import { Tooltip } from "radix-ui";
 import { useEffect } from "react";
 import { createHashRouter, Navigate, Outlet, useLocation, type RouteObject } from "react-router";
+import { EdgeLight } from "./components/EdgeLight";
 import { CastBanner } from "./components/Cast";
 import { AddToPlaylistDialog } from "./components/dialogs";
 import { CommandPalette } from "./components/CommandPalette";
@@ -41,22 +42,7 @@ import { useShortcuts } from "./lib/useShortcuts";
 import { useQueueStorage } from "./player/persist";
 import { useSoundSettings } from "./player/sound";
 import { usePlayer } from "./player/store";
-import { useSettings } from "./stores/settings";
 import { toast, useUi } from "./stores/ui";
-
-/** Around the window while music plays, for those who turned it on. It stands still (ADR-0004). */
-function EdgeLight() {
-  const on = useSettings((s) => s.edgeLight);
-  const playing = usePlayer((s) => s.status === "playing");
-  if (!on || !playing) return null;
-  return (
-    <div
-      aria-hidden
-      data-testid="edge-light"
-      className="pointer-events-none fixed inset-0 z-60 border-2 border-accent shadow-[inset_0_0_26px_color-mix(in_srgb,var(--k-accent-base)_45%,transparent)]"
-    />
-  );
-}
 
 function JamOverlay() {
   return <JamDialog open={useUi((s) => s.jam)} onClose={() => useUi.setState({ jam: false })} />;
@@ -112,7 +98,7 @@ export function Shell() {
       <CommandPalette />
       <Welcome />
       <PrivateBadge />
-      <EdgeLight />
+      {!mini && <EdgeLight />}
       <Toaster />
     </div>
   );

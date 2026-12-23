@@ -14,7 +14,7 @@ export interface HomeLayout {
 export const EMPTY_HOME: HomeLayout = { hidden: [], order: [], pins: [] };
 
 /** Kumo's own sections, in the order they start in. The other shelves come after them. */
-export const SECTIONS = ["daylist", "quick", "albums", "continue", "pinned", "upcoming"].map((name) => `kumo:${name}`);
+export const SECTIONS = ["shortcuts", "daylist", "quick", "albums", "continue", "pinned", "upcoming"].map((name) => `kumo:${name}`);
 /** Off until asked for: it sends the names of Followed artists out. */
 export const UPCOMING = "kumo:upcoming";
 const OFF_AT_FIRST = [UPCOMING];

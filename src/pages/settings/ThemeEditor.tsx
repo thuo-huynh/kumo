@@ -38,8 +38,8 @@ function Preview({ theme, glow }: { theme: Theme; glow: Glow }) {
       className="overflow-hidden rounded-panel border border-hairline-control bg-bg-base p-7 text-fg-primary [background-image:radial-gradient(90%_110%_at_100%_-10%,var(--k-glow-1),transparent_70%),radial-gradient(70%_80%_at_0%_110%,var(--k-glow-2),transparent_70%)]"
       style={{ ...themeVariables(theme, glow), colorScheme: theme.base } as React.CSSProperties}
     >
-      <p className="font-mono text-[12px] tracking-[0.14em] text-fg-secondary uppercase">{t("themes.sampleKind")}</p>
-      <p className="mt-2 font-display text-[44px] leading-none font-extrabold tracking-[-0.045em]">{t("themes.sampleTitle")}</p>
+      <p className="font-mono text-[11px] tracking-[0.14em] text-fg-secondary uppercase">{t("themes.sampleKind")}</p>
+      <p className="mt-2 font-display text-[38px] leading-none font-extrabold tracking-[-0.045em]">{t("themes.sampleTitle")}</p>
       <div className="mt-5 flex items-center gap-2.5">
         <span className="flex h-11 items-center rounded-full bg-accent px-6 font-semibold text-accent-on">{t("player.play")}</span>
         <span className="flex h-11 items-center rounded-full border border-hairline-control px-6 font-semibold">{t("player.shuffle")}</span>
@@ -47,10 +47,10 @@ function Preview({ theme, glow }: { theme: Theme; glow: Glow }) {
       <ol className="mt-5">
         {[1, 2, 3].map((i) => (
           <li key={i} className={`flex h-12 items-center gap-4 rounded-surface px-3 ${i === 1 ? "bg-accent-tint" : ""}`}>
-            <span className="font-mono text-[13px] text-fg-secondary">0{i}</span>
+            <span className="font-mono text-[12px] text-fg-secondary">0{i}</span>
             <span className={`flex-1 font-semibold ${i === 1 ? "text-accent" : ""}`}>{t("themes.sampleTrack")}</span>
             <span className="text-fg-secondary">{t("themes.sampleArtist")}</span>
-            <span className="font-mono text-[13px] text-fg-secondary">03:48</span>
+            <span className="font-mono text-[12px] text-fg-secondary">03:48</span>
           </li>
         ))}
       </ol>
@@ -180,7 +180,7 @@ function Editor({ id, start }: { id: string | null; start: Theme }) {
           </Row>
           {KEYS.map((key) => (
             <Row key={key} title={t(`themes.${key}`)}>
-              <span className="font-mono text-[13px] text-fg-secondary uppercase">{theme.keys[key]}</span>
+              <span className="font-mono text-[12px] text-fg-secondary uppercase">{theme.keys[key]}</span>
               <input
                 type="color"
                 aria-label={t(`themes.${key}`)}
@@ -216,13 +216,13 @@ function Editor({ id, start }: { id: string | null; start: Theme }) {
                 <span className="min-w-0 flex-1">
                   <span className="block font-semibold">{t(`themes.${pair}`)}</span>
                   {ratio < READABLE && (
-                    <span role="status" className="flex items-center gap-1.5 text-[14px] text-status-error">
+                    <span role="status" className="flex items-center gap-1.5 text-[13px] text-status-error">
                       <WarningIcon className="size-4 shrink-0" />
                       {t(`themes.${low}`)}
                     </span>
                   )}
                 </span>
-                <span className="font-mono text-[13px]">{`${(Math.floor(ratio * 10) / 10).toFixed(1)}:1`}</span>
+                <span className="font-mono text-[12px]">{`${(Math.floor(ratio * 10) / 10).toFixed(1)}:1`}</span>
               </li>
             ))}
           </ul>

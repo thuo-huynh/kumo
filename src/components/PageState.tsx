@@ -41,7 +41,7 @@ function Notice({ icon: Icon, text, role, children }: { icon: Icon; text: string
   return (
     <div role={role} className={`flex max-w-xl flex-col items-start gap-4 ${panel}`}>
       <Icon aria-hidden className="size-7 text-accent" />
-      <p className="text-[17px] font-semibold">{text}</p>
+      <p className="text-[15px] font-semibold">{text}</p>
       {children && <div className="flex flex-wrap gap-2.5">{children}</div>}
     </div>
   );
@@ -54,7 +54,7 @@ export function ErrorState({ error, retry }: { error: ApiError; retry: () => voi
   return (
     <Notice role="alert" icon={offline ? OfflineIcon : ErrorIcon} text={t(`error.${error.code}`)}>
       {offline && downloaded > 0 && (
-        <Link to="/library/downloads" className={`${primaryButton} !h-9 !px-4 !text-[14px]`}>
+        <Link to="/library/downloads" className={`${primaryButton} !h-9 !px-4 !text-[13px]`}>
           {t("state.openDownloads")}
         </Link>
       )}
@@ -76,5 +76,5 @@ export function Empty({ text, icon = NoteIcon, children }: { text: string; icon?
 
 export function StaleNotice() {
   const { t } = useTranslation();
-  return <p className="text-[14px] text-fg-secondary">{t("state.stale")}</p>;
+  return <p className="text-[13px] text-fg-secondary">{t("state.stale")}</p>;
 }

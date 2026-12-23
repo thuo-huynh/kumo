@@ -12,9 +12,11 @@ import { isSpoken } from "../lib/shows";
 import { useCoverWash } from "../lib/useCoverColor";
 import { useNowTrack } from "../lib/useNowTrack";
 import { canWatch, useVideo } from "../lib/video";
+import { useSettings } from "../stores/settings";
 import { useUi } from "../stores/ui";
 import { CastButton } from "./Cast";
 import { Cover } from "./Cover";
+import { CoverField } from "./CoverField";
 import { LyricsPanel } from "./Lyrics";
 import { PlayPause, Progress, Transport } from "./PlayerBar";
 import { AutoplaySwitch, QueueActions, QueueList, QueueTabs } from "./QueueList";
@@ -35,11 +37,11 @@ function choose(tab: string, track: Track) {
 
 function Names({ track, large }: { track: Track; large?: boolean }) {
   return (
-    <div className="min-w-0 flex-1">
-      <h2 className={`truncate pb-1 font-display leading-tight font-extrabold tracking-[-0.03em] ${large ? "text-[clamp(24px,2.6vw,38px)]" : "text-[24px]"}`}>
+    <div key={track.videoId} className="arrive min-w-0 flex-1">
+      <h2 className={`truncate pb-1 font-display leading-tight font-extrabold tracking-[-0.03em] ${large ? "text-[clamp(22px,2.2vw,32px)]" : "text-[19px]"}`}>
         {track.title}
       </h2>
-      <p className="truncate text-[17px] text-fg-secondary">
+      <p className="truncate text-[15px] text-fg-secondary">
         {track.artistId ? (
           <Link to={`/artist/${track.artistId}`} className="hover:underline" onClick={close}>
             {track.artists.join(", ")}
@@ -52,12 +54,13 @@ function Names({ track, large }: { track: Track; large?: boolean }) {
   );
 }
 
-/** Covers the Shell below the title bar. Gradients, not a blur (ADR-0004). */
+/** Covers the Shell below the title bar. The cover's colours are a small canvas, not a blur (ADR-0004). */
 export function NowPlaying() {
   const { t } = useTranslation();
   const track = useNowTrack();
   const liked = useLiked().data?.some((x) => x.videoId === track?.videoId) ?? false;
   const wash = useCoverWash(track?.thumbnailUrl);
+  const glow = useSettings((s) => s.glow);
   const asked = useUi((s) => s.nowTab);
   const watching = useVideo((s) => s.on);
   const [karaoke, setKaraoke] = useState(false);
@@ -99,20 +102,21 @@ export function NowPlaying() {
         role="dialog"
         aria-label={t("nowPlaying.title")}
         tabIndex={-1}
-        className="absolute inset-0 z-30 flex flex-col bg-bg-base outline-none"
+        className="absolute inset-0 isolate z-30 flex flex-col bg-bg-base outline-none"
         style={{
           backgroundImage: wash
             ? `radial-gradient(75% 85% at 4% 0%, ${wash}, transparent), radial-gradient(60% 70% at 100% 100%, ${wash}, transparent)`
             : "radial-gradient(75% 85% at 4% 0%, var(--k-glow-1), transparent)",
         }}
       >
+        {track?.thumbnailUrl && glow !== "off" && <CoverField url={track.thumbnailUrl} />}
         {karaoke && track && music ? (
           <>
             <header className="flex items-center gap-3.5 px-7 py-4">
               <Cover url={track.thumbnailUrl} size={56} alt="" />
               <div className="min-w-0 flex-1">
-                <p className="truncate text-[17px] font-semibold">{track.title}</p>
-                <p className="truncate text-[14px] text-fg-secondary">{track.artists.join(", ")}</p>
+                <p className="truncate text-[15px] font-semibold">{track.title}</p>
+                <p className="truncate text-[13px] text-fg-secondary">{track.artists.join(", ")}</p>
               </div>
               <IconButton label={t("lyrics.leaveKaraoke")} onClick={() => setKaraoke(false)}>
                 <CloseIcon className="size-5" />
@@ -172,7 +176,7 @@ export function NowPlaying() {
                 <div className="flex min-h-0 flex-col justify-center gap-4">
                   <div className="w-full max-w-[max(150px,calc(100vh-400px))] self-start [@media(max-height:499px)]:hidden shadow-[0_24px_60px_rgba(0,0,0,.35)]">{cover}</div>
                   <div className="flex items-center gap-1">
-                    {track ? <Names track={track} large /> : <p className="font-display text-[28px] font-extrabold">{t("player.empty")}</p>}
+                    {track ? <Names track={track} large /> : <p className="font-display text-[24px] font-extrabold">{t("player.empty")}</p>}
                     {track && music && <LikeButton track={track} liked={liked} />}
                     {track && <TrackMenu track={track} />}
                   </div>

@@ -91,10 +91,10 @@ export function Recognize({ onFind }: { onFind: (query: string) => void }) {
             <div role="status" className={`min-h-5 ${caps} !text-accent`}>
               {listening && t("recognize.listening")}
             </div>
-            <Dialog.Title className="mt-2 font-display text-[clamp(34px,4.4vw,58px)] leading-[1.04] font-extrabold tracking-[-0.045em] text-balance">
+            <Dialog.Title className="mt-2 font-display text-[clamp(30px,3.6vw,48px)] leading-[1.04] font-extrabold tracking-[-0.045em] text-balance">
               {state.at === "found" ? state.title : t("recognize.title")}
             </Dialog.Title>
-            {state.at === "found" && <p className="mt-2 text-[20px] font-semibold">{state.artist}</p>}
+            {state.at === "found" && <p className="mt-2 text-[18px] font-semibold">{state.artist}</p>}
             {(state.at === "none" || state.at === "failed") && (
               <p role="alert" className="mt-3 font-semibold">
                 {state.at === "failed" ? state.message : t("recognize.none")}

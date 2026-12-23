@@ -186,9 +186,9 @@ export interface Settings {
   corners: Corners;
   /** Empty is Kumo's own. */
   font: string;
-  seekStyle: "wave" | "line";
+  seekStyle: "wave" | "still" | "line";
   volumeStyle: "knob" | "bar";
-  edgeLight: boolean;
+  edgeLightOff: boolean;
   /** What the window is filled with before the page is drawn. */
   windowColor: string;
   sidebarMore: boolean;
@@ -293,7 +293,7 @@ export const DEFAULT_SETTINGS: Settings = {
   font: "",
   seekStyle: "wave",
   volumeStyle: "knob",
-  edgeLight: false,
+  edgeLightOff: false,
   windowColor: "",
   sidebarMore: false,
   closeToTray: false,

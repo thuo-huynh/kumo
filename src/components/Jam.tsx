@@ -49,8 +49,8 @@ export function JamSettings() {
         {jam.invite && (
           <div>
             <p className={caps}>{t("jam.code")}</p>
-            <p className="mt-1 font-mono text-[15px] break-all select-text">{jam.invite.link}</p>
-            <p className="mt-2 text-[14px] text-fg-secondary">{t("jam.invite")}</p>
+            <p className="mt-1 font-mono text-[14px] break-all select-text">{jam.invite.link}</p>
+            <p className="mt-2 text-[13px] text-fg-secondary">{t("jam.invite")}</p>
             <button
               type="button"
               className={`mt-3 ${smallButton}`}
@@ -71,7 +71,7 @@ export function JamSettings() {
                   {person.trim().charAt(0).toUpperCase() || "?"}
                 </span>
                 <span className="min-w-0 flex-1 truncate font-semibold">{person}</span>
-                {!host && i === 0 && jam.host !== null && <span className="text-[14px] text-fg-secondary">{t("jam.isHost")}</span>}
+                {!host && i === 0 && jam.host !== null && <span className="text-[13px] text-fg-secondary">{t("jam.isHost")}</span>}
               </li>
             ))}
           </ul>

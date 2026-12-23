@@ -36,12 +36,12 @@ export function Releases({ releases }: { releases: Release[] }) {
       {releases.map((release) => (
         <li key={`${release.artist}:${release.title}:${release.date}`} className="flex items-center gap-4 border border-hairline-control p-4">
           <span className="min-w-0 flex-1">
-            <span className="block truncate text-[16px] font-semibold">{release.title}</span>
-            <span className="block truncate text-[14px] text-fg-secondary">
+            <span className="block truncate text-[14px] font-semibold">{release.title}</span>
+            <span className="block truncate text-[13px] text-fg-secondary">
               {release.artist} · {release.date}
             </span>
           </span>
-          <span className="font-mono text-[13px] whitespace-nowrap text-accent">{t("upcoming.days", { count: daysUntil(release.date) })}</span>
+          <span className="font-mono text-[12px] whitespace-nowrap text-accent">{t("upcoming.days", { count: daysUntil(release.date) })}</span>
         </li>
       ))}
     </ul>

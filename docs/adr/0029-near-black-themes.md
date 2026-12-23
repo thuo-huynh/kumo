@@ -12,5 +12,6 @@ Người dùng thấy giao diện Night-sky xấu và đã duyệt bản thiết
 **Consequences**
 - Volt và nền ấm là màu gốc của ShadeTube, nên Kumo chấp nhận bớt khác biệt về màu mà ADR-0002 từng muốn tránh.
 - Theme chỉ gồm màu. Bo góc, độ đậm ánh, nguồn Accent và phông chữ là cài đặt chung cho mọi theme.
-- Ánh nền là gradient tĩnh và thanh thời gian gợn sóng đứng yên, để giữ ngân sách của ADR-0004.
+- Ánh nền là gradient tĩnh. Từ 23/12/2026, theo ý người dùng, hai thứ chuyển động khi đang phát: một vệt sáng chạy quanh viền cửa sổ (một vòng 24 giây) và sóng của thanh thời gian. Cả hai chỉ đổi `transform`, để trình duyệt tự vẽ trên GPU theo tần số màn hình (bản đầu chỉ chạy 25–30 bước mỗi giây và nhìn bị giật), dừng khi tạm dừng hoặc cửa sổ ẩn, đứng yên khi Windows bật giảm chuyển động, và tắt được trong Cài đặt.
+- Accent lấy theo bìa được tăng độ đậm; bìa đen trắng thì dùng Accent của theme. Nét mảnh (thanh, núm, viền) dùng `accent-line`, sáng hơn Accent của chữ ở theme sáng vì chỉ cần tương phản 3:1.
 - Mỗi theme phải giữ tương phản 4,5:1 cho chữ thường, kể cả chỗ ánh đậm nhất.

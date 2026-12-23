@@ -82,7 +82,7 @@ function Choices({ track }: { track: Track }) {
         <Cover url={track.thumbnailUrl} size={48} alt="" />
         <div className="min-w-0">
           <div className="truncate font-semibold">{track.title}</div>
-          <div className="truncate text-[14px] text-fg-secondary">
+          <div className="truncate text-[13px] text-fg-secondary">
             {[track.artists.join(", "), track.durationSec > 0 && formatTime(track.durationSec)].filter(Boolean).join(" · ")}
           </div>
         </div>
@@ -112,7 +112,7 @@ function Choices({ track }: { track: Track }) {
                   <Cover url={song.thumbnailUrl} size={42} alt="" />
                   <span className="min-w-0 flex-1">
                     <span className="block truncate font-semibold">{song.title}</span>
-                    <span className="block truncate text-[14px] text-fg-secondary">
+                    <span className="block truncate text-[13px] text-fg-secondary">
                       {[song.artists.join(", "), song.durationSec > 0 && formatTime(song.durationSec)].filter(Boolean).join(" · ")}
                     </span>
                   </span>
@@ -133,7 +133,7 @@ function Choices({ track }: { track: Track }) {
         )}
       </div>
       <div className="mt-5 flex flex-wrap items-center justify-between gap-3">
-        <span className="text-[14px] text-fg-secondary">{t("sourcePage.remembers")}</span>
+        <span className="text-[13px] text-fg-secondary">{t("sourcePage.remembers")}</span>
         <button type="button" className={secondaryButton} onClick={() => void choose(null)}>
           {t("source.reset")}
         </button>

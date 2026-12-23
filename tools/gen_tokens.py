@@ -13,7 +13,7 @@ def mix(a, percent, b="transparent"):
     return f"color-mix(in srgb, {a} {percent}%, {b})"
 
 
-def override(background, surface, text, muted, accent, on_accent, glow1, glow2, k1, k2):
+def override(background, surface, text, muted, accent, on_accent, glow1, glow2, k1, k2, line):
     """The Theme shown until the Settings are read. Keep in step with src/lib/theme.ts (tested there)."""
     return {
         "bg": {
@@ -45,6 +45,7 @@ def override(background, surface, text, muted, accent, on_accent, glow1, glow2, 
         },
         "accent": {
             "base": accent,
+            "line": line,
             "onAccent": on_accent,
             "hover": mix(accent, 88, "white"),
             "pressed": mix(accent, 88, "black"),
@@ -63,8 +64,8 @@ def override(background, surface, text, muted, accent, on_accent, glow1, glow2, 
     }
 
 
-VOLT = override("#0C0B0A", "#1A1815", "#F3EDE4", "#aaa297", "#DDFF47", "#0F0D0B", "#A9CC1E", "#3E6B2A", 33, 26)
-PAPER = override("#F6F1E9", "#FFFFFF", "#1C1813", "#665d51", "#4F6300", "#FFFFFF", "#CDE25A", "#F2C08A", 50, 40)
+VOLT = override("#0C0B0A", "#1A1815", "#F3EDE4", "#aaa297", "#DDFF47", "#0F0D0B", "#A9CC1E", "#3E6B2A", 33, 26, "#DDFF47")
+PAPER = override("#F6F1E9", "#FFFFFF", "#1C1813", "#665d51", "#4F6300", "#FFFFFF", "#CDE25A", "#F2C08A", 50, 40, "#6f8b00")
 
 
 def merge(base, override):

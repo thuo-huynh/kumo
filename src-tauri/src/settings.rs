@@ -60,6 +60,7 @@ pub enum Corners {
 pub enum SeekStyle {
     #[default]
     Wave,
+    Still,
     Line,
 }
 
@@ -127,8 +128,8 @@ pub struct Settings {
     pub accent_color: String,
     pub seek_style: SeekStyle,
     pub volume_style: VolumeStyle,
-    /// A glowing frame around the window while something plays.
-    pub edge_light: bool,
+    /// No light travelling around the window while something plays.
+    pub edge_light_off: bool,
     /// The background of the Theme last shown, for the window before its page is drawn.
     pub window_color: String,
     /// The links under "More" in the sidebar are showing.

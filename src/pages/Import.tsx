@@ -152,7 +152,7 @@ export default function Import() {
       <section aria-label={t("importPage.matching")}>
         <div className="mb-3 flex flex-wrap items-center gap-4">
           <div className="min-w-0 flex-1">
-            <h2 aria-live="polite" className="font-display text-[24px] leading-tight font-bold tracking-[-0.02em]">
+            <h2 aria-live="polite" className="font-display text-[19px] leading-tight font-bold tracking-[-0.02em]">
               {t("import.progress", { done, total: items.length })}
             </h2>
             <p className={`mt-1 ${caps}`}>{t("importPage.anytime")}</p>
@@ -238,7 +238,7 @@ export default function Import() {
             <Icon aria-hidden className="size-6 shrink-0" />
             <span className="min-w-0">
               <span className="block truncate font-semibold">{t(`importPage.${id}`)}</span>
-              <span className="block truncate text-[14px] text-fg-secondary">{t(`importPage.${id}About`)}</span>
+              <span className="block truncate text-[13px] text-fg-secondary">{t(`importPage.${id}About`)}</span>
             </span>
           </button>
         ))}
@@ -307,7 +307,7 @@ function Row({
     <div className={`${cols} h-16 border-b border-hairline-subtle`}>
       <span className="min-w-0">
         <span className="block truncate font-semibold">{item.title}</span>
-        <span className="block truncate text-[14px] text-fg-secondary">{item.artists.join(", ")}</span>
+        <span className="block truncate text-[13px] text-fg-secondary">{item.artists.join(", ")}</span>
       </span>
       <span className="flex min-w-0 items-center gap-3">
         <Cover url={picked?.thumbnailUrl} size={42} alt="" />

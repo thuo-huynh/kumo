@@ -36,7 +36,7 @@ export function NameForm({ initial = "", submitLabel, onSubmit }: { initial?: st
         </button>
       </div>
       {invalid && (
-        <p role="alert" className="text-[14px] text-status-error">
+        <p role="alert" className="text-[13px] text-status-error">
           {t("library.nameRequired")}
         </p>
       )}
@@ -115,7 +115,7 @@ export function AddToPlaylistDialog() {
             >
               <PlusIcon aria-hidden className="size-4 shrink-0 text-fg-secondary" />
               <span className="min-w-0 flex-1 truncate">{playlist.name}</span>
-              <span className="font-mono text-[12px] text-fg-secondary">{playlist.trackCount}</span>
+              <span className="font-mono text-[11px] text-fg-secondary">{playlist.trackCount}</span>
             </button>
           </li>
         ))}

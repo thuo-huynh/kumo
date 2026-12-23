@@ -1,6 +1,6 @@
 /** What Home has to show, in the user's order. */
 import { useTranslation } from "react-i18next";
-import { api, type HomeShelf, type Track } from "./api";
+import { api, type AlbumSummary, type HomeShelf, type Playlist, type ShelfItem, type Track } from "./api";
 import { dataApi, type SmartList } from "./data";
 import { arrange, promote, SECTIONS, UPCOMING, useHomeLayout } from "./home";
 import { originOf } from "./origin";
@@ -25,6 +25,20 @@ function useOwnShelves(): HomeShelf[] {
     { title: t("home.artists"), items: artists.map((a) => ({ type: "artist", ...a })) },
   ];
   return shelves.filter((s) => s.items.length).map((s) => ({ ...s, items: s.items.slice(0, MOST) }));
+}
+
+const SHORTCUTS = 8;
+export type Shortcut = Extract<ShelfItem, { type: "library" | "album" }>;
+
+/** The liked Tracks, then playlists, with room for the latest Saved albums. */
+export function shortcutsOf(playlists: Playlist[], albums: AlbumSummary[]): Shortcut[] {
+  const lists = playlists
+    .filter((p) => p.trackCount > 0)
+    .sort((a, b) => Number(b.isLiked) - Number(a.isLiked))
+    .map((p) => ({ type: "library" as const, ...p }));
+  const saved = albums.map((a) => ({ type: "album" as const, ...a }));
+  const room = Math.max(SHORTCUTS / 2, SHORTCUTS - saved.length);
+  return [...lists.slice(0, room), ...saved].slice(0, SHORTCUTS);
 }
 
 export type Going = { kind: "part"; part: Part } | { kind: "place"; title: string; sub: string; cover?: string; to: string; artist?: boolean };
@@ -55,6 +69,7 @@ function useGoing(): Going[] {
 
 export type Section =
   | { key: string; name: string; kind: "daylist"; list: SmartList }
+  | { key: string; name: string; kind: "shortcuts"; items: Shortcut[] }
   | { key: string; name: string; kind: "quick"; tracks: Track[] }
   | { key: string; name: string; kind: "continue"; items: Going[] }
   | { key: string; name: string; kind: "upcoming" }
@@ -65,6 +80,7 @@ export function useHome() {
   const layout = useHomeLayout();
   const catalog = useCatalog(catalogKeys.home, api.home);
   const own = useOwnShelves();
+  const shortcuts = shortcutsOf(usePlaylists().data ?? [], useSavedAlbums().data ?? []);
   const lists = useSmartLists().data?.lists ?? [];
   const going = useGoing();
   const following = useFollowedArtists().data ?? [];
@@ -73,9 +89,10 @@ export function useHome() {
   const quick = promote(shelves, "track", layout);
   const albums = promote(shelves, "album", layout);
   const daylist = lists.find((l) => l.id === "daylist");
-  const [dayKey, quickKey, albumsKey, goingKey, pinnedKey] = SECTIONS;
+  const [shortcutsKey, dayKey, quickKey, albumsKey, goingKey, pinnedKey] = SECTIONS;
   const sections: Section[] = [];
   if (daylist) sections.push({ key: dayKey, name: t("homePage.daylist"), kind: "daylist", list: daylist });
+  if (shortcuts.length) sections.push({ key: shortcutsKey, name: t("homePage.shortcuts"), kind: "shortcuts", items: shortcuts });
   if (quick) sections.push({ key: quickKey, name: t("homePage.quick"), kind: "quick", tracks: quick.items.filter((i) => i.type === "track") });
   if (albums) sections.push({ key: albumsKey, name: t("homePage.albums"), kind: "shelf", items: albums.items });
   if (going.length) sections.push({ key: goingKey, name: t("homePage.continue"), kind: "continue", items: going });

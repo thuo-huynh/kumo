@@ -51,7 +51,7 @@ export function RemoteSettings() {
               />
               <div className="min-w-52 flex-1">
                 <p className="text-fg-secondary">{t("remote.scan")}</p>
-                <p className="mt-2 font-mono text-[12px] break-all select-text">{pairing.url}</p>
+                <p className="mt-2 font-mono text-[11px] break-all select-text">{pairing.url}</p>
                 <button
                   type="button"
                   className={`mt-4 ${smallButton}`}

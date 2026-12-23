@@ -145,9 +145,9 @@ function MusicVideos({ track }: { track: Track }) {
             >
               <span className="min-w-0 flex-1">
                 <span className="block truncate font-semibold">{other.title}</span>
-                <span className="block truncate text-[14px] text-fg-secondary">{other.artists.join(", ")}</span>
+                <span className="block truncate text-[13px] text-fg-secondary">{other.artists.join(", ")}</span>
               </span>
-              <span className="font-mono text-[12px] text-fg-secondary">
+              <span className="font-mono text-[11px] text-fg-secondary">
                 {other.durationSec > 0 && formatTime(other.durationSec)}
               </span>
             </button>

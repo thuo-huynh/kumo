@@ -96,8 +96,8 @@ export function Spotify() {
         <div className="pb-4">
           {busy === "window" && <p className="mb-3 text-fg-secondary">{t("spotify.waiting")}</p>}
           <details>
-            <summary className="cursor-pointer text-[14px] font-semibold text-fg-secondary">{t("spotify.orCookie")}</summary>
-            <p className="mt-2 text-[14px] text-fg-secondary">{t("spotify.cookieHint")}</p>
+            <summary className="cursor-pointer text-[13px] font-semibold text-fg-secondary">{t("spotify.orCookie")}</summary>
+            <p className="mt-2 text-[13px] text-fg-secondary">{t("spotify.cookieHint")}</p>
             <form
               className="mt-3 flex gap-2"
               onSubmit={(e) => {

@@ -101,7 +101,7 @@ function Collection({
         <SmartReorder icon="ring" list={owner} tracks={tracks} reorder={(ordered) => reorder.mutate(ordered.map((x) => x.videoId))} />
         <ExportMenu icon="ring" name={name} tracks={tracks} />
         {!playlist.isLiked && (
-          <PlaylistMenu playlist={playlist} className="size-[50px] border border-hairline-control" deleted={() => void navigate("/library")} />
+          <PlaylistMenu playlist={playlist} className="size-[42px] border border-hairline-control" deleted={() => void navigate("/library")} />
         )}
       </CollectionHeader>
       {tracks.length === 0 ? (

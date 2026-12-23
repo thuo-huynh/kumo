@@ -145,7 +145,7 @@ export function Visualizer({ onClose }: { onClose: () => void }) {
           <p className="truncate pb-1 font-display text-[clamp(26px,3vw,42px)] leading-tight font-extrabold tracking-[-0.03em]">
             {track?.title ?? t("player.empty")}
           </p>
-          <p className="truncate text-[17px] text-fg-secondary">{track?.artists.join(", ")}</p>
+          <p className="truncate text-[15px] text-fg-secondary">{track?.artists.join(", ")}</p>
         </div>
         <Transport size="large" />
       </div>

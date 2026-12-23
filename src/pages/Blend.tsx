@@ -26,7 +26,7 @@ function Result({ blend }: { blend: Made }) {
           {blend.names.map((person, i) => (
             <span
               key={i}
-              className={`flex size-32 items-center justify-center rounded-full border-4 border-bg-base font-display text-[52px] font-extrabold ${
+              className={`flex size-32 items-center justify-center rounded-full border-4 border-bg-base font-display text-[44px] font-extrabold ${
                 i ? "-ml-8 bg-accent text-accent-on" : "bg-fg-primary text-fg-inverse"
               }`}
             >
@@ -36,9 +36,9 @@ function Result({ blend }: { blend: Made }) {
         </div>
         <div className="min-w-60 flex-1">
           <p className={caps}>Blend · {lengthOf(blend.tracks, t)}</p>
-          <h1 className="mt-2 font-display text-[clamp(34px,4.4vw,58px)] leading-[1.05] font-extrabold tracking-[-0.045em] text-balance">{name}</h1>
+          <h1 className="mt-2 font-display text-[clamp(30px,3.6vw,48px)] leading-[1.05] font-extrabold tracking-[-0.045em] text-balance">{name}</h1>
         </div>
-        <p className="font-display text-[34px] font-extrabold tracking-[-0.03em] text-accent">{t("blend.match", { score: blend.score })}</p>
+        <p className="font-display text-[28px] font-extrabold tracking-[-0.03em] text-accent">{t("blend.match", { score: blend.score })}</p>
       </header>
       <div className="flex flex-wrap items-center gap-3">
         {!guest && <PlayButtons tracks={blend.tracks} />}
@@ -61,7 +61,7 @@ export default function Blend() {
       <PageTitle>{t("statsPage.blend")}</PageTitle>
       <div className={`flex max-w-xl flex-col items-start gap-4 ${panel}`}>
         <UsersIcon aria-hidden className="size-7 text-accent" />
-        <p className="text-[17px] font-semibold">{t("blendPage.how")}</p>
+        <p className="text-[15px] font-semibold">{t("blendPage.how")}</p>
         <p className="text-fg-secondary">{t("blend.hint")}</p>
         <button type="button" className={primaryButton} onClick={() => useUi.setState({ jam: true })}>
           {t("blendPage.jam")}

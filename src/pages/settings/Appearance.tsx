@@ -1,7 +1,8 @@
 import { RadioGroup } from "radix-ui";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ThemeFileRow, ThemeGrid } from "../../components/ThemeStudio";
-import { Row, SectionTitle, Segmented, select, Slider } from "../../components/ui";
+import { Row, SectionTitle, Segmented, select, Slider, SwitchRow } from "../../components/ui";
 import { FONTS } from "../../lib/theme";
 import { clampScale, useSettings } from "../../stores/settings";
 import { columns, Toggle, useSave } from "./common";
@@ -45,11 +46,36 @@ function OwnAccent() {
   );
 }
 
+/** The size changes once the handle is let go: while it moves, the page growing under the pointer would move it again. */
+function ScaleRow() {
+  const { t } = useTranslation();
+  const save = useSave();
+  const scale = clampScale(useSettings((s) => s.uiScale));
+  const [shown, setShown] = useState(scale);
+  useEffect(() => setShown(scale), [scale]);
+  return (
+    <Row title={t("settings.scale")}>
+      <div className="flex items-center gap-4">
+        <Slider
+          label={t("settings.scale")}
+          min={80}
+          max={150}
+          step={10}
+          value={shown}
+          text={`${shown}%`}
+          onChange={setShown}
+          onCommit={(uiScale) => save({ uiScale })}
+        />
+        <span className="w-12 text-right font-mono text-[12px] text-fg-secondary">{shown}%</span>
+      </div>
+    </Row>
+  );
+}
+
 export function Appearance() {
   const { t } = useTranslation();
   const s = useSettings();
   const save = useSave();
-  const scale = clampScale(s.uiScale);
   const pick = <T extends string>(keys: readonly T[], name: (key: T) => string) => keys.map((key) => [key, name(key)] as const);
   return (
     <>
@@ -102,7 +128,7 @@ export function Appearance() {
           <Segmented
             label={t("settings.seekStyle")}
             value={s.seekStyle}
-            options={pick(["wave", "line"] as const, (x) => t(`settings.${x}`))}
+            options={pick(["wave", "still", "line"] as const, (x) => t(`settings.${x}`))}
             onChange={(seekStyle) => save({ seekStyle })}
           />
         </Row>
@@ -114,7 +140,7 @@ export function Appearance() {
             onChange={(volumeStyle) => save({ volumeStyle })}
           />
         </Row>
-        <Toggle name="edgeLight" label={t("settings.edgeLight")} />
+        <SwitchRow label={t("settings.edgeLight")} checked={!s.edgeLightOff} onChange={(on) => save({ edgeLightOff: !on })} />
         <Toggle name="compact" label={t("settings.compact")} />
         <Row title={t("settings.font")}>
           <select aria-label={t("settings.font")} className={select} value={s.font} onChange={(e) => save({ font: e.target.value })}>
@@ -126,12 +152,7 @@ export function Appearance() {
           </select>
         </Row>
         <ThemeFileRow />
-        <Row title={t("settings.scale")}>
-          <div className="flex items-center gap-4">
-            <Slider label={t("settings.scale")} min={80} max={150} step={10} value={scale} text={`${scale}%`} onChange={(uiScale) => save({ uiScale })} />
-            <span className="w-12 text-right font-mono text-[13px] text-fg-secondary">{scale}%</span>
-          </div>
-        </Row>
+        <ScaleRow />
       </div>
     </>
   );

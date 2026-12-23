@@ -27,7 +27,7 @@ function Pill({ toast: { id, text, tone, action } }: { toast: Toast }) {
   const Icon = error ? WarningIcon : CheckIcon;
   return (
     <div
-      className={`page-enter pointer-events-auto flex min-h-12 max-w-full items-center gap-3 rounded-[24px] py-2 pr-2.5 pl-5 text-[15px] font-semibold shadow-[0_12px_32px_rgba(0,0,0,.3)] ${
+      className={`page-enter pointer-events-auto flex min-h-12 max-w-full items-center gap-3 rounded-[24px] py-2 pr-2.5 pl-5 text-[14px] font-semibold shadow-[0_12px_32px_rgba(0,0,0,.3)] ${
         error ? "bg-accent text-accent-on" : "bg-fg-primary text-fg-inverse"
       }`}
       onPointerEnter={() => setHeld(true)}

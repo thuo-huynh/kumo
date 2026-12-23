@@ -181,12 +181,12 @@ export function QueueList() {
                 <Cover url={track.thumbnailUrl} size={42} alt="" />
                 <span className="min-w-0">
                   <span className={`block truncate leading-[1.35] font-semibold ${current ? "text-accent" : ""}`}>{track.title}</span>
-                  <span className="block truncate text-[14px] leading-[1.35] text-fg-secondary">{track.artists.join(", ")}</span>
+                  <span className="block truncate text-[13px] leading-[1.35] text-fg-secondary">{track.artists.join(", ")}</span>
                 </span>
               </button>
               {track.suggested && <SuggestedMark />}
               <span className="relative flex h-9 w-12 shrink-0 items-center justify-end">
-                <span className="font-mono text-[12px] text-fg-secondary group-focus-within:opacity-0 group-hover:opacity-0">
+                <span className="font-mono text-[11px] text-fg-secondary group-focus-within:opacity-0 group-hover:opacity-0">
                   {track.durationSec ? formatTime(track.durationSec) : ""}
                 </span>
                 <IconButton

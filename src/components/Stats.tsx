@@ -23,8 +23,8 @@ export function Figures({ figures }: { figures: { label: string; value: string; 
       {figures.map(({ label, value, about }) => (
         <div key={label} className="flex flex-col border-l border-hairline-control pl-5">
           <dt className={caps}>{label}</dt>
-          <dd className="mt-1 font-display text-[34px] leading-tight font-extrabold tracking-[-0.03em]">{value}</dd>
-          {about && <dd className="mt-0.5 text-[14px] text-fg-secondary">{about}</dd>}
+          <dd className="mt-1 font-display text-[28px] leading-tight font-extrabold tracking-[-0.03em]">{value}</dd>
+          {about && <dd className="mt-0.5 text-[13px] text-fg-secondary">{about}</dd>}
         </div>
       ))}
     </dl>
@@ -56,7 +56,7 @@ export function Listened({ columns }: { columns: Column[] }) {
         {columns.map((column, i) => (
           <div key={column.name} title={`${column.name} · ${time(column.seconds)}`} className="group/bar flex h-full min-w-0 flex-1 flex-col justify-end">
             {(roomy || column.seconds === most) && column.seconds > 0 && (
-              <span className="mb-1.5 text-center font-mono text-[12px] whitespace-nowrap text-fg-secondary">{unit(column.seconds)}</span>
+              <span className="mb-1.5 text-center font-mono text-[11px] whitespace-nowrap text-fg-secondary">{unit(column.seconds)}</span>
             )}
             <span
               className={`block rounded-t-surface ${i === columns.length - 1 ? "bg-accent" : "bg-overlay-selected group-hover/bar:bg-fg-secondary"}`}
@@ -67,7 +67,7 @@ export function Listened({ columns }: { columns: Column[] }) {
       </div>
       <div aria-hidden className="mt-2 flex gap-1.5">
         {columns.map((column) => (
-          <span key={column.name} className="min-w-0 flex-1 text-center font-mono text-[12px] whitespace-nowrap text-fg-secondary">
+          <span key={column.name} className="min-w-0 flex-1 text-center font-mono text-[11px] whitespace-nowrap text-fg-secondary">
             {column.short}
           </span>
         ))}
@@ -122,15 +122,15 @@ function Ranking({ title, items }: { title: string; items: Ranked[] }) {
         {items.slice(0, all ? undefined : SHOWN).map((item, i) => {
           const body = (
             <>
-              <span className="w-6 shrink-0 font-mono text-[13px] text-fg-secondary">{String(i + 1).padStart(2, "0")}</span>
+              <span className="w-6 shrink-0 font-mono text-[12px] text-fg-secondary">{String(i + 1).padStart(2, "0")}</span>
               {item.cover}
               <span className="min-w-0 flex-1">
                 <span className="flex items-baseline gap-3">
                   <span className="min-w-0 flex-1 truncate font-semibold">
                     {item.title}
-                    {item.sub && <span className="ml-2 text-[14px] font-normal text-fg-secondary">{item.sub}</span>}
+                    {item.sub && <span className="ml-2 text-[13px] font-normal text-fg-secondary">{item.sub}</span>}
                   </span>
-                  <span className="shrink-0 font-mono text-[12px] text-fg-secondary">{t("stats.times", { count: item.plays })}</span>
+                  <span className="shrink-0 font-mono text-[11px] text-fg-secondary">{t("stats.times", { count: item.plays })}</span>
                 </span>
                 <span aria-hidden className="mt-2 block h-0.5 bg-hairline-control">
                   <span className="block h-full bg-accent" style={{ width: `${(item.plays / most) * 100}%` }} />
@@ -212,7 +212,7 @@ export function Heatmap({ values }: { values: number[][] }) {
     <section aria-label={t("stats.heatmap")}>
       <SectionTitle
         more={
-          <span className="flex items-center gap-1 text-[13px] text-fg-secondary" aria-hidden>
+          <span className="flex items-center gap-1 text-[12px] text-fg-secondary" aria-hidden>
             {t("stats.less")}
             {[0.25, 0.5, 0.75, 1].map((part) => (
               <span key={part} className="size-3 bg-accent" style={shade(part * max)} />
@@ -227,7 +227,7 @@ export function Heatmap({ values }: { values: number[][] }) {
         <tbody>
           {values.map((hours, day) => (
             <tr key={days[day]}>
-              <th scope="row" className="w-11 text-left font-mono text-[12px] font-normal text-fg-secondary">
+              <th scope="row" className="w-11 text-left font-mono text-[11px] font-normal text-fg-secondary">
                 {days[day]}
               </th>
               {hours.map((value, h) => (
@@ -245,7 +245,7 @@ export function Heatmap({ values }: { values: number[][] }) {
           <tr>
             <td className="w-11" />
             {Array.from({ length: 24 }, (_, h) => (
-              <th key={h} scope="col" className="p-0 text-left font-mono text-[12px] font-normal text-fg-secondary">
+              <th key={h} scope="col" className="p-0 text-left font-mono text-[11px] font-normal text-fg-secondary">
                 <span className={h % 3 ? "sr-only" : ""}>{String(h).padStart(2, "0")}</span>
               </th>
             ))}

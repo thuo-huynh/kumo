@@ -45,7 +45,7 @@ export function QueuePanel() {
       onKeyDown={(e) => e.key === "Escape" && !e.defaultPrevented && close()}
     >
       <div className="mb-3 flex items-center">
-        <h2 className="mr-auto font-display text-[24px] font-bold tracking-[-0.02em]">{t("player.queue")}</h2>
+        <h2 className="mr-auto font-display text-[19px] font-bold tracking-[-0.02em]">{t("player.queue")}</h2>
         <QueueActions />
         <IconButton label={t("library.close")} className="-mr-2.5" onClick={close}>
           <CloseIcon className="size-[18px]" />

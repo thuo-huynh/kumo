@@ -143,7 +143,7 @@ export function TrackList({
   const kept = useDownloads();
   const [target, setTarget] = useState(-1);
   if (!tracks.length) return null;
-  const height = album ? (compact ? 42 : 52) : compact ? 48 : 60;
+  const height = album ? (compact ? 40 : 48) : compact ? 44 : 56;
   const cols = `track-cols px-3 ${album ? "" : "has-extra"}`;
   const buttons = 2 + (onMove ? 2 : 0) + (onRemove ? 1 : 0);
   return (
@@ -206,7 +206,7 @@ export function TrackList({
                 <button
                   type="button"
                   aria-label={t("track.play", { title: track.title })}
-                  className="flex h-9 w-9 items-center font-mono text-[13px] text-fg-secondary"
+                  className="flex h-9 w-9 items-center font-mono text-[12px] text-fg-secondary"
                   onClick={(e) => {
                     e.stopPropagation();
                     play();
@@ -220,14 +220,14 @@ export function TrackList({
                 <div className="flex min-w-0 items-center gap-3.5">
                   {!album && <Cover url={track.thumbnailUrl} size={compact ? 34 : 44} alt="" />}
                   <div className="min-w-0 flex-1">
-                    <div className={`truncate text-[16px] leading-[1.35] font-semibold ${playing ? "text-accent" : ""}`}>{track.title}</div>
-                    {(!album || by !== album.join(", ")) && <div className="truncate text-[14px] leading-[1.35] text-fg-secondary">{by}</div>}
+                    <div className={`truncate text-[14px] leading-[1.35] font-semibold ${playing ? "text-accent" : ""}`}>{track.title}</div>
+                    {(!album || by !== album.join(", ")) && <div className="truncate text-[13px] leading-[1.35] text-fg-secondary">{by}</div>}
                   </div>
                   {track.suggested && <SuggestedMark />}
                   <DownloadMark track={track} />
                 </div>
                 {!album && (
-                  <div className="track-extra truncate text-[14px] text-fg-secondary">
+                  <div className="track-extra truncate text-[13px] text-fg-secondary">
                     {track.album?.browseId ? (
                       <Link to={`/album/${track.album.browseId}`} className="hover:underline" onClick={(e) => e.stopPropagation()}>
                         {track.album.title}
@@ -260,7 +260,7 @@ export function TrackList({
                     </IconButton>
                   )}
                   {isMusic(track.videoId) && <LikeButton track={track} liked={liked.has(track.videoId)} />}
-                  <span className="w-14 text-right font-mono text-[13px] text-fg-secondary">
+                  <span className="w-14 text-right font-mono text-[12px] text-fg-secondary">
                     {track.durationSec ? formatTime(track.durationSec) : ""}
                   </span>
                   <TrackMenu track={track} />

@@ -181,7 +181,7 @@ export default function Radio() {
       </section>
 
       <div className="flex flex-wrap items-center gap-x-8 gap-y-4 border-y border-hairline-subtle py-5">
-        <div className="flex min-w-[320px] flex-1 items-center gap-4 text-[15px] font-semibold">
+        <div className="flex min-w-[320px] flex-1 items-center gap-4 text-[14px] font-semibold">
           {t("radio.familiar")}
           <Slider label={t("radio.discovery")} text={t("radio.percentNew", { percent })} step={10} value={percent} onChange={setPercent} className="flex-1" />
           {t("radio.discover")}
@@ -234,7 +234,7 @@ export default function Radio() {
                 <Cover url={radio.seeds.find((s) => s.cover)?.cover} size={52} alt="" />
                 <div className="min-w-0 flex-1">
                   <div className="truncate font-semibold">{radio.name}</div>
-                  <div className="text-[14px] text-fg-secondary">{t("radio.percentNew", { percent: radio.percent })}</div>
+                  <div className="text-[13px] text-fg-secondary">{t("radio.percentNew", { percent: radio.percent })}</div>
                 </div>
                 <button type="button" className={smallButton} aria-label={t("radioPage.openOne", { name: radio.name })} onClick={() => open(radio)}>
                   {t("radioPage.open")}

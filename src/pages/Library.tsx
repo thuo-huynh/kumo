@@ -79,8 +79,8 @@ function Saved({ items, creators }: { items: Kept[]; /** Whether they are by som
                   <Cover url={item.thumbnailUrl} size={46} alt="" kind={item.type === "artist" ? "artist" : "album"} />
                 )}
                 <span className="min-w-0">
-                  <span className="block truncate text-[16px] leading-[1.35] font-semibold">{name}</span>
-                  <span className="block truncate text-[14px] leading-[1.35] text-fg-secondary">{creator}</span>
+                  <span className="block truncate text-[14px] leading-[1.35] font-semibold">{name}</span>
+                  <span className="block truncate text-[13px] leading-[1.35] text-fg-secondary">{creator}</span>
                 </span>
               </Link>
               {menu}

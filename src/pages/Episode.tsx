@@ -76,7 +76,7 @@ function Page({ part }: { part: PartDetails }) {
         >
           <CheckIcon className="size-[18px]" />
         </IconButton>
-        <TrackMenu track={track} className="!size-[50px] border border-hairline-control" />
+        <TrackMenu track={track} className="!size-[42px] border border-hairline-control" />
       </CollectionHeader>
       <div className="grid gap-x-11 gap-y-9 min-[1100px]:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)]">
         <section className="min-w-0" aria-label={t(`shows.${tab}`)}>

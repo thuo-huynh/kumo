@@ -42,5 +42,36 @@ export function readable(color: string, backgrounds: string[], towards: string, 
   return towards;
 }
 
+/** Lines and shapes need less contrast than text (WCAG 1.4.11). */
+export const VISIBLE = 3;
+
+/** The colour, as bright as it gets while a line of it still stands out from every one of these light `backgrounds`. */
+export function vibrant(color: string, backgrounds: string[]): string {
+  const rgb = parse(color);
+  let best = color;
+  for (let by = 1.04; Math.max(...rgb) * by <= 255; by += 0.04) {
+    const next = format(rgb.map((c) => c * by) as Rgb);
+    if (!backgrounds.every((b) => contrast(next, b) >= VISIBLE)) break;
+    best = next;
+  }
+  return best;
+}
+
+/** True for black, white and the greys between: no colour to give an app. */
+export function colourless(color: string): boolean {
+  const rgb = parse(color);
+  return Math.max(...rgb) - Math.min(...rgb) < 24;
+}
+
+/** The same hue and lightness with at least this saturation (0 to 1), so a pale cover still gives a colour that shows. */
+export function lively(color: string, saturation = 0.85): string {
+  const rgb = parse(color).map((c) => c / 255);
+  const middle = (Math.max(...rgb) + Math.min(...rgb)) / 2;
+  const reach = 1 - Math.abs(2 * middle - 1);
+  const now = reach && (Math.max(...rgb) - Math.min(...rgb)) / reach;
+  if (!now || now >= saturation) return color;
+  return format(rgb.map((c) => (middle + ((c - middle) * saturation) / now) * 255) as Rgb);
+}
+
 /** Near-black or white, whichever reads better on this colour. */
 export const onColor = (hex: string) => (contrast("#0f0d0b", hex) >= contrast("#ffffff", hex) ? "#0f0d0b" : "#ffffff");

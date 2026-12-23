@@ -98,7 +98,7 @@ export default function HomeEdit() {
                 </Tip>
                 <span className="min-w-0 flex-1">
                   <span className={`block truncate font-semibold ${isHidden(key, layout) ? "text-fg-secondary" : ""}`}>{name}</span>
-                  {key === UPCOMING && <span className="block text-[14px] text-fg-secondary">{t("upcoming.hint")}</span>}
+                  {key === UPCOMING && <span className="block text-[13px] text-fg-secondary">{t("upcoming.hint")}</span>}
                 </span>
                 <Switch label={name} checked={!isHidden(key, layout)} onChange={() => void toggleHidden(key)} />
               </li>
@@ -115,7 +115,7 @@ export default function HomeEdit() {
                   <Cover url={pin.thumbnailUrl ?? undefined} size={52} alt="" kind={pin.type === "artist" ? "artist" : "album"} />
                   <span className="min-w-0 flex-1">
                     <span className="block truncate font-semibold">{title}</span>
-                    <span className="block truncate text-[14px] text-fg-secondary">{sub}</span>
+                    <span className="block truncate text-[13px] text-fg-secondary">{sub}</span>
                   </span>
                   <IconButton label={t("homePage.unpin", { name: title })} active onClick={() => void togglePin(pin)}>
                     <PinIcon className="size-[18px]" />

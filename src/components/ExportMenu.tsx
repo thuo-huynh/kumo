@@ -28,7 +28,7 @@ export function ExportMenu({
             aria-label={t("export.button")}
             disabled={!tracks.length}
             className={`flex shrink-0 items-center justify-center rounded-full hover:bg-overlay-hover disabled:opacity-40 ${
-              icon === "ring" ? "size-[50px] border border-hairline-control" : "size-[38px] text-fg-secondary hover:text-fg-primary"
+              icon === "ring" ? "size-[42px] border border-hairline-control" : "size-[38px] text-fg-secondary hover:text-fg-primary"
             }`}
           >
             <ShareIcon className="size-[18px]" />

@@ -42,7 +42,7 @@ function Devices({ close }: { close: () => void }) {
           >
             <TvIcon className="size-5 shrink-0 text-fg-secondary" />
             <span className="min-w-0 flex-1 truncate font-semibold">{device.name}</span>
-            <span className="shrink-0 text-[14px] text-fg-secondary">
+            <span className="shrink-0 text-[13px] text-fg-secondary">
               {connecting === device.id ? t("cast.connecting") : t(`cast.kind.${device.kind}`)}
             </span>
           </button>
@@ -94,7 +94,7 @@ export function CastBanner() {
   if (name !== null)
     return (
       <Banner text={t("cast.playingOn", { name })}>
-        {unapplied && <span className="text-[14px] text-fg-secondary">{t("cast.noSpeed")}</span>}
+        {unapplied && <span className="text-[13px] text-fg-secondary">{t("cast.noSpeed")}</span>}
         <button type="button" className={smallButton} onClick={cast.stop}>
           {t("cast.stop")}
         </button>

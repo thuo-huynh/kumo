@@ -32,21 +32,33 @@ import { formatTime } from "../lib/formatTime";
 import { trackContext } from "./TrackMenu";
 import { IconButton, Slider, smallButton, Tip } from "./ui";
 
-/** Longer than any seek bar gets. */
-const WAVE = `M0 8 ${Array.from({ length: 320 }, (_, i) => `Q${i * 8 + 4} ${i % 2 ? 15 : 1} ${i * 8 + 8} 8`).join(" ")}`;
+/** A sine of 26 px a wave and 3 px either way, longer than any seek bar gets. */
+const WAVE_PX = 26;
+const WAVES = 100;
+const WAVE = `M0 8${`q${WAVE_PX / 4} -6 ${WAVE_PX / 2} 0t${WAVE_PX / 2} 0`.repeat(WAVES)}`;
 
-/** What a slider shows of its value: a still wave or a line, then a thin line for the rest. */
-function Track({ percent, wave }: { percent: number; wave: boolean }) {
+/** What a slider shows of its value: a wave or a line, then a thin line for the rest. A moving wave lies flat while nothing plays. */
+function Track({ percent, look }: { percent: number; look: "wave" | "still" | "line" }) {
+  const playing = usePlayer((s) => s.status === "playing");
+  const flat = look === "line" || (look === "wave" && !playing);
   return (
     <span aria-hidden className="relative h-4 grow">
-      <span className="absolute inset-y-0 left-0 overflow-hidden text-accent" style={{ width: `${percent}%` }}>
-        {wave ? (
-          <svg width="2560" height="16" viewBox="0 0 2560 16" fill="none" className="absolute top-0 left-0">
-            <path d={WAVE} stroke="currentColor" strokeWidth="2.5" />
-          </svg>
-        ) : (
-          <span className="absolute inset-x-0 top-[7px] h-[2.5px] bg-current" />
+      <span className="absolute inset-y-0 left-0 overflow-hidden text-accent-line" style={{ width: `${percent}%` }}>
+        {look !== "line" && (
+          <span data-testid="wave" data-flat={flat} className="absolute inset-0 transition-transform duration-400 data-[flat=true]:scale-y-0 motion-reduce:transition-none">
+            <svg
+              width={WAVE_PX * WAVES}
+              height="16"
+              viewBox={`0 0 ${WAVE_PX * WAVES} 16`}
+              fill="none"
+              className={`absolute top-0 left-0 max-w-none ${look === "wave" ? "wave-flow" : ""}`}
+              style={flat ? { animationPlayState: "paused" } : undefined}
+            >
+              <path d={WAVE} stroke="currentColor" strokeWidth="2.25" />
+            </svg>
+          </span>
         )}
+        <span className={`absolute inset-x-0 top-[7px] h-[2.5px] bg-current transition-opacity duration-400 ${flat ? "" : "opacity-0"}`} />
       </span>
       <span className="absolute top-[7px] right-0 h-0.5 bg-hairline-control" style={{ left: `${percent}%` }} />
     </span>
@@ -63,20 +75,21 @@ export function Progress({ bare }: { /** The bar alone, for small windows: `end`
   // Whole seconds: each redraw costs a full frame, and the engine ticks four times a second.
   const positionSec = useProgress((s) => Math.floor(s.positionSec));
   const durationSec = useProgress((s) => s.durationSec);
-  const wave = useSettings((s) => s.seekStyle === "wave");
+  const look = useSettings((s) => s.seekStyle);
   const [drag, setDrag] = useState<number | null>(null);
   const shown = Math.min(drag ?? positionSec, durationSec || Infinity);
   const live = useNowTrack();
   // Without an end there is nothing to move along.
   if (isStation(live?.videoId)) {
     return (
-      <div className="flex h-[18px] w-full items-center justify-center font-mono text-[12px] tracking-[0.14em] text-accent uppercase">
+      <div className="flex h-[18px] w-full items-center gap-3.5 font-mono text-[11px] tracking-[0.14em] text-accent uppercase">
+        <Track percent={100} look={look} />
         {t("stations.live")}
       </div>
     );
   }
   const seek = (sec: number) => usePlayer.getState().seek(Math.min(Math.max(sec, 0), durationSec));
-  const time = "font-mono text-[12px] text-fg-secondary";
+  const time = "font-mono text-[11px] text-fg-secondary";
   return (
     <div
       className="flex w-full items-center gap-3.5"
@@ -99,7 +112,7 @@ export function Progress({ bare }: { /** The bar alone, for small windows: `end`
         }}
         className="flex-1"
       >
-        <Track percent={durationSec ? (shown / durationSec) * 100 : 0} wave={wave} />
+        <Track percent={durationSec ? (shown / durationSec) * 100 : 0} look={look} />
       </Slider>
       {bare !== "both" && <span className={time}>{formatTime(durationSec)}</span>}
     </div>
@@ -120,8 +133,8 @@ export function PlayPause({ size = "bar" }: { size?: Size }) {
       <button
         type="button"
         aria-label={t(name)}
-        className={`flex shrink-0 items-center justify-center rounded-full border-[1.5px] border-fg-primary transition-transform hover:bg-overlay-hover active:scale-[.96] disabled:opacity-40 ${
-          { large: "size-[72px]", bar: "size-[46px]", small: "size-[42px]" }[size]
+        className={`flex shrink-0 items-center justify-center rounded-full border-[1.5px] border-fg-primary transition-[scale,color,border-color,background-color] hover:border-accent hover:bg-accent-tint hover:text-accent active:scale-[.96] disabled:opacity-40 ${
+          { large: "size-[72px]", bar: "size-[42px]", small: "size-[42px]" }[size]
         }`}
         disabled={!track}
         onClick={usePlayer.getState().toggle}
@@ -197,7 +210,7 @@ function Knob({ volume }: { volume: number }) {
       aria-valuemax={100}
       aria-valuenow={percent}
       aria-valuetext={`${percent}%`}
-      className="absolute inset-0 cursor-ns-resize touch-none rounded-full text-accent hover:bg-overlay-hover"
+      className="absolute inset-0 cursor-ns-resize touch-none rounded-full text-accent-line hover:bg-overlay-hover"
       onKeyDown={(e) => {
         if (!(e.key in keys)) return;
         e.preventDefault();
@@ -214,11 +227,11 @@ function Knob({ volume }: { volume: number }) {
       onLostPointerCapture={() => (from.current = null)}
     >
       <svg aria-hidden viewBox="0 0 44 44" fill="none" className="size-full">
-        <path d={`M${point(0, 19)}A19 19 0 1 1 ${point(1, 19)}`} className="stroke-hairline-control" strokeWidth="1.5" />
+        <circle cx="22" cy="22" r="20" className="stroke-hairline-control" strokeWidth="1.25" />
         {volume > 0 && (
-          <path d={`M${point(0, 19)}A19 19 0 ${volume > 2 / 3 ? 1 : 0} 1 ${point(volume, 19)}`} stroke="currentColor" strokeWidth="2.5" />
+          <path d={`M${point(0, 17)}A17 17 0 ${volume > 2 / 3 ? 1 : 0} 1 ${point(volume, 17)}`} stroke="currentColor" strokeOpacity="0.55" strokeWidth="1.75" />
         )}
-        <path d={`M${point(volume, 12.5)}L${point(volume, 16.5)}`} stroke="currentColor" strokeWidth="3" strokeLinecap="round" />
+        <path d={`M${point(volume, 6)}L${point(volume, 18)}`} stroke="currentColor" strokeWidth="2.75" strokeLinecap="round" />
       </svg>
     </div>
   );
@@ -235,7 +248,7 @@ function Volume() {
   const label = t(muted ? "player.unmute" : "player.mute");
   if (knob)
     return (
-      <div className="relative mx-1.5 size-11 shrink-0" onWheel={onWheel}>
+      <div className="relative mx-1.5 size-10 shrink-0" onWheel={onWheel}>
         <Knob volume={volume} />
         <Tip label={label}>
           <button
@@ -244,7 +257,8 @@ function Volume() {
             className="absolute inset-0 m-auto flex size-[22px] items-center justify-center rounded-full text-fg-secondary hover:text-fg-primary"
             onClick={toggleMute}
           >
-            <Icon className="size-3.5" />
+            {/* The pointer says how loud it is; the sign shows only when there is no sound. */}
+            {muted && <Icon className="size-3.5" />}
           </button>
         </Tip>
       </div>
@@ -289,27 +303,27 @@ export function PlayerBar() {
   return (
     <footer
       aria-label={t("bar.player")}
-      className="grid h-[92px] shrink-0 grid-cols-[minmax(0,1fr)_minmax(0,560px)_minmax(0,1fr)] items-center gap-5 border-t border-hairline-subtle px-5 max-[1199px]:grid-cols-[minmax(0,1fr)_minmax(280px,1.3fr)_auto] max-[1199px]:gap-4 max-[819px]:grid-cols-[auto_minmax(0,1fr)_auto]"
+      className="grid h-[84px] shrink-0 grid-cols-[minmax(0,1fr)_minmax(0,560px)_minmax(0,1fr)] items-center gap-5 border-t border-hairline-subtle px-5 max-[1199px]:grid-cols-[minmax(0,1fr)_minmax(280px,1.3fr)_auto] max-[1199px]:gap-4 max-[819px]:grid-cols-[auto_minmax(0,1fr)_auto]"
     >
       <div className="flex min-w-0 items-center gap-3.5" {...(track && trackContext(track))}>
         {track ? (
           <Tip label={t("nowPlaying.open")}>
             <button type="button" aria-label={t("nowPlaying.open")} className="shrink-0 rounded-surface hover:opacity-85" onClick={open}>
-              <Cover url={track.thumbnailUrl} size={58} alt={track.album?.title ?? track.title} />
+              <Cover key={track.videoId} className="arrive" url={track.thumbnailUrl} size={52} alt={track.album?.title ?? track.title} />
             </button>
           </Tip>
         ) : (
-          <div className="size-[58px] shrink-0 rounded-surface bg-overlay-hover" />
+          <div className="size-[52px] shrink-0 rounded-surface bg-overlay-hover" />
         )}
         {/* Under 820 px (a large UI scale on a small window) the cover alone says what plays. */}
-        <div className={`min-w-0 ${status === "error" ? "max-[819px]:max-w-32" : "max-[819px]:hidden"}`}>
-          <div className="truncate text-[16px] leading-[1.35] font-semibold">{track?.title ?? t("player.empty")}</div>
+        <div key={track?.videoId} className={`arrive min-w-0 ${status === "error" ? "max-[819px]:max-w-32" : "max-[819px]:hidden"}`}>
+          <div className="truncate text-[14px] leading-[1.35] font-semibold">{track?.title ?? t("player.empty")}</div>
           {status === "error" && error ? (
-            <div role="alert" className="truncate text-[14px] text-status-error">
+            <div role="alert" className="truncate text-[13px] text-status-error">
               {failureText(error, track)}
             </div>
           ) : (
-            <div className="truncate text-[14px] leading-[1.35] text-fg-secondary">
+            <div className="truncate text-[13px] leading-[1.35] text-fg-secondary">
               {status === "loading" ? (
                 t("player.loading")
               ) : track?.artistId ? (
