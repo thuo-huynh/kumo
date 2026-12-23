@@ -29,6 +29,8 @@ pub mod queues;
 pub mod radio;
 pub mod remote;
 pub mod rules;
+pub mod scrobble;
+mod scrobble_commands;
 pub mod settings;
 pub mod smart_lists;
 pub mod sponsor;
@@ -215,6 +217,14 @@ pub fn run() {
                 relay,
                 webview_proxy: webview_proxy.clone(),
             });
+            app.manage(scrobble_commands::Scrobbling::new(
+                scrobble::Store::new(
+                    app.state::<AppState>().data_dir.join("listenbrainz.bin"),
+                    Box::new(premium::commands::Dpapi),
+                ),
+                app.state::<AppState>().web.clone(),
+            ));
+            tauri::async_runtime::spawn(scrobble_commands::keep_sending(app.handle().clone()));
             app.manage(engine::ipc::Handle::default());
             app.manage(data_commands::Analysing::default());
             let remote =

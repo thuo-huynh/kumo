@@ -10,6 +10,7 @@ import { connectMediaSession, connectNotifications, connectTaskbar, connectTaskb
 import { connectCast } from "./player/cast";
 import { connectJam } from "./player/jam";
 import { connectRemote } from "./player/remote";
+import { connectScrobble } from "./player/scrobble";
 import { connectSponsorBlock } from "./player/sponsor";
 import { connectSystemControls } from "./player/systemControls";
 import { output, usePlayer, useProgress } from "./player/store";
@@ -26,6 +27,7 @@ connectTray({ usePlayer, useProgress });
 connectTaskbarButtons({ usePlayer, useProgress });
 connectNotifications({ usePlayer, useProgress });
 connectSponsorBlock({ usePlayer, useProgress });
+connectScrobble({ usePlayer, useProgress });
 connectSystemControls({ usePlayer, useProgress });
 connectRemote({ usePlayer, useProgress }, output);
 connectCast({ usePlayer, useProgress }, output);

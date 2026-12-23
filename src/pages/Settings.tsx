@@ -6,6 +6,7 @@ import { Backup } from "../components/Backup";
 import { HistorySettings } from "../components/History";
 import { Blocked, Proxy } from "../components/Network";
 import { Premium } from "../components/Premium";
+import { Scrobbling } from "../components/Scrobbling";
 import { ThemeStudio } from "../components/ThemeStudio";
 import { JamSettings } from "../components/Jam";
 import { RadioSettings } from "../components/RadioSettings";
@@ -244,6 +245,8 @@ export default function Settings() {
       <Shortcuts />
       <Group title={t("premium.title")} />
       <Premium />
+      <Group title="ListenBrainz" />
+      <Scrobbling />
       <Group title={t("remote.title")} />
       <RemoteSettings />
       <Group title={t("jam.title")} />

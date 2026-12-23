@@ -18,6 +18,13 @@ export interface Track {
 
 export type ExportFormat = "m3u8" | "csv" | "xspf" | "json";
 
+export interface ScrobbleStatus {
+  supported: boolean;
+  userName: string | null;
+  waiting: number;
+  refused: boolean;
+}
+
 export interface ImportItem {
   title: string;
   artists: string[];
@@ -422,6 +429,10 @@ export const api = {
   chooseImport: (id: string, index: number, choice: number | null) => call<void>("import_choose", { id, index, choice }),
   saveImport: (id: string, name: string) => call<Playlist>("import_save", { id, name }),
   discardImport: () => call<void>("import_discard"),
+  scrobbleStatus: () => call<ScrobbleStatus>("scrobble_status"),
+  scrobbleSignIn: (token: string) => call<ScrobbleStatus>("scrobble_sign_in", { token }),
+  scrobbleSignOut: () => call<ScrobbleStatus>("scrobble_sign_out"),
+  nowPlaying: (track: Track) => call<void>("scrobble_now_playing", { track }),
   exportTracks: (name: string, format: ExportFormat, tracks: Track[]) =>
     call<string>("export_tracks", { name, format, tracks }),
   restoreBackup: (data: Uint8Array) => call<void>("backup_restore", { data: Array.from(data) }),

@@ -39,7 +39,7 @@ pub struct Play {
 }
 
 /// More than half of the Track, or four minutes.
-fn counts(listened_sec: u32, duration_sec: u32) -> bool {
+pub(crate) fn counts(listened_sec: u32, duration_sec: u32) -> bool {
     listened_sec >= COUNTS_AFTER_SEC
         || (duration_sec > 0 && u64::from(listened_sec) * 2 > u64::from(duration_sec))
 }
@@ -74,13 +74,15 @@ impl History {
         private.on = on;
     }
 
-    /// Writes nothing for a listen any part of which was in a Private session.
-    pub fn record(&self, library: &LibraryRepo, play: &Play) -> Result<()> {
+    /// Writes nothing for a listen any part of which was in a Private session, and says
+    /// whether it was written.
+    pub fn record(&self, library: &LibraryRepo, play: &Play) -> Result<bool> {
         let private = self.private();
         if private.on || play.started_at <= private.ended_at {
-            return Ok(());
+            return Ok(false);
         }
-        write(library, play)
+        write(library, play)?;
+        Ok(true)
     }
 }
 

@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import type { AudioEngine } from "./engine";
 import { createPreview } from "./preview";
+import { connectScrobble } from "./scrobble";
 import { connectSponsorBlock } from "./sponsor";
 import { createPlayer } from "./store";
 
@@ -53,5 +54,19 @@ describe("SponsorBlock", () => {
     player.usePlayer.getState().playQueue([{ ...track, videoId: "local:1" }]);
     await flush();
     expect(fetch).not.toHaveBeenCalled();
+  });
+});
+
+describe("Now playing", () => {
+  it("is told once when a Track starts to play", () => {
+    const tell = vi.fn(async () => {});
+    let listener = (_: unknown) => {};
+    const player = { usePlayer: { subscribe: (f: (s: unknown) => void) => void (listener = f) } };
+    connectScrobble(player as never, tell);
+    const state = { queue: { items: [track], order: [0], position: 0 }, status: "loading" };
+    listener(state);
+    listener({ ...state, status: "playing" });
+    listener({ ...state, status: "playing" });
+    expect(tell.mock.calls).toEqual([[track]]);
   });
 });

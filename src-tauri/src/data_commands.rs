@@ -13,13 +13,21 @@ use crate::library::Playlist;
 use crate::model::Track;
 use crate::queues::SavedQueue;
 use crate::rules::{Rule, RulePage, RulePlaylist};
+use crate::scrobble_commands::Scrobbling;
 use crate::smart_lists::{self, Filter, SmartLists};
 use crate::stats::{self, Stats};
 use crate::AppState;
 
 #[tauri::command]
-pub fn history_record(state: State<AppState>, play: Play) -> Result<()> {
-    state.history.record(&state.library, &play)
+pub fn history_record(app: tauri::AppHandle, state: State<AppState>, play: Play) -> Result<()> {
+    // Only what the history takes is scrobbled, so a Private session sends nothing.
+    if state.history.record(&state.library, &play)?
+        && app.state::<Scrobbling>().store.load().is_some()
+        && state.library.queue_scrobble(&play)?
+    {
+        tauri::async_runtime::spawn(crate::scrobble_commands::send_waiting(app.clone()));
+    }
+    Ok(())
 }
 
 #[tauri::command]

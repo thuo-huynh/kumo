@@ -11,6 +11,12 @@ const vi = {
     choice: "Bài thay cho {{title}}", skip: "Bỏ qua", name: "Tên playlist", save_one: "Lưu {{count}} bài", save_other: "Lưu {{count}} bài",
     discard: "Huỷ lần nhập này", saved: "Đã lưu {{name}}",
   },
+  scrobble: {
+    about: "Gửi lượt nghe lên ListenBrainz. Private session không gửi gì. Token lấy ở listenbrainz.org/settings.",
+    needsWindows: "Cần Windows để giữ token an toàn.", token: "User token", connect: "Kết nối", disconnect: "Ngắt kết nối",
+    connected: "Đã kết nối: {{name}}", waiting_one: "{{count}} lượt nghe đang chờ gửi.", waiting_other: "{{count}} lượt nghe đang chờ gửi.",
+    refused: "ListenBrainz không nhận token này nữa. Hãy kết nối lại.",
+  },
 };
 
 const en: typeof vi = {
@@ -22,6 +28,12 @@ const en: typeof vi = {
     unsure: "Not sure ({{count}})", missing: "Not found ({{count}})", sure: "Matched ({{count}})", none: "No Tracks in this group.",
     choice: "Track for {{title}}", skip: "Leave out", name: "Playlist name", save_one: "Save {{count}} Track", save_other: "Save {{count}} Tracks",
     discard: "Discard this import", saved: "Saved {{name}}",
+  },
+  scrobble: {
+    about: "Sends what you listen to ListenBrainz. A Private session sends nothing. The token is at listenbrainz.org/settings.",
+    needsWindows: "Keeping the token safe needs Windows.", token: "User token", connect: "Connect", disconnect: "Disconnect",
+    connected: "Connected as {{name}}", waiting_one: "{{count}} listen waiting to be sent.", waiting_other: "{{count}} listens waiting to be sent.",
+    refused: "ListenBrainz no longer takes this token. Connect again.",
   },
 };
 
