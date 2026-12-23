@@ -283,3 +283,21 @@ async fn video_streams_without_sound() {
         }
     }
 }
+
+/// `KUMO_SONG` is a file of raw mono 32-bit floats at 16 kHz:
+/// `ffmpeg -i song.m4a -t 10 -ac 1 -ar 16000 -f f32le song.raw`.
+#[tokio::test]
+#[ignore = "needs network access to Shazam and a recording"]
+async fn shazam_names_a_recording() {
+    use kumo_lib::recognize::{print_of, Recognizer, Shazam};
+    let path = std::env::var("KUMO_SONG").expect("KUMO_SONG");
+    let samples: Vec<f32> = std::fs::read(path)
+        .unwrap()
+        .chunks_exact(4)
+        .map(|b| f32::from_le_bytes(b.try_into().unwrap()))
+        .collect();
+    let print = print_of(&samples, 16_000).unwrap();
+    let song = Shazam(reqwest::Client::new()).ask(&print).await.unwrap();
+    println!("{song:?}");
+    assert!(song.is_some());
+}

@@ -13,6 +13,7 @@ pub mod discord;
 pub mod engine;
 pub mod error;
 pub mod export;
+pub mod fingerprint;
 pub mod headphones;
 pub mod history;
 pub mod import;
@@ -29,6 +30,7 @@ pub mod proxy;
 pub mod publish;
 pub mod queues;
 pub mod radio;
+pub mod recognize;
 pub mod remote;
 pub mod romanize;
 pub mod rules;
@@ -229,6 +231,7 @@ pub fn run() {
             ));
             tauri::async_runtime::spawn(scrobble_commands::keep_sending(app.handle().clone()));
             app.manage(discord::Presence::local());
+            app.manage(recognize::Listening::default());
             app.manage(engine::ipc::Handle::default());
             app.manage(data_commands::Analysing::default());
             let remote =

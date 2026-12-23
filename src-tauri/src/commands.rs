@@ -629,6 +629,8 @@ pub fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static 
         lyrics_candidates,
         lyrics_romanize,
         lyrics_publish,
+        crate::recognize::recognize_start,
+        crate::recognize::recognize_stop,
         lyrics_choose,
         lyrics_import,
         lyrics_set_offset,

@@ -416,6 +416,10 @@ export const api = {
   lyrics: (track: Track) => call<Lyrics>("lyrics_get", { track }),
   lyricsCandidates: (track: Track) => call<LyricsCandidate[]>("lyrics_candidates", { track }),
   publishLyrics: (track: Track) => call<void>("lyrics_publish", { track }),
+  /** Records until the song is known or `stopRecognizing`; null when it is not known. */
+  recognize: (source: "microphone" | "computer") =>
+    call<{ title: string; artist: string } | null>("recognize_start", { source }),
+  stopRecognizing: () => call<void>("recognize_stop"),
   romanize: (lines: string[]) => call<(string | null)[]>("lyrics_romanize", { lines }),
   chooseLyrics: (videoId: string, id: number) => call<void>("lyrics_choose", { videoId, id }),
   importLyrics: (videoId: string, text: string) => call<void>("lyrics_import", { videoId, text }),

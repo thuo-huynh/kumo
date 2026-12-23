@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useSearchParams } from "react-router";
 import { api, toApiError, type CatalogItem, type SearchFilter, type SearchResults } from "../lib/api";
+import { Recognize } from "../components/Recognize";
 import { Card, Grid } from "../components/Card";
 import { Empty, ErrorState, Skeleton } from "../components/PageState";
 import { TrackList } from "../components/TrackList";
@@ -74,15 +75,18 @@ export default function Search() {
   return (
     <>
       <PageTitle>{t("search.title")}</PageTitle>
-      <input
-        type="search"
-        aria-label={t("search.title")}
-        placeholder={t("search.placeholder")}
-        value={text}
-        autoFocus
-        onChange={(e) => setText(e.target.value)}
-        className="mt-5 h-11 w-full max-w-xl rounded-control border border-hairline-control bg-bg-sunken px-4"
-      />
+      <div className="mt-5 flex items-center gap-2">
+        <input
+          type="search"
+          aria-label={t("search.title")}
+          placeholder={t("search.placeholder")}
+          value={text}
+          autoFocus
+          onChange={(e) => setText(e.target.value)}
+          className="h-11 w-full max-w-xl rounded-control border border-hairline-control bg-bg-sunken px-4"
+        />
+        <Recognize onFind={(song) => setParams({ q: song })} />
+      </div>
       <Tabs.Root value={tab} onValueChange={(value) => setParams({ q: text, tab: value }, { replace: true })}>
         <Tabs.List className="mt-4 flex gap-1">
           {(["all", ...FILTERS] as const).map((value) => (

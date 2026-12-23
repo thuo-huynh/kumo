@@ -7,7 +7,7 @@ pub mod biquad;
 pub mod core;
 pub mod correction;
 pub mod crossfeed;
-mod deck;
+pub(crate) mod deck;
 mod decode;
 pub mod encode;
 pub mod eq;

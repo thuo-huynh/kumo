@@ -11,6 +11,13 @@ const vi = {
     choice: "Bài thay cho {{title}}", skip: "Bỏ qua", name: "Tên playlist", save_one: "Lưu {{count}} bài", save_other: "Lưu {{count}} bài",
     discard: "Huỷ lần nhập này", saved: "Đã lưu {{name}}",
   },
+  recognize: {
+    open: "Nhận diện bài đang phát", title: "Bài gì đang phát?",
+    about: "Kumo chỉ ghi âm khi bạn bấm một nút dưới đây, tối đa 12 giây. Bản ghi không lưu lại và không gửi đi; chỉ dấu vân tay âm thanh được gửi tới Shazam.",
+    microphone: "Nghe bằng micro", computer: "Nghe tiếng của máy", listening: "Đang ghi âm…", stop: "Dừng",
+    none: "Không nhận ra bài này. Thử lại ở đoạn có nhạc rõ hơn.", find: "Tìm trong Catalog",
+    failed: "Không ghi âm được. Kiểm tra micro và quyền dùng micro trong Windows.",
+  },
   lyrics: { romanize: "Phiên âm", words: "Theo từng từ" },
   timing: {
     open: "Canh thời gian", words: "Lời, mỗi dòng một câu", start: "Bắt đầu canh", mark: "Đánh dấu dòng này", undo: "Lùi một dòng",
@@ -39,6 +46,13 @@ const en: typeof vi = {
     unsure: "Not sure ({{count}})", missing: "Not found ({{count}})", sure: "Matched ({{count}})", none: "No Tracks in this group.",
     choice: "Track for {{title}}", skip: "Leave out", name: "Playlist name", save_one: "Save {{count}} Track", save_other: "Save {{count}} Tracks",
     discard: "Discard this import", saved: "Saved {{name}}",
+  },
+  recognize: {
+    open: "Recognize what is playing", title: "What song is this?",
+    about: "Kumo records only when you press a button below, for up to 12 seconds. The recording is not kept or sent; only its audio fingerprint goes to Shazam.",
+    microphone: "Listen with the microphone", computer: "Listen to this computer", listening: "Recording…", stop: "Stop",
+    none: "Not recognized. Try again at a clearer part of the song.", find: "Find in the Catalog",
+    failed: "Could not record. Check the microphone and its permission in Windows.",
   },
   lyrics: { romanize: "Romanize", words: "Word by word" },
   timing: {

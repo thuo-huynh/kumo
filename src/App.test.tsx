@@ -205,6 +205,30 @@ describe("Catalog pages", () => {
     fireEvent.mouseDown(screen.getByRole("tab", { name: "Albums" }), { button: 0 });
     await vi.waitFor(() => expect(called("catalog_search")).toContainEqual({ query: "oasis", filter: "albums" }));
   });
+
+  it("Search: records only when asked, then finds the song it heard", async () => {
+    replies.recognize_start = { title: "Hello", artist: "Adele" };
+    const router = open("/search");
+    fireEvent.click(await button("Recognize what is playing"));
+    expect(await screen.findByText(/only its audio fingerprint/)).toBeInTheDocument();
+    expect(called("recognize_start")).toEqual([]);
+    fireEvent.click(await button("Listen with the microphone"));
+    expect(screen.getByText("Recording…")).toBeInTheDocument();
+    fireEvent.click(await button("Find in the Catalog"));
+    expect(called("recognize_start")).toEqual([{ source: "microphone" }]);
+    await vi.waitFor(() => expect(router.state.location.search).toBe("?q=Hello+Adele"));
+  });
+
+  it("Search: closing the dialog stops the recording", async () => {
+    invoke.mockImplementation((command: string) =>
+      command === "recognize_start" ? new Promise(() => {}) : reply()(command),
+    );
+    open("/search");
+    fireEvent.click(await button("Recognize what is playing"));
+    fireEvent.click(await button("Listen to this computer"));
+    fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+    await vi.waitFor(() => expect(called("recognize_stop")).toHaveLength(1));
+  });
 });
 
 describe("Track menu and Queue", () => {
