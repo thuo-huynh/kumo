@@ -258,3 +258,28 @@ async fn a_line_of_the_lyrics_finds_the_song() {
         );
     }
 }
+
+/// The spike for ADR 0021: what pictures there are, and that each has an address.
+#[tokio::test]
+#[ignore = "needs network access to YouTube"]
+async fn video_streams_without_sound() {
+    use innertube_rs::Innertube;
+    for id in ["fJ9rUzIMcZQ", "FN7ALfpGxiI"] {
+        let client = Innertube::new().await.unwrap();
+        let info = client.get_basic_info(id, None).await.unwrap();
+        let data = info.player_response.streaming_data.expect("streams");
+        for f in &data.adaptive_formats {
+            if f.mime_type.starts_with("video/") {
+                println!(
+                    "{id} itag {} {} {:?}p {:?} fps {} b/s url={}",
+                    f.itag,
+                    f.mime_type,
+                    f.height,
+                    f.fps,
+                    f.bitrate,
+                    f.url.is_some()
+                );
+            }
+        }
+    }
+}
