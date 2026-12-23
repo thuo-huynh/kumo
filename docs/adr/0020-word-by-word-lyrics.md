@@ -24,6 +24,6 @@ Con số đếm mọi kết quả tìm được cho mỗi bài, chưa lọc theo
 
 Cài đặt chọn một trong ba: chỉ LRCLIB, LRCLIB rồi NetEase, NetEase rồi LRCLIB. Nguồn đầu tiên có từng từ thắng; không nguồn nào có thì lấy lời theo dòng của nguồn đứng trước. Một nguồn lỗi không làm hỏng nguồn kia.
 
-NetEase tắt sẵn vì nó thấy tên bài và nghệ sĩ người dùng mở lời, và không có thỏa thuận sử dụng. Bài đã lưu lời thì không hỏi lại; muốn đổi thì dùng "Chọn lời khác", nơi liệt kê cả hai nguồn. Kết quả NetEase phải trùng tên bài, nghệ sĩ và lệch không quá 10 giây, vì tìm kiếm của nó trả nhiều bản cover.
+NetEase tắt sẵn vì nó thấy tên bài và nghệ sĩ người dùng mở lời, và không có thỏa thuận sử dụng. Bài đã lưu lời thì không hỏi lại; muốn đổi thì dùng "Chọn kết quả khác", nơi liệt kê cả hai nguồn. Kết quả NetEase phải trùng tên bài, nghệ sĩ và lệch không quá 10 giây, vì tìm kiếm của nó trả nhiều bản cover.
 
 **Status**: accepted
