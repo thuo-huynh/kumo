@@ -1,22 +1,24 @@
 /** Crossfeed, and correction profiles bound to output devices. */
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
-import { api, toApiError, type OutputDevice } from "../lib/api";
-import { updateSettings, useSettings } from "../stores/settings";
+import { api } from "../lib/api";
+import { useFail } from "../lib/useFail";
+import { useSave } from "../pages/settings/common";
+import { useSettings } from "../stores/settings";
 import { toast } from "../stores/ui";
-import { secondaryButton } from "./ui";
+import { useOutputDevices } from "./Output";
+import { Row, select, smallButton, SwitchRow } from "./ui";
 
-export function HeadphoneSettings({ devices }: { devices: OutputDevice[] }) {
+export function HeadphoneSettings() {
   const { t } = useTranslation();
   const client = useQueryClient();
+  const native = useSettings((s) => s.audioEngine === "native");
   const crossfeed = useSettings((s) => s.crossfeed);
+  const devices = useOutputDevices(native) ?? [];
   const data = useQuery({ queryKey: ["headphones"], queryFn: api.headphones }).data;
   const profiles = data?.profiles ?? [];
-
-  const fail = (error: unknown) => {
-    const { code, message } = toApiError(error);
-    toast(`${t(`error.${code}`)} ${message}`, "error");
-  };
+  const save = useSave();
+  const fail = useFail(true);
   /** Runs `change`, then shows what is now saved. */
   const run = (change: Promise<unknown>) =>
     change.then(() => client.invalidateQueries({ queryKey: ["headphones"] }), fail);
@@ -29,50 +31,52 @@ export function HeadphoneSettings({ devices }: { devices: OutputDevice[] }) {
   };
 
   return (
-    <div className="flex w-full flex-col items-start gap-3">
-      <label className="flex items-center gap-2">
-        <input
-          type="checkbox"
-          className="accent-(--k-accent-base)"
-          checked={crossfeed}
-          onChange={(e) => void updateSettings({ crossfeed: e.target.checked }).catch(fail)}
-        />
-        {t("sound.crossfeed")}
-      </label>
-      <h3 className="font-semibold">{t("sound.profiles")}</h3>
-      <p className="text-[13px] text-fg-secondary">{t("sound.profilesHint")}</p>
-      <label className={`flex cursor-pointer items-center ${secondaryButton}`}>
-        {t("sound.import")}
-        <input
-          type="file"
-          accept=".txt"
-          className="sr-only"
-          onChange={(e) => {
-            const file = e.target.files?.[0];
-            e.target.value = "";
-            if (file) void importFile(file);
-          }}
-        />
-      </label>
+    <>
+      <SwitchRow
+        label={t("sound.crossfeed")}
+        hint={native ? undefined : t("sound.nativeOnly")}
+        disabled={!native}
+        checked={crossfeed}
+        onChange={(on) => save({ crossfeed: on })}
+      />
+      <Row title={t("sound.profiles")} hint={t("sound.profilesHint")} disabled={!native}>
+        <label
+          className={`${smallButton} focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-accent ${
+            native ? "cursor-pointer" : "pointer-events-none opacity-40"
+          }`}
+        >
+          {t("sound.import")}
+          <input
+            type="file"
+            accept=".txt"
+            disabled={!native}
+            className="sr-only"
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              e.target.value = "";
+              if (file) void importFile(file);
+            }}
+          />
+        </label>
+      </Row>
       {profiles.map((profile) => (
-        <div key={profile.id} className="flex w-full items-center justify-between gap-3">
-          <span className="min-w-0 truncate">{profile.name}</span>
+        <Row key={profile.id} title={<span className="block truncate">{profile.name}</span>}>
           <button
             type="button"
-            className={secondaryButton}
+            className={smallButton}
             aria-label={t("sound.deleteProfile", { name: profile.name })}
             onClick={() => void run(api.deleteHeadphones(profile.id))}
           >
             {t("library.delete")}
           </button>
-        </div>
+        </Row>
       ))}
       {profiles.length > 0 &&
         devices.map((device) => (
-          <label key={device.id} className="flex w-full items-center justify-between gap-3">
-            <span className="min-w-0 truncate">{t("sound.profileFor", { device: device.name })}</span>
+          <Row key={device.id} title={t("sound.profileFor", { device: device.name })}>
             <select
-              className="h-9 rounded-control border border-hairline-control bg-bg-sunken px-3"
+              aria-label={t("sound.profileFor", { device: device.name })}
+              className={`w-56 ${select}`}
               value={data?.devices[device.id] ?? ""}
               onChange={(e) => void run(api.assignHeadphones(device.id, Number(e.target.value) || null))}
             >
@@ -83,8 +87,8 @@ export function HeadphoneSettings({ devices }: { devices: OutputDevice[] }) {
                 </option>
               ))}
             </select>
-          </label>
+          </Row>
         ))}
-    </div>
+    </>
   );
 }

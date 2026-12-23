@@ -189,6 +189,24 @@ export function previous(state: QueueState): QueueState {
   return state;
 }
 
+/** Moves a Track to another place in play order; what plays keeps playing. */
+export function move(state: QueueState, from: number, to: number): QueueState {
+  const item = state.order[from];
+  if (item === undefined || from === to || to < 0 || to >= state.order.length) return state;
+  const order = state.order.toSpliced(from, 1).toSpliced(to, 0, item);
+  return { ...state, order, position: order.indexOf(state.order[state.position]) };
+}
+
+/** Undoes `removeAt`: `item` is where the Track was in `items`. What plays keeps playing. */
+export function putBack(state: QueueState, track: Track, orderPosition: number, item: number): QueueState {
+  const at = Math.min(item, state.items.length);
+  const position = Math.min(orderPosition, state.order.length);
+  const items = state.items.toSpliced(at, 0, track);
+  const order = state.order.map((i) => (i >= at ? i + 1 : i)).toSpliced(position, 0, at);
+  const kept = state.order.length > 0 && position <= state.position ? state.position + 1 : state.position;
+  return { ...state, items, order, position: kept };
+}
+
 export function removeAt(state: QueueState, orderPosition: number): QueueState {
   const removed = state.order[orderPosition];
   if (removed === undefined) return state;

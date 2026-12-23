@@ -1,8 +1,8 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { DEFAULT_SETTINGS, type Settings } from "./api";
-import { contrast } from "./color";
-import { findTheme, fitAccent, migrateSettings, secondaryText, textBackgrounds, themeVariables, validTheme, type Glow } from "./theme";
+import { blend, contrast } from "./color";
+import { findTheme, fitAccent, migrateSettings, secondaryText, textBackgrounds, themeVariables, validTheme, washShare, type Glow } from "./theme";
 import { DEFAULT_THEME, PRESETS } from "./themes";
 
 const old = (more: object): Settings => ({ ...DEFAULT_SETTINGS, ...more }) as Settings;
@@ -33,6 +33,18 @@ describe("contrast of the Themes", () => {
     for (const background of textBackgrounds(PRESETS.paper, "medium"))
       expect(contrast(accent, background)).toBeGreaterThanOrEqual(4.5);
     expect(fitAccent("#ffd84d", PRESETS.volt, "medium")).toBe("#ffd84d");
+  });
+
+  it.each(cases)("%s with glow %s reads under the colour of any cover", (id, glow) => {
+    const theme = PRESETS[id];
+    for (const cover of ["#ffffff", "#000000", "#ffe600", "#00d0ff", "#7a00ff", "#e00020", "#808080"]) {
+      const washed = blend(cover, washShare(cover, theme, glow), theme.keys.background);
+      // On the wash itself, and all the way down to where it has faded into the page.
+      for (const background of textBackgrounds(theme, glow))
+        for (const left of [1, 0.75, 0.5, 0.25])
+          for (const text of [theme.keys.text, secondaryText(theme, glow)])
+            expect(contrast(text, blend(washed, left, background))).toBeGreaterThanOrEqual(4.5);
+    }
   });
 });
 

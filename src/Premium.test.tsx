@@ -11,6 +11,7 @@ import { useSettings } from "./stores/settings";
 
 const invoke = vi.hoisted(() => vi.fn());
 vi.mock("@tauri-apps/api/core", () => ({ invoke, isTauri: () => false, convertFileSrc: (p: string) => p }));
+vi.mock("@tauri-apps/api/event", () => ({ listen: async () => () => {} }));
 
 let replies: Record<string, unknown>;
 
@@ -42,11 +43,11 @@ function open(path: string) {
 }
 
 const called = (command: string) => invoke.mock.calls.filter(([c]) => c === command);
-const toggle = () => screen.findByRole("checkbox", { name: "Max quality (256 kbps)" });
+const toggle = () => screen.findByRole("switch", { name: "Max quality (256 kbps)" });
 
 describe("YouTube Premium audio", () => {
   it("is off until turned on, and signs in and out", async () => {
-    open("/settings");
+    open("/settings/accounts");
     expect(await toggle()).not.toBeChecked();
     replies.premium_sign_in = { supported: true, signedIn: true };
     fireEvent.click(await screen.findByRole("button", { name: "Sign in to YouTube" }));
@@ -61,7 +62,7 @@ describe("YouTube Premium audio", () => {
 
   it("cannot sign in where there is nowhere safe to keep the session", async () => {
     replies.premium_status = { supported: false, signedIn: false };
-    open("/settings");
+    open("/settings/accounts");
     await screen.findByText("Signing in needs Windows.");
     expect(screen.queryByRole("button", { name: "Sign in to YouTube" })).toBeNull();
   });

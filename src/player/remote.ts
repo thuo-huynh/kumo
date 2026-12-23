@@ -4,7 +4,7 @@ import { listen } from "@tauri-apps/api/event";
 import { create } from "zustand";
 import { currentTrack } from "../lib/queue";
 import type { PlayerCommand, Snapshot } from "../remote/protocol";
-import { useSettings } from "../stores/settings";
+import { activeTheme, useSettings, useShown } from "../stores/settings";
 import { RemoteEngine, type AudioReport, type DeskAudio, type OutputEngine } from "./outputs";
 import type { createPlayer } from "./store";
 
@@ -49,6 +49,8 @@ export function connectRemote(
     const { queue, status, volume, muted } = player();
     const track = currentTrack(queue);
     const { positionSec, durationSec } = useProgress.getState();
+    const { base, keys } = activeTheme();
+    const { language, glow, corners } = useSettings.getState();
     void bridge
       .publish({
         track: track && { title: track.title, artists: track.artists, thumbnailUrl: track.thumbnailUrl },
@@ -63,7 +65,8 @@ export function connectRemote(
           title: queue.items[item].title,
           artists: queue.items[item].artists,
         })),
-        language: useSettings.getState().language,
+        language,
+        theme: { base, keys, glow, corners, accent: useShown.getState().accent },
       })
       .catch(() => {});
   };
@@ -118,4 +121,7 @@ export function connectRemote(
 
   usePlayer.subscribe(publish);
   useProgress.subscribe(publish);
+  // After the paint, which works out the Accent: a new Theme shows on the phone at once.
+  useShown.subscribe(publish);
+  useSettings.subscribe(() => queueMicrotask(publish));
 }

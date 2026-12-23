@@ -2,19 +2,42 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { DropdownMenu } from "radix-ui";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import ClockIcon from "../assets/icons/clock.svg?react";
+import CloseIcon from "../assets/icons/close.svg?react";
+import FolderIcon from "../assets/icons/folder.svg?react";
+import KaraokeIcon from "../assets/icons/maximize.svg?react";
+import MinusIcon from "../assets/icons/minus.svg?react";
+import PlusIcon from "../assets/icons/plus.svg?react";
+import ShareIcon from "../assets/icons/share.svg?react";
+import SwapIcon from "../assets/icons/swap-match.svg?react";
 import { api, toApiError, type LyricLine, type Lyrics, type Track } from "../lib/api";
 import { activeLine } from "../lib/lyrics";
-import { LyricsTiming, PublishDialog } from "./LyricsTiming";
-import { shareCard } from "../lib/shareCard";
+import i18n from "../lib/i18n";
+import { saveSettings } from "../lib/saveSettings";
+import { useFail } from "../lib/useFail";
 import { usePlayer, useProgress } from "../player/store";
-import { updateSettings, useSettings } from "../stores/settings";
+import { useSettings } from "../stores/settings";
 import { toast } from "../stores/ui";
-import { menuContent, menuItem, primaryButton, secondaryButton } from "./ui";
+import { LyricsTiming, PublishDialog } from "./LyricsTiming";
+import { ShareDialog } from "./ShareDialog";
+import { caps, chip, IconButton, menuContent, menuItem, menuLine, menuPadding, smallButton } from "./ui";
 
 const STEP_MS = 500;
-const SHARE_MAX = 5;
 /** Kana, Hangul and Cyrillic; kanji alone are not offered, as they may be Chinese. */
 const OTHER_SCRIPT = /[\u3041-\u30ff\uac00-\ud7a3\u0400-\u04ff]/;
+
+const seconds = (ms: number) => (ms / 1000).toLocaleString(i18n.language, { minimumFractionDigits: 1 });
+
+/** Reading the lines in Latin letters. */
+function RomanizeChip() {
+  const { t } = useTranslation();
+  const on = useSettings((s) => s.romanizeLyrics);
+  return (
+    <button type="button" aria-pressed={on} className={chip} onClick={() => saveSettings({ romanizeLyrics: !on })}>
+      {t("lyrics.romanize")}
+    </button>
+  );
+}
 
 /** Which Tracks to pick from, loaded only when the menu opens. */
 function Candidates({ track, choose }: { track: Track; choose: (id: number) => void }) {
@@ -52,64 +75,49 @@ function Words({ words, offsetMs }: { words: NonNullable<LyricLine["words"]>; of
     return () => timers.forEach(clearTimeout);
   }, [words, offsetMs, position, playing]);
   return words.map((word, i) => (
-    <span key={i} className={i <= sung ? "text-accent" : "text-fg-secondary"}>
+    <span key={i} className={i <= sung ? "text-accent" : ""}>
       {word.text}
     </span>
   ));
 }
 
+/** How large the lines are: beside the cover, alone on the screen, and in the Mini player. */
+const SIZES = {
+  panel: "text-[clamp(22px,2.6vw,38px)] pr-[12%] py-[28vh]",
+  karaoke: "text-[clamp(24px,3vw,42px)] text-center px-[6%] py-[36vh]",
+  mini: "text-[21px] pr-2 py-[120px]",
+} as const;
+
 /** Re-renders only when the sung line changes, not every tick. */
-function Synced({
-  lyrics,
-  latin,
-  karaoke,
-  picked,
-  onPick,
-}: {
-  lyrics: Lyrics;
-  /** Each line in Latin letters, when asked for. */
-  latin?: (string | null)[];
-  karaoke: boolean;
-  picked: number[] | null;
-  onPick: (index: number) => void;
-}) {
+function Synced({ lyrics, latin, size }: { lyrics: Lyrics; /** Each line in Latin letters, when asked for. */ latin?: (string | null)[]; size: keyof typeof SIZES }) {
   const active = useProgress((s) => activeLine(lyrics.lines, s.positionSec * 1000, lyrics.offsetMs));
   const list = useRef<HTMLOListElement>(null);
+  const karaoke = size === "karaoke";
   useEffect(() => {
-    if (picked) return;
     const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     list.current?.children[Math.max(active, 0)]?.scrollIntoView({
       block: "center",
       behavior: calm ? "auto" : "smooth",
     });
-  }, [active, karaoke, picked]);
+  }, [active, size]);
 
   return (
-    <ol
-      ref={list}
-      className={`py-[20vh] ${karaoke ? "text-center text-[40px]" : "text-[22px]"} leading-snug font-bold`}
-    >
+    <ol ref={list} className={`font-display leading-[1.18] font-extrabold tracking-[-0.03em] ${SIZES[size]}`}>
       {lyrics.lines.map((line, i) => (
-        <li key={i}>
+        <li key={i} className={karaoke ? "py-3" : ""}>
           <button
             type="button"
             aria-current={i === active ? "true" : undefined}
-            aria-pressed={picked ? picked.includes(i) : undefined}
-            className={`w-full rounded-control px-3 py-1.5 hover:bg-overlay-hover ${
-              line.voice === "second" ? "text-right" : karaoke ? "text-center" : "text-left"
+            className={`rounded-surface py-2 transition-transform duration-200 hover:text-fg-primary ${
+              // Room for the active line, which is drawn 1.12 times as large.
+              karaoke ? "w-full text-center" : line.voice === "second" ? "ml-[11%] w-[89%] origin-right text-right" : "w-[89%] origin-left text-left"
             } ${line.voice === "background" ? "text-[0.7em]" : ""} ${
-              picked?.includes(i) ? "bg-overlay-selected" : ""
-            } ${i === active ? "text-accent" : "text-fg-secondary"}`}
-            onClick={() =>
-              picked ? onPick(i) : usePlayer.getState().seek(Math.max(line.timeMs + lyrics.offsetMs, 0) / 1000)
-            }
+              i !== active ? "text-fg-secondary" : karaoke ? "text-[2em] leading-[1.05] text-fg-primary" : "scale-[1.12] text-fg-primary"
+            }`}
+            onClick={() => usePlayer.getState().seek(Math.max(line.timeMs + lyrics.offsetMs, 0) / 1000)}
           >
-            {i === active && line.words?.length ? (
-              <Words words={line.words} offsetMs={lyrics.offsetMs} />
-            ) : (
-              line.text || "♪"
-            )}
-            {latin?.[i] && <span className="block text-[0.7em] font-normal opacity-80">{latin[i]}</span>}
+            {i === active && line.words?.length ? <Words words={line.words} offsetMs={lyrics.offsetMs} /> : line.text || "♪"}
+            {latin?.[i] && <span className="mt-1 block text-[0.55em] font-semibold tracking-normal">{latin[i]}</span>}
           </button>
         </li>
       ))}
@@ -119,18 +127,19 @@ function Synced({
 
 export function LyricsPanel({
   track,
-  karaoke,
+  karaoke = false,
   onKaraoke,
   compact,
 }: {
   track: Track;
-  karaoke: boolean;
-  onKaraoke: (on: boolean) => void;
+  karaoke?: boolean;
+  onKaraoke?: (on: boolean) => void;
   /** Words only, for the Mini player. */
   compact?: boolean;
 }) {
   const { t } = useTranslation();
   const client = useQueryClient();
+  const fail = useFail();
   const key = ["lyrics", track.videoId];
   const lyrics = useQuery({
     queryKey: key,
@@ -138,16 +147,15 @@ export function LyricsPanel({
     retry: 1,
     staleTime: Infinity,
   });
-  const [picked, setPicked] = useState<number[] | null>(null);
   const file = useRef<HTMLInputElement>(null);
-  const [timing, setTiming] = useState(false);
-  const [publishing, setPublishing] = useState(false);
+  const [open, setOpen] = useState<"timing" | "publish" | "share" | null>(null);
+  const [first, setFirst] = useState(0);
   /** The Track whose lines were timed here: only those are offered to LRCLIB, not its own back to it. */
   const [mine, setMine] = useState<string | null>(null);
   const change = useMutation({
     mutationFn: (write: () => Promise<void>) => write(),
     onSuccess: () => client.invalidateQueries({ queryKey: key }),
-    onError: (error) => toast(t(`error.${toApiError(error).code}`), "error"),
+    onError: fail,
   });
 
   const load = async (chosen: File | undefined) => {
@@ -172,179 +180,146 @@ export function LyricsPanel({
     staleTime: Infinity,
   }).data;
   const shownLatin = romanize ? latin : undefined;
+  const written = lines.filter((line) => line.trim());
 
-  const pick = (i: number) =>
-    setPicked((now) => {
-      if (!now) return now;
-      if (now.includes(i)) return now.filter((x) => x !== i);
-      return now.length < SHARE_MAX ? [...now, i] : now;
-    });
-
-  const save = async () => {
-    if (!data || !picked?.length) return;
-    try {
-      const lines = [...picked].sort((a, b) => a - b).map((i) => data.lines[i].text);
-      const path = await api.saveShareCard(await shareCard(track, lines));
-      toast(t("lyrics.saved", { path }));
-      setPicked(null);
-    } catch (error) {
-      toast(t(`error.${toApiError(error).code}`), "error");
-    }
+  const share = () => {
+    // The line being sung is chosen already.
+    const now = synced ? activeLine(data.lines, useProgress.getState().positionSec * 1000, data.offsetMs) : 0;
+    setFirst(Math.max(lines.slice(0, now + 1).filter((line) => line.trim()).length - 1, 0));
+    setOpen("share");
   };
 
   return (
-    <section aria-label={t("lyrics.title")} className="flex min-h-0 w-full max-w-2xl flex-col">
-      <PublishDialog track={track} open={publishing} onClose={() => setPublishing(false)} />
-      <div data-scroll className="min-h-0 flex-1 overflow-y-auto">
-        {timing && (
-          <LyricsTiming
-            track={track}
-            words={lines.join("\n")}
-            times={synced ? data.lines.map((l) => l.timeMs + data.offsetMs) : []}
-            saved={() => setMine(track.videoId)}
-            done={() => setTiming(false)}
-          />
-        )}
-        {!timing && (
-          <>
-            {lyrics.isPending && <p className="text-fg-secondary">{t("lyrics.loading")}</p>}
-            {lyrics.isError && (
-              <div role="alert">
-                <p>{t(`error.${toApiError(lyrics.error).code}`)}</p>
-                <button type="button" className={`mt-2 ${secondaryButton}`} onClick={() => void lyrics.refetch()}>
-                  {t("state.retry")}
-                </button>
-              </div>
-            )}
-            {(data?.status === "none" || data?.status === "instrumental" || data?.status === "disabled") && (
-              <p className="text-fg-secondary">{t(`lyrics.${data.status}`)}</p>
-            )}
-            {data?.status === "plain" && (
-              <p className="text-[18px] leading-relaxed whitespace-pre-line">
-                {shownLatin
-                  ? lines.map((line, i) => (shownLatin[i] ? `${line}\n${shownLatin[i]}` : line)).join("\n")
-                  : data.plain}
-              </p>
-            )}
-            {synced && <Synced lyrics={data} latin={shownLatin} karaoke={karaoke} picked={picked} onPick={pick} />}
-          </>
-        )}
+    <section aria-label={t("lyrics.title")} className="flex min-h-0 w-full flex-1 flex-col">
+      <PublishDialog track={track} open={open === "publish"} onClose={() => setOpen(null)} />
+      {written.length > 0 && <ShareDialog track={track} lines={written} first={first} open={open === "share"} onClose={() => setOpen(null)} />}
+      {open === "timing" && (
+        <LyricsTiming
+          track={track}
+          words={lines.join("\n")}
+          times={synced ? data.lines.map((l) => l.timeMs + data.offsetMs) : []}
+          saved={() => setMine(track.videoId)}
+          done={() => setOpen(null)}
+        />
+      )}
+      <div
+        data-scroll
+        className="flex min-h-0 flex-1 flex-col overflow-y-auto [mask-image:linear-gradient(transparent,#000_9%,#000_91%,transparent)] [scrollbar-width:none]"
+        inert={open === "timing"}
+      >
+        <div className="my-auto">
+          {lyrics.isPending && <p className="text-fg-secondary">{t("lyrics.loading")}</p>}
+          {lyrics.isError && (
+            <div role="alert" className="flex flex-col items-start gap-4">
+              <p>{t(`error.${toApiError(lyrics.error).code}`)}</p>
+              <button type="button" className={smallButton} onClick={() => void lyrics.refetch()}>
+                {t("state.retry")}
+              </button>
+            </div>
+          )}
+          {(data?.status === "none" || data?.status === "instrumental" || data?.status === "disabled") && (
+            <p className={`text-fg-secondary ${compact ? "" : "font-display text-[24px] font-bold"}`}>{t(`lyrics.${data.status}`)}</p>
+          )}
+          {data?.status === "plain" && (
+            <p className={`py-12 leading-relaxed font-semibold whitespace-pre-line select-text ${compact ? "text-[16px]" : "text-[21px]"}`}>
+              {shownLatin ? lines.map((line, i) => (shownLatin[i] ? `${line}\n${shownLatin[i]}` : line)).join("\n") : data.plain}
+            </p>
+          )}
+          {synced && <Synced lyrics={data} latin={shownLatin} size={compact ? "mini" : karaoke ? "karaoke" : "panel"} />}
+        </div>
       </div>
 
-      <div className={compact || timing ? "hidden" : "flex flex-wrap items-center justify-center gap-2 pt-3"}>
-        {picked ? (
-          <>
-            <span className="text-[13px] text-fg-secondary">{t("lyrics.pick", { max: SHARE_MAX })}</span>
-            <button type="button" className={primaryButton} disabled={!picked.length} onClick={() => void save()}>
-              {t("lyrics.saveImage")}
+      {karaoke && foreign && (
+        <div className="absolute top-6 right-20">
+          <RomanizeChip />
+        </div>
+      )}
+      {!compact && !karaoke && (
+        <div className="flex flex-wrap items-center gap-2 pt-5" inert={open === "timing"}>
+          {data?.status === "disabled" ? (
+            <button type="button" className={chip} onClick={() => change.mutate(() => api.setLyricsDisabled(track.videoId, false))}>
+              {t("lyrics.enable")}
             </button>
-            <button type="button" className={secondaryButton} onClick={() => setPicked(null)}>
-              {t("library.cancel")}
-            </button>
-          </>
-        ) : data?.status === "disabled" ? (
-          <button
-            type="button"
-            className={secondaryButton}
-            onClick={() => change.mutate(() => api.setLyricsDisabled(track.videoId, false))}
-          >
-            {t("lyrics.enable")}
-          </button>
-        ) : (
-          <>
-            {synced && (
-              <>
-                <button
-                  type="button"
-                  aria-label={t("lyrics.earlier")}
-                  className={secondaryButton}
-                  onClick={() => change.mutate(() => api.setLyricsOffset(track.videoId, data.offsetMs - STEP_MS))}
-                >
-                  −0.5s
-                </button>
-                <span className="font-mono text-[12px] text-fg-secondary">
-                  {t("lyrics.offset", {
-                    value: (data.offsetMs / 1000).toFixed(1),
-                  })}
-                </span>
-                <button
-                  type="button"
-                  aria-label={t("lyrics.later")}
-                  className={secondaryButton}
-                  onClick={() => change.mutate(() => api.setLyricsOffset(track.videoId, data.offsetMs + STEP_MS))}
-                >
-                  +0.5s
-                </button>
-                <button
-                  type="button"
-                  aria-pressed={karaoke}
-                  className={secondaryButton}
-                  onClick={() => onKaraoke(!karaoke)}
-                >
+          ) : (
+            <>
+              {synced && (
+                <button type="button" className={chip} onClick={() => onKaraoke?.(true)}>
+                  <KaraokeIcon aria-hidden className="size-4" />
                   {t("lyrics.karaoke")}
                 </button>
-                <button type="button" className={secondaryButton} onClick={() => setPicked([])}>
+              )}
+              {written.length > 0 && (
+                <button type="button" className={chip} onClick={share}>
+                  <ShareIcon aria-hidden className="size-4" />
                   {t("lyrics.share")}
                 </button>
-              </>
-            )}
-            {foreign && (
-              <button
-                type="button"
-                aria-pressed={romanize}
-                className={secondaryButton}
-                onClick={() => void updateSettings({ romanizeLyrics: !romanize })}
-              >
-                {t("lyrics.romanize")}
-              </button>
-            )}
-            <DropdownMenu.Root>
-              <DropdownMenu.Trigger className={secondaryButton}>{t("lyrics.choose")}</DropdownMenu.Trigger>
-              <DropdownMenu.Portal>
-                <DropdownMenu.Content className={`${menuContent} max-h-72 max-w-md overflow-y-auto`}>
-                  <Candidates track={track} choose={(id) => change.mutate(() => api.chooseLyrics(track.videoId, id))} />
-                </DropdownMenu.Content>
-              </DropdownMenu.Portal>
-            </DropdownMenu.Root>
-            <button
-              type="button"
-              className={secondaryButton}
-              onClick={() => {
-                onKaraoke(false);
-                setTiming(true);
-              }}
-            >
-              {t("timing.open")}
-            </button>
-            {synced && mine === track.videoId && (
-              <button type="button" className={secondaryButton} onClick={() => setPublishing(true)}>
-                {t("timing.publish")}
-              </button>
-            )}
-            <button type="button" className={secondaryButton} onClick={() => file.current?.click()}>
-              {t("lyrics.import")}
-            </button>
-            <input
-              ref={file}
-              type="file"
-              accept=".lrc,text/plain"
-              aria-label={t("lyrics.import")}
-              className="hidden"
-              onChange={(e) => {
-                void load(e.target.files?.[0]);
-                e.target.value = "";
-              }}
-            />
-            <button
-              type="button"
-              className={secondaryButton}
-              onClick={() => change.mutate(() => api.setLyricsDisabled(track.videoId, true))}
-            >
-              {t("lyrics.disable")}
-            </button>
-          </>
-        )}
-      </div>
+              )}
+              {foreign && <RomanizeChip />}
+              <DropdownMenu.Root>
+                <DropdownMenu.Trigger className={chip}>
+                  <SwapIcon aria-hidden className="size-4" />
+                  {t("lyrics.wrong")}
+                </DropdownMenu.Trigger>
+                <DropdownMenu.Portal>
+                  <DropdownMenu.Content collisionPadding={menuPadding} className={`${menuContent} max-w-md`}>
+                    <DropdownMenu.Label className={`px-3 pt-2 pb-1.5 ${caps}`}>{t("lyrics.other")}</DropdownMenu.Label>
+                    <Candidates track={track} choose={(id) => change.mutate(() => api.chooseLyrics(track.videoId, id))} />
+                    <DropdownMenu.Separator className={menuLine} />
+                    <DropdownMenu.Item className={menuItem} onSelect={() => setOpen("timing")}>
+                      <ClockIcon aria-hidden className="size-[18px] text-fg-secondary" />
+                      {t("timing.open")}
+                    </DropdownMenu.Item>
+                    <DropdownMenu.Item className={menuItem} onSelect={() => file.current?.click()}>
+                      <FolderIcon aria-hidden className="size-[18px] text-fg-secondary" />
+                      {t("lyrics.import")}
+                    </DropdownMenu.Item>
+                    <DropdownMenu.Item className={menuItem} onSelect={() => change.mutate(() => api.setLyricsDisabled(track.videoId, true))}>
+                      <CloseIcon aria-hidden className="size-[18px] text-fg-secondary" />
+                      {t("lyrics.disable")}
+                    </DropdownMenu.Item>
+                  </DropdownMenu.Content>
+                </DropdownMenu.Portal>
+              </DropdownMenu.Root>
+              {synced && (
+                <div role="group" aria-label={t("lyrics.offset", { value: seconds(data.offsetMs) })} className="flex h-[38px] items-center rounded-control border border-hairline-control px-0.5">
+                  <IconButton
+                    label={t("lyrics.earlier")}
+                    className="!size-8"
+                    onClick={() => change.mutate(() => api.setLyricsOffset(track.videoId, data.offsetMs - STEP_MS))}
+                  >
+                    <MinusIcon className="size-4" />
+                  </IconButton>
+                  <span className="min-w-12 text-center font-mono text-[13px]">{seconds(data.offsetMs)}s</span>
+                  <IconButton
+                    label={t("lyrics.later")}
+                    className="!size-8"
+                    onClick={() => change.mutate(() => api.setLyricsOffset(track.videoId, data.offsetMs + STEP_MS))}
+                  >
+                    <PlusIcon className="size-4" />
+                  </IconButton>
+                </div>
+              )}
+              {synced && mine === track.videoId && (
+                <button type="button" className={chip} onClick={() => setOpen("publish")}>
+                  <ShareIcon aria-hidden className="size-4" />
+                  {t("timing.publish")}
+                </button>
+              )}
+              <input
+                ref={file}
+                type="file"
+                accept=".lrc,text/plain"
+                aria-label={t("lyrics.import")}
+                className="hidden"
+                onChange={(e) => {
+                  void load(e.target.files?.[0]);
+                  e.target.value = "";
+                }}
+              />
+            </>
+          )}
+        </div>
+      )}
     </section>
   );
 }

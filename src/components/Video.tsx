@@ -1,16 +1,16 @@
 /** The picture of a video, following the sound that the engine plays (ADR-0021). */
 import { useQuery } from "@tanstack/react-query";
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
+import NoteIcon from "../assets/icons/music-note.svg?react";
 import VideoIcon from "../assets/icons/video.svg?react";
 import type { Track } from "../lib/api";
 import { canWatch, useVideo, videoApi } from "../lib/video";
 import { follow } from "../lib/videoSync";
 import { onTick, output, usePlayer, useProgress } from "../player/store";
 import { useSpeed } from "../player/speed";
-import { Cover } from "./Cover";
-import { formatTime } from "./TrackList";
-import { IconButton, secondaryButton } from "./ui";
+import { formatTime } from "../lib/formatTime";
+import { IconButton, primaryButton, smallButton } from "./ui";
 
 /** Versions this close in length are the same recording, and go on at the same place. */
 const SAME_SEC = 3;
@@ -35,7 +35,7 @@ function playInstead(of: Track, video: Track | null) {
   usePlayer.getState().reload(same ? useProgress.getState().positionSec : 0);
 }
 
-function Picture({ videoId, onFail }: { videoId: string; onFail: () => void }) {
+function Picture({ videoId, onFail, className }: { videoId: string; onFail: () => void; className: string }) {
   const { t } = useTranslation();
   const ref = useRef<HTMLVideoElement>(null);
   const [fresh, setFresh] = useState(false);
@@ -104,7 +104,7 @@ function Picture({ videoId, onFail }: { videoId: string; onFail: () => void }) {
       disablePictureInPicture
       disableRemotePlayback
       aria-label={t("video.title")}
-      className="aspect-video w-full bg-black"
+      className={`bg-black ${className}`}
     />
   );
 }
@@ -123,29 +123,29 @@ function MusicVideos({ track }: { track: Track }) {
   useEffect(() => {
     if (asked && sure) playInstead(track, sure);
   }, [asked, sure, track]);
-  if (isPending) return <p className="text-[13px] text-fg-secondary">{t("video.looking")}</p>;
+  if (isPending) return <p className="text-fg-secondary">{t("video.looking")}</p>;
   if (sure) {
     return (
-      <button type="button" className={secondaryButton} onClick={() => playInstead(track, sure)}>
+      <button type="button" className={primaryButton} onClick={() => playInstead(track, sure)}>
         {t("video.watch")}
       </button>
     );
   }
-  if (!data?.others.length) return <p className="text-[13px] text-fg-secondary">{t("video.none")}</p>;
+  if (!data?.others.length) return <p className="text-fg-secondary">{t("video.none")}</p>;
   return (
-    <section aria-label={t("video.choose")} className="w-full text-left">
-      <h3 className="mb-1 text-[13px] text-fg-secondary">{t("video.choose")}</h3>
+    <section aria-label={t("video.choose")} className="w-full max-w-xl text-left">
+      <h3 className="mb-2 text-fg-secondary">{t("video.choose")}</h3>
       <ul className="max-h-48 overflow-y-auto">
         {data.others.map((other) => (
           <li key={other.videoId}>
             <button
               type="button"
-              className="flex w-full items-center gap-3 rounded-control px-2 py-1.5 text-left hover:bg-overlay-hover"
+              className="flex w-full items-center gap-3 rounded-surface px-3 py-2 text-left hover:bg-overlay-hover"
               onClick={() => playInstead(track, other)}
             >
               <span className="min-w-0 flex-1">
-                <span className="block truncate text-[13px]">{other.title}</span>
-                <span className="block truncate text-[12px] text-fg-secondary">{other.artists.join(", ")}</span>
+                <span className="block truncate font-semibold">{other.title}</span>
+                <span className="block truncate text-[14px] text-fg-secondary">{other.artists.join(", ")}</span>
               </span>
               <span className="font-mono text-[12px] text-fg-secondary">
                 {other.durationSec > 0 && formatTime(other.durationSec)}
@@ -158,8 +158,8 @@ function MusicVideos({ track }: { track: Track }) {
   );
 }
 
-/** The cover, or the picture in its place when pictures are on. `size` is the cover's. */
-export function Watch({ track, size, small = false }: { track: Track; size: number; small?: boolean }) {
+/** The picture where there is one; `cover` stands in for it. `small` leaves out what goes with it. */
+export function Watch({ track, cover, small, className }: { track: Track; cover: ReactNode; small?: boolean; className: string }) {
   const { t } = useTranslation();
   const on = useVideo((s) => s.on) && canWatch(track);
   const instead = useVideo((s) => (s.instead?.of === track.videoId ? s.instead.video : null));
@@ -177,25 +177,25 @@ export function Watch({ track, size, small = false }: { track: Track; size: numb
   const onFail = useRef({ id: "", call: () => {} });
   if (onFail.current.id !== id) onFail.current = { id, call: fail(id) };
   const picture = on && visible && failed !== id && (instead !== null || moves === true);
-  const back = on && instead && (
-    <button type="button" className={secondaryButton} onClick={() => playInstead(track, null)}>
+  return (
+    <>
+      {picture ? <Picture key={id} videoId={id} onFail={onFail.current.call} className={className} /> : cover}
+      {on && !small && failed === id && <p className="text-fg-secondary">{t("video.failed")}</p>}
+      {on && !small && !instead && moves === false && <MusicVideos key={track.videoId} track={track} />}
+    </>
+  );
+}
+
+/** Back to the song itself while its music video plays. */
+export function AudioOnly({ track }: { track: Track }) {
+  const { t } = useTranslation();
+  const instead = useVideo((s) => s.on && s.instead?.of === track.videoId);
+  if (!instead) return null;
+  return (
+    <button type="button" className={smallButton} onClick={() => playInstead(track, null)}>
+      <NoteIcon aria-hidden className="size-4" />
       {t("video.back")}
     </button>
-  );
-  return (
-    <div
-      className="flex max-w-full flex-col items-center gap-3"
-      style={{ width: picture && !small ? size * 1.6 : size }}
-    >
-      {picture ? (
-        <Picture key={id} videoId={id} onFail={onFail.current.call} />
-      ) : (
-        <Cover url={track.thumbnailUrl} size={size} alt={track.album?.title ?? track.title} />
-      )}
-      {on && failed === id && <p className="text-[13px] text-fg-secondary">{t("video.failed")}</p>}
-      {on && !small && !instead && moves === false && <MusicVideos key={track.videoId} track={track} />}
-      {!small && back}
-    </div>
   );
 }
 
@@ -209,7 +209,7 @@ export function VideoButton({ track }: { track: Track }) {
       active={on}
       onClick={() => useVideo.setState({ on: !on, askedFor: on ? null : track.videoId })}
     >
-      <VideoIcon className="size-4" />
+      <VideoIcon className="size-[18px]" />
     </IconButton>
   );
 }

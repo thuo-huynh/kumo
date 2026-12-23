@@ -7,11 +7,13 @@ import type { CatalogItem, ShelfItem, Track } from "../lib/api";
 import { prefetchItem } from "../lib/queries";
 import { usePlayer } from "../player/store";
 import { Cover } from "./Cover";
-import { TrackMenu } from "./TrackList";
+import { PlaylistArt } from "./PlaylistArt";
+import { trackContext, TrackMenu } from "./TrackMenu";
+import { SectionTitle } from "./ui";
 
 const HOVER_MS = 150;
 
-function describe(item: ShelfItem, t: TFunction) {
+export function describe(item: ShelfItem, t: TFunction) {
   switch (item.type) {
     case "track":
       return { title: item.title, sub: item.artists.join(", "), to: "" };
@@ -34,45 +36,53 @@ function describe(item: ShelfItem, t: TFunction) {
   }
 }
 
+/** Plays a Track card from the list it is in. */
+export function playFrom(item: Track, tracks: Track[]) {
+  const at = tracks.findIndex((x) => x.videoId === item.videoId);
+  usePlayer.getState().playQueue(at < 0 ? [item] : tracks, Math.max(at, 0));
+}
+
+/** A cover with two lines under it, as wide as its column. */
+export function CardBody({
+  title,
+  sub,
+  url,
+  kind,
+  art,
+}: {
+  title: string;
+  sub?: ReactNode;
+  url?: string | null;
+  kind?: "album" | "artist" | "playlist";
+  /** In place of the cover. */
+  art?: ReactNode;
+}) {
+  return (
+    <span className={`block transition-opacity group-hover/card:opacity-85 ${kind === "artist" ? "text-center" : ""}`}>
+      {art ?? <Cover url={url ?? undefined} size={220} alt="" kind={kind} fluid />}
+      <span className="mt-3 block truncate text-[16px] leading-[1.4] font-semibold">{title}</span>
+      <span className="block truncate text-[14px] text-fg-secondary">{sub}</span>
+    </span>
+  );
+}
+
 /** `tracks` is the list a Track card plays from. */
 export function Card({ item, tracks = [] }: { item: ShelfItem; tracks?: Track[] }) {
   const { t } = useTranslation();
   const client = useQueryClient();
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const { title, sub, to } = describe(item, t);
-  const art = (
-    <Cover
-      url={item.thumbnailUrl ?? undefined}
-      size={160}
-      alt={title}
-      kind={
-        item.type === "artist" ? "artist" : item.type === "playlist" || item.type === "library" ? "playlist" : "album"
-      }
-    />
-  );
-  const body: ReactNode = (
-    <>
-      {art}
-      <span className="mt-2 block truncate font-semibold">{title}</span>
-      <span className="block truncate text-[13px] text-fg-secondary">{sub}</span>
-    </>
-  );
-  const className = "block w-40 text-left";
+  const kind = item.type === "artist" ? "artist" : item.type === "playlist" || item.type === "library" ? "playlist" : "album";
+  const art = item.type === "library" ? <PlaylistArt playlist={item} size={220} fluid /> : undefined;
+  const body = <CardBody title={title} sub={sub} url={item.thumbnailUrl} kind={kind} art={art} />;
 
   if (item.type === "track") {
     return (
-      <div className="relative w-40 shrink-0">
-        <button
-          type="button"
-          className={className}
-          onClick={() => {
-            const at = tracks.findIndex((x) => x.videoId === item.videoId);
-            usePlayer.getState().playQueue(at < 0 ? [item] : tracks, Math.max(at, 0));
-          }}
-        >
+      <div className="group/card relative min-w-0" {...trackContext(item)}>
+        <button type="button" className="block w-full rounded-surface text-left" onClick={() => playFrom(item, tracks)}>
           {body}
         </button>
-        <div className="absolute top-1 right-1 rounded-control bg-overlay-scrim-heavy">
+        <div className="absolute top-1.5 right-1.5 rounded-full bg-bg-base/85 opacity-0 group-focus-within/card:opacity-100 group-hover/card:opacity-100 has-data-[state=open]:opacity-100">
           <TrackMenu track={item} />
         </div>
       </div>
@@ -81,7 +91,7 @@ export function Card({ item, tracks = [] }: { item: ShelfItem; tracks?: Track[] 
   return (
     <Link
       to={to}
-      className={`${className} shrink-0`}
+      className="group/card block min-w-0 rounded-surface"
       onMouseEnter={() => {
         timer.current = setTimeout(() => item.type !== "library" && prefetchItem(client, item), HOVER_MS);
       }}
@@ -92,12 +102,15 @@ export function Card({ item, tracks = [] }: { item: ShelfItem; tracks?: Track[] 
   );
 }
 
-export function Shelf({ title, items }: { title: string; items: ShelfItem[] }) {
+export const cardGrid = "grid grid-cols-[repeat(auto-fill,minmax(156px,1fr))] gap-x-[22px] gap-y-7";
+
+/** One row that scrolls sideways when it holds more than fits. */
+export function Shelf({ title, items, more }: { title: string; items: ShelfItem[]; more?: ReactNode }) {
   const tracks = items.filter((i) => i.type === "track");
   return (
-    <section className="mt-8">
-      <h2 className="mb-3 font-display text-[22px] font-bold">{title}</h2>
-      <div className="flex gap-4 overflow-x-auto pb-2">
+    <section aria-label={title}>
+      <SectionTitle more={more}>{title}</SectionTitle>
+      <div className="grid auto-cols-[max(156px,calc((100%-110px)/6))] grid-flow-col gap-[22px] overflow-x-auto pb-2 max-[1199px]:auto-cols-[max(148px,calc((100%-66px)/4))]">
         {items.map((item, i) => (
           <Card key={i} item={item} tracks={tracks} />
         ))}
@@ -108,7 +121,7 @@ export function Shelf({ title, items }: { title: string; items: ShelfItem[] }) {
 
 export function Grid({ items }: { items: CatalogItem[] }) {
   return (
-    <div className="mt-5 flex flex-wrap gap-4">
+    <div className={cardGrid}>
       {items.map((item, i) => (
         <Card key={i} item={item} />
       ))}

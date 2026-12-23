@@ -44,7 +44,7 @@ export interface Shelf {
   latest: Part[];
 }
 
-export interface PartDetails {
+export interface PartDetails extends Part {
   notes: NotePiece[][];
   people: string[];
   chapters: { startSec: number; title: string }[];

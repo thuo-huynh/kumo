@@ -8,18 +8,31 @@ export interface SavedQueue {
   id: string;
   active: boolean;
   positionSec: number;
-  state: QueueState;
+  state: QueueState & { name?: string };
 }
 
 export interface Stats {
   plays: number;
   listenedSec: number;
   tracks: { track: Track; plays: number }[];
-  artists: { name: string; id?: string; plays: number }[];
+  artists: { name: string; id?: string; thumbnailUrl?: string; plays: number }[];
   albums: { title: string; browseId?: string; thumbnailUrl?: string; plays: number }[];
   /** Monday first, then the hour of the day. */
   heatmap: number[][];
   years: number[];
+  /** Only days with something in them, `yyyy-mm-dd` by the user's clock. */
+  days: { date: string; plays: number; listenedSec: number }[];
+  streaks: { longest: number; from: string | null; to: string | null; current: number };
+  differentTracks: number;
+  differentArtists: number;
+}
+
+export type HistorySource = "youtube" | "local" | "imported";
+
+export interface Heard {
+  track: Track;
+  startedAt: number;
+  listenedSec: number;
 }
 
 export type Rule =
@@ -59,6 +72,8 @@ export const dataApi = {
   saveSmartList: (name: string, tracks: Track[]) => call<Playlist>("smart_lists_save", { name, tracks }),
   rulePlaylists: () => call<RulePlaylist[]>("rules_list").then((all) => all ?? []),
   rulePage: (id: string) => call<{ playlist: RulePlaylist; tracks: Track[] }>("rules_get", { id }),
+  /** What these rules would match, before they are saved. */
+  rulesPreview: (rules: Rule[]) => call<Track[]>("rules_preview", { rules }).then((all) => all ?? []),
   saveRules: (id: string | null, name: string, rules: Rule[]) => call<string>("rules_save", { id, name, rules }),
   deleteRules: (id: string) => call<void>("rules_delete", { id }),
   saveYearCard: (png: Uint8Array) => call<string>("stats_save_card", { png: Array.from(png) }),
@@ -73,6 +88,13 @@ export const dataApi = {
     ),
   /** Null when no file was picked. */
   importHistory: () => call<{ added: number; known: number; skipped: string[] } | null>("history_import"),
+  historyPage: (asked: { before: [number, string] | null; query: string; source: HistorySource | null }) =>
+    call<Heard[]>("history_page", { asked }).then((page) => page ?? []),
+  exportHistory: (from: number | null, to: number | null) => call<string>("stats_export", { from, to }),
+  searches: () => call<string[]>("searches_list").then((found) => found ?? []),
+  addSearch: (query: string) => call<void>("searches_add", { query }),
+  /** Without a query, all of them. */
+  forgetSearch: (query?: string) => call<void>("searches_forget", { query: query ?? null }),
   clearHistory: (from: number | null, to: number | null) => call<void>("history_clear", { from, to }),
   privateSession: () => call<boolean>("history_private_get").then((on) => on === true),
   setPrivateSession: (on: boolean) => call<void>("history_private_set", { on }),

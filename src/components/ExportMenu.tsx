@@ -1,9 +1,10 @@
 import { DropdownMenu } from "radix-ui";
 import { useTranslation } from "react-i18next";
 import { api, toApiError, type ExportFormat, type Track } from "../lib/api";
+import ShareIcon from "../assets/icons/share.svg?react";
 import { isSpotify } from "../lib/origin";
 import { toast } from "../stores/ui";
-import { menuContent, menuItem, secondaryButton } from "./ui";
+import { menuContent, menuPadding, menuItem, secondaryButton, Tip } from "./ui";
 
 const FORMATS: ExportFormat[] = ["m3u8", "csv", "xspf", "json"];
 
@@ -11,20 +12,35 @@ const FORMATS: ExportFormat[] = ["m3u8", "csv", "xspf", "json"];
 export function ExportMenu({
   name,
   tracks,
-  className = secondaryButton,
+  icon,
 }: {
   name: string;
   tracks: Track[];
-  className?: string;
+  /** A round button with only an icon, at this size. */
+  icon?: "ring" | "small";
 }) {
   const { t } = useTranslation();
   return (
     <DropdownMenu.Root>
-      <DropdownMenu.Trigger className={className} disabled={!tracks.length}>
-        {t("export.button")}
-      </DropdownMenu.Trigger>
+      {icon ? (
+        <Tip label={t("export.button")}>
+          <DropdownMenu.Trigger
+            aria-label={t("export.button")}
+            disabled={!tracks.length}
+            className={`flex shrink-0 items-center justify-center rounded-full hover:bg-overlay-hover disabled:opacity-40 ${
+              icon === "ring" ? "size-[50px] border border-hairline-control" : "size-[38px] text-fg-secondary hover:text-fg-primary"
+            }`}
+          >
+            <ShareIcon className="size-[18px]" />
+          </DropdownMenu.Trigger>
+        </Tip>
+      ) : (
+        <DropdownMenu.Trigger className={secondaryButton} disabled={!tracks.length}>
+          {t("export.button")}
+        </DropdownMenu.Trigger>
+      )}
       <DropdownMenu.Portal>
-        <DropdownMenu.Content align="end" className={menuContent}>
+        <DropdownMenu.Content align="end" collisionPadding={menuPadding} className={menuContent}>
           {FORMATS.map((format) => (
             <DropdownMenu.Item
               key={format}

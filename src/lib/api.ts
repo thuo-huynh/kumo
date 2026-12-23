@@ -141,6 +141,8 @@ export interface Playlist {
   isLiked: boolean;
   trackCount: number;
   thumbnailUrl?: string | null;
+  /** Without a picture of its own: up to four different covers of its first Tracks. */
+  covers?: string[];
 }
 
 export interface PlaylistPage {
@@ -191,6 +193,8 @@ export interface Settings {
   windowColor: string;
   sidebarMore: boolean;
   closeToTray: boolean;
+  /** The tray icon in one colour, after the taskbar. */
+  trayMono: boolean;
   autostart: boolean;
   startHidden: boolean;
   notifyTrackChange: boolean;
@@ -226,6 +230,7 @@ export interface Settings {
   eqPresets: EqPreset[];
   /** Every Track at about the same loudness (native engine). */
   normalize: boolean;
+  loudness: Loudness;
   /** Seconds of crossfade between Tracks (native engine); 0 is gapless. */
   crossfadeSec: number;
   /** Beat-matched transitions where both tempos are sure (native engine). */
@@ -252,6 +257,8 @@ export interface Settings {
   songCacheMb: number;
 }
 
+export type Loudness = "quiet" | "normal" | "loud" | "veryLoud";
+
 export interface EqPreset {
   name: string;
   gains: number[];
@@ -268,6 +275,7 @@ export interface Transition {
 export interface EngineSound {
   eq: number[];
   normalize: boolean;
+  loudness: Loudness;
   trimSilence: boolean;
   voiceBoost: boolean;
 }
@@ -289,6 +297,7 @@ export const DEFAULT_SETTINGS: Settings = {
   windowColor: "",
   sidebarMore: false,
   closeToTray: false,
+  trayMono: false,
   autostart: false,
   startHidden: false,
   notifyTrackChange: false,
@@ -316,6 +325,7 @@ export const DEFAULT_SETTINGS: Settings = {
   eqGains: [],
   eqPresets: [],
   normalize: false,
+  loudness: "normal",
   crossfadeSec: 0,
   autoMix: false,
   playbackSpeed: 100,
@@ -469,6 +479,8 @@ export const api = {
   catalogCached: <T>(key: string) => call<T | null>("catalog_cached", { key }),
   home: () => call<HomeShelf[]>("catalog_home"),
   search: (query: string, filter?: SearchFilter) => call<SearchResults>("catalog_search", { query, filter }),
+  videos: (query: string) => call<Track[]>("catalog_videos", { query }).then((found) => found ?? []),
+  category: (params: string) => call<HomeShelf[]>("catalog_category", { params }).then((shelves) => shelves ?? []),
   artist: (channelId: string) => call<ArtistPage>("catalog_artist", { channelId }),
   album: (browseId: string) => call<AlbumPage>("catalog_album", { browseId }),
   catalogPlaylist: (playlistId: string) => call<CatalogPlaylistPage>("catalog_playlist", { playlistId }),

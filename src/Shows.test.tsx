@@ -97,7 +97,7 @@ function open(path: string) {
 
 it("searches podcasts by words and opens one", async () => {
   const router = open("/podcasts");
-  expect(await screen.findByRole("region", { name: "Continue listening" })).toBeTruthy();
+  expect(await screen.findByRole("region", { name: "In progress" })).toBeTruthy();
   fireEvent.change(await screen.findByRole("searchbox", { name: /RSS/ }), { target: { value: "night" } });
   fireEvent.click(await button("Search"));
   await screen.findByRole("heading", { name: "Results" });
@@ -133,7 +133,7 @@ it("goes on in a book at the chapter left, with the rest after it", async () => 
   replies.spoken_show = { show: show("book"), about: [], parts: [1, 2, 3].map((n) => part("book", n)) };
   useHeard.setState({ "book:1": { positionSec: 0, played: true }, "book:2": { positionSec: 50, played: false } });
   open("/album/book:show-1");
-  expect(await screen.findByText("9:10 left")).toBeTruthy();
+  expect(await screen.findByText(/9:10 left/)).toBeTruthy();
   fireEvent.click(await button("Continue"));
   expect(playing()).toBe("book:2");
   expect(usePlayer.getState().queue.items).toHaveLength(3);

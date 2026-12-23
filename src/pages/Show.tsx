@@ -78,7 +78,7 @@ function Page({ page }: { page: ShowPage }) {
           </button>
         )}
       </CollectionHeader>
-      <div className="mb-5 max-h-40 max-w-3xl overflow-y-auto">
+      <div className="max-h-40 max-w-3xl overflow-y-auto" tabIndex={0} role="group" aria-label={t("shows.notes")}>
         <Notes lines={about} />
       </div>
       <PartList parts={parts} onward={book} />

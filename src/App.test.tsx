@@ -213,7 +213,8 @@ describe("Catalog pages", () => {
     fireEvent.click(await button("Recognize what is playing"));
     expect(await screen.findByText(/only its audio fingerprint/)).toBeInTheDocument();
     expect(called("recognize_start")).toEqual([]);
-    fireEvent.click(await button("Listen with the microphone"));
+    fireEvent.click(screen.getByRole("radio", { name: "Microphone" }));
+    fireEvent.click(await button("Start listening"));
     expect(screen.getByText("Recording…")).toBeInTheDocument();
     fireEvent.click(await button("Find in the Catalog"));
     expect(called("recognize_start")).toEqual([{ source: "microphone" }]);
@@ -226,7 +227,7 @@ describe("Catalog pages", () => {
     );
     open("/search");
     fireEvent.click(await button("Recognize what is playing"));
-    fireEvent.click(await button("Listen to this computer"));
+    fireEvent.click(await button("Start listening"));
     fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
     await vi.waitFor(() => expect(called("recognize_stop")).toHaveLength(1));
   });
@@ -294,7 +295,7 @@ describe("Library", () => {
     expect(await within(await screen.findByRole("main")).findByRole("link", { name: /Liked Songs/ })).toHaveAttribute("href", "/liked");
     expect(screen.queryByRole("button", { name: "Options for playlist Liked Songs" })).toBeNull();
 
-    fireEvent.click(screen.getByRole("button", { name: "New playlist" }));
+    fireEvent.click(within(screen.getByRole("main")).getByRole("button", { name: "New playlist" }));
     const create = await screen.findByRole("dialog");
     fireEvent.click(within(create).getByRole("button", { name: "Create" }));
     expect(within(create).getByRole("alert")).toHaveTextContent("Enter a playlist name");
@@ -329,7 +330,7 @@ describe("Library", () => {
 
 describe("Settings", () => {
   it("asks NetEase for lyrics only when it is chosen", async () => {
-    open("/settings");
+    open("/settings/playback");
     const order = await screen.findByLabelText("Lyrics sources");
     expect(order).toHaveValue("lrclib");
     fireEvent.change(order, { target: { value: "neteaselrclib" } });
@@ -342,7 +343,8 @@ describe("Settings", () => {
     expect(document.documentElement.dataset.theme).toBe("light");
     fireEvent.click(screen.getByRole("radio", { name: "Follow Windows" }));
     expect(document.documentElement.dataset.theme).toBe("dark");
-    fireEvent.click(screen.getByRole("radio", { name: "Tiếng Việt" }));
+    fireEvent.click(screen.getByRole("link", { name: "Playback" }));
+    fireEvent.click(await screen.findByRole("radio", { name: "Tiếng Việt" }));
     expect(await screen.findByRole("heading", { name: "Cài đặt" })).toBeInTheDocument();
     expect(called("settings_set").at(-1)).toEqual({
       settings: { ...DEFAULT_SETTINGS, language: "vi", theme: "system", accentMode: "fixed", welcomed: true, windowColor: "#0C0B0A" },
@@ -350,18 +352,18 @@ describe("Settings", () => {
   });
 
   it("saves the Windows options, and offers start hidden only with autostart", async () => {
-    open("/settings");
-    const hidden = await screen.findByRole("checkbox", { name: "Stay in the tray when started with Windows" });
+    open("/settings/playback");
+    const hidden = await screen.findByRole("switch", { name: "Stay in the tray when started with Windows" });
     expect(hidden).toBeDisabled();
-    fireEvent.click(screen.getByRole("checkbox", { name: "Start with Windows" }));
+    fireEvent.click(screen.getByRole("switch", { name: "Start with Windows" }));
     expect(hidden).toBeEnabled();
     expect(called("settings_set").at(-1)).toMatchObject({ settings: { autostart: true } });
   });
 
   it("turns global hotkeys back off and names the key another program holds", async () => {
     replies.settings_set = { code: "hotkey_taken", message: "Ctrl+Alt+Space" };
-    open("/settings");
-    const toggle = await screen.findByRole("checkbox", { name: /Global hotkeys/ });
+    open("/settings/keys");
+    const toggle = await screen.findByRole("switch", { name: /Global hotkeys/ });
     fireEvent.click(toggle);
     await vi.waitFor(() => expect(useUi.getState().toasts.at(-1)?.text).toContain("Ctrl+Alt+Space"));
     expect(toggle).not.toBeChecked();
@@ -434,7 +436,8 @@ describe("Now Playing", () => {
   it("times typed lines by tapping and saves them", async () => {
     replies.lyrics_get = { status: "none", lines: [], offsetMs: 0 };
     await show();
-    fireEvent.click(await button("Time the lines"));
+    await openMenu("Wrong lyrics?");
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Time the lines" }));
     fireEvent.change(screen.getByLabelText("Lyrics, one line each"), {
       target: { value: "one\ntwo" },
     });
@@ -453,7 +456,8 @@ describe("Now Playing", () => {
 
   it("publishes lyrics only after a confirmation", async () => {
     await show();
-    fireEvent.click(await button("Time the lines"));
+    await openMenu("Wrong lyrics?");
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Time the lines" }));
     expect(screen.queryByRole("button", { name: "Publish to LRCLIB" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Start timing" }));
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
@@ -488,7 +492,8 @@ describe("Now Playing", () => {
 
   it("turns lyrics off and loads an .lrc file", async () => {
     await show();
-    fireEvent.click(await button("Turn off for this Track"));
+    await openMenu("Wrong lyrics?");
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Turn off for this Track" }));
     await vi.waitFor(() => expect(called("lyrics_set_disabled")).toEqual([{ videoId: "a", disabled: true }]));
     const input = screen.getByLabelText("Load an .lrc file", { selector: "input" });
     fireEvent.change(input, { target: { files: [{ text: async () => "[00:01]x" }] } });
@@ -529,7 +534,7 @@ describe("Keyboard, Command palette and Mini player", () => {
   });
 
   it("uses shortcuts, but not while typing, and rebinds them with a conflict warning", async () => {
-    open("/settings");
+    open("/settings/keys");
     fireEvent.click(await button("Change the key for Queue"));
     press("n", {}, screen.getByRole("button", { name: "Change the key for Queue" }));
     expect(useUi.getState().toasts.at(-1)?.text).toBe("N is already used by Now Playing");
@@ -606,9 +611,9 @@ describe("Themes and personalization", () => {
 
   it("hides a Home shelf and pins an Album", async () => {
     open("/");
-    fireEvent.click(await button("Customize"));
-    fireEvent.click(screen.getByRole("checkbox", { name: "Picks" }));
-    fireEvent.click(screen.getByRole("button", { name: "Done" }));
+    fireEvent.click(await screen.findByRole("link", { name: "Customize" }));
+    fireEvent.click(await screen.findByRole("switch", { name: "Picks" }));
+    fireEvent.click(screen.getByRole("link", { name: "Done" }));
     expect(screen.queryByRole("heading", { name: "Picks" })).toBeNull();
     cleanup();
     open("/album/MPRE1");
@@ -642,7 +647,7 @@ describe("First run, pasted links, backup", () => {
   it("shows the welcome screen once", async () => {
     useSettings.setState({ welcomed: false });
     open("/");
-    fireEvent.click(await button("Start"));
+    fireEvent.click(await button("Start listening"));
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(called("settings_set").at(-1)).toMatchObject({ settings: { welcomed: true } });
   });
@@ -662,7 +667,7 @@ describe("First run, pasted links, backup", () => {
 
   it("backs up and reports where", async () => {
     replies.backup_export = "C:/Documents/Kumo/b.db";
-    open("/settings");
+    open("/settings/data");
     fireEvent.click(await button("Back up"));
     await vi.waitFor(() => expect(useUi.getState().toasts.at(-1)?.text).toBe("Backed up to C:/Documents/Kumo/b.db"));
   });
@@ -670,7 +675,7 @@ describe("First run, pasted links, backup", () => {
 
 describe("Audio engine", () => {
   it("plays through the native engine once Settings choose it, and back", async () => {
-    open("/settings");
+    open("/settings/sound");
     const native = await screen.findByRole("radio", { name: "Native (experimental)" });
     expect(screen.getByRole("radio", { name: "WebView2 (default)" })).toBeChecked();
     fireEvent.click(native);
@@ -703,8 +708,8 @@ describe("Phone remote", () => {
   });
 
   it("is off until turned on, then pairs by QR code", async () => {
-    open("/settings");
-    const toggle = await screen.findByRole("checkbox", { name: /control Kumo/ });
+    open("/settings/devices");
+    const toggle = await screen.findByRole("switch", { name: /control Kumo/ });
     expect(toggle).not.toBeChecked();
     expect(screen.queryByRole("button", { name: "Pair a phone" })).not.toBeInTheDocument();
     fireEvent.click(toggle);
@@ -717,7 +722,7 @@ describe("Phone remote", () => {
 
   it("lists paired devices and revokes one", async () => {
     replies.remote_status = on;
-    open("/settings");
+    open("/settings/devices");
     fireEvent.click(await button("Revoke iPhone"));
     expect(await screen.findByText("No device is paired.")).toBeInTheDocument();
     expect(called("remote_revoke")).toEqual([{ id: "d1" }]);
@@ -745,12 +750,12 @@ describe("Jam", () => {
   });
 
   it("hosts a room, sets what guests may do and ends it", async () => {
-    open("/settings");
+    open("/settings/devices");
     fireEvent.change(await screen.findByRole("textbox", { name: "Your name" }), { target: { value: "An" } });
     fireEvent.click(screen.getByRole("button", { name: "Start a room" }));
     expect(await screen.findByText("kumo://jam/KJ1-abc")).toBeInTheDocument();
     expect(called("jam_host")).toEqual([{ name: "An", permission: "add" }]);
-    fireEvent.change(screen.getByRole("combobox", { name: "Guests may" }), { target: { value: "listen" } });
+    fireEvent.click(within(screen.getByRole("radiogroup", { name: "Guests may" })).getByRole("radio", { name: "Only listen" }));
     expect(called("jam_permission")).toEqual([{ permission: "listen" }]);
     fireEvent.click(screen.getByRole("button", { name: "End the room" }));
     expect(await button("Start a room")).toBeInTheDocument();
@@ -758,7 +763,7 @@ describe("Jam", () => {
   });
 
   it("joins by link and says why an invite is refused", async () => {
-    open("/settings");
+    open("/settings/devices");
     const box = await screen.findByRole("textbox", { name: "Invite code or link" });
     replies.jam_join = { code: "invalid_input", message: "Not a Jam invite" };
     fireEvent.change(box, { target: { value: "nope" } });
@@ -779,28 +784,28 @@ describe("Equalizer", () => {
   beforeEach(() => useSettings.setState({ ...DEFAULT_SETTINGS, welcomed: true, language: "en" }));
 
   it("is not offered for the WebView2 engine", async () => {
-    open("/settings");
+    open("/settings/sound");
     expect(await screen.findByText(/WebView2 does not support it/)).toBeInTheDocument();
-    expect(screen.getByRole("checkbox", { name: "Turn the Equalizer on" })).toBeDisabled();
+    expect(screen.getByRole("switch", { name: "Turn the Equalizer on" })).toBeDisabled();
     expect(called("engine_sound")).toEqual([]);
   });
 
   it("shapes the sound of the native engine and keeps the user's preset", async () => {
     useSettings.setState({ audioEngine: "native", language: "en" });
-    open("/settings");
-    fireEvent.change(await screen.findByRole("slider", { name: "1 kHz" }), { target: { value: "5" } });
+    open("/settings/sound");
+    const band = await screen.findByRole("slider", { name: "1 kHz" });
+    for (let i = 0; i < 5; i++) fireEvent.keyDown(band, { key: "ArrowUp" });
     expect(settings().settings.eqGains[5]).toBe(5);
     // Off: the engine stays flat.
     expect((called("engine_sound").at(-1) as { sound: { eq: number[] } }).sound.eq[5]).toBe(0);
-    fireEvent.click(screen.getByRole("checkbox", { name: "Turn the Equalizer on" }));
+    fireEvent.click(screen.getByRole("switch", { name: "Turn the Equalizer on" }));
     expect((called("engine_sound").at(-1) as { sound: { eq: number[] } }).sound.eq[5]).toBe(5);
     fireEvent.change(screen.getByRole("textbox", { name: "Preset name" }), { target: { value: "Mine" } });
     fireEvent.click(screen.getByRole("button", { name: "Save preset" }));
     expect(settings().settings.eqPresets).toEqual([{ name: "Mine", gains: [0, 0, 0, 0, 0, 5, 0, 0, 0, 0] }]);
-    const preset = screen.getByRole("combobox", { name: /Preset/ });
-    fireEvent.change(preset, { target: { value: "bass" } });
+    fireEvent.click(screen.getByRole("button", { name: "Bass boost" }));
     expect(settings().settings.eqGains[0]).toBe(6);
-    fireEvent.change(preset, { target: { value: "own:Mine" } });
+    fireEvent.click(screen.getByRole("button", { name: "Mine" }));
     expect(settings().settings.eqGains[5]).toBe(5);
     fireEvent.click(screen.getByRole("button", { name: "Delete this preset" }));
     expect(settings().settings.eqPresets).toEqual([]);
@@ -810,7 +815,7 @@ describe("Equalizer", () => {
 describe("Playback speed", () => {
   it("is chosen in Settings and told to the engine that plays", async () => {
     useSettings.setState({ ...DEFAULT_SETTINGS, welcomed: true, language: "en", audioEngine: "native" });
-    open("/settings");
+    open("/settings/sound");
     fireEvent.change(await screen.findByRole("combobox", { name: "Playback speed" }), { target: { value: "150" } });
     expect(called("settings_set").at(-1)).toMatchObject({ settings: { playbackSpeed: 150 } });
     act(() => usePlayer.getState().playQueue([track("a")]));
@@ -825,9 +830,9 @@ describe("Playback speed", () => {
 describe("AutoMix", () => {
   it("is turned on in Settings, for the native engine only", async () => {
     useSettings.setState({ ...DEFAULT_SETTINGS, welcomed: true, language: "en" });
-    open("/settings");
-    const toggle = () => screen.getByRole("checkbox", { name: "AutoMix (Native engine)" });
-    await screen.findByRole("checkbox", { name: "AutoMix (Native engine)" });
+    open("/settings/playback");
+    const toggle = () => screen.getByRole("switch", { name: /AutoMix/ });
+    await screen.findByRole("switch", { name: /AutoMix/ });
     expect(toggle()).toBeDisabled();
     await act(() => updateSettings({ audioEngine: "native" }));
     fireEvent.click(toggle());
@@ -927,13 +932,13 @@ describe("Sound output", () => {
   it("lists the devices for the native engine, remembers the choice and keeps a missing one", async () => {
     replies.output_devices = [{ id: "usb", name: "USB headset" }];
     useSettings.setState({ audioEngine: "native", outputDevice: "gone" });
-    open("/settings");
+    open("/settings/sound");
     const select = await screen.findByRole("combobox", { name: "Output device" });
     expect(await within(select).findByRole("option", { name: "USB headset" })).toBeInTheDocument();
     expect(select).toHaveDisplayValue("Chosen device (not connected, using the default)");
     fireEvent.change(select, { target: { value: "usb" } });
     expect(useSettings.getState().outputDevice).toBe("usb");
-    fireEvent.click(screen.getByRole("checkbox", { name: /WASAPI exclusive/ }));
+    fireEvent.click(screen.getByRole("switch", { name: /WASAPI exclusive/ }));
     await vi.waitFor(() =>
       expect(called("settings_set").at(-1)).toMatchObject({
         settings: { outputDevice: "usb", wasapiExclusive: true },
@@ -942,9 +947,9 @@ describe("Sound output", () => {
   });
 
   it("says the WebView2 engine cannot choose a device", async () => {
-    open("/settings");
-    expect(await screen.findByText(/need the native engine/)).toBeInTheDocument();
-    expect(screen.queryByRole("combobox", { name: "Output device" })).not.toBeInTheDocument();
+    open("/settings/sound");
+    expect(await screen.findByRole("combobox", { name: "Output device" })).toBeDisabled();
+    expect(screen.getAllByText("Needs the native engine.").length).toBeGreaterThan(0);
     expect(called("output_devices")).toEqual([]);
   });
 });
@@ -982,8 +987,8 @@ describe("Headphones", () => {
   });
 
   it("turns crossfeed on and gives a device a profile", async () => {
-    open("/settings");
-    fireEvent.click(await screen.findByRole("checkbox", { name: "Headphone crossfeed" }));
+    open("/settings/sound");
+    fireEvent.click(await screen.findByRole("switch", { name: "Headphone crossfeed" }));
     await vi.waitFor(() => expect(called("settings_set").at(-1)).toMatchObject({ settings: { crossfeed: true } }));
     fireEvent.change(await screen.findByRole("combobox", { name: "Profile for USB headset" }), {
       target: { value: "1" },
@@ -993,7 +998,7 @@ describe("Headphones", () => {
 
   it("imports a file, and says why a broken one is refused", async () => {
     replies.headphones_import = { code: "invalid_input", message: "Line 2: unreadable filter" };
-    open("/settings");
+    open("/settings/sound");
     const pick = async () =>
       fireEvent.change(await screen.findByLabelText("Import a profile"), {
         target: { files: [new File(["Preamp: -1 dB\nFilter: ?"], "My cans.txt")] },

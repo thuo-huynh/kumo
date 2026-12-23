@@ -1,24 +1,31 @@
 import { Dialog } from "radix-ui";
 import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import CloseIcon from "../assets/icons/close.svg?react";
 import RecognizeIcon from "../assets/icons/recognize.svg?react";
 import { api, toApiError } from "../lib/api";
-import { dialogContent, dialogOverlay, IconButton, primaryButton, secondaryButton } from "./ui";
+import { caps, IconButton, primaryButton, secondaryButton, Segmented } from "./ui";
 
+type Source = "microphone" | "computer";
 type State =
   | { at: "idle" | "listening" | "none" }
   | { at: "failed"; message: string }
   | { at: "found"; title: string; artist: string };
 
-/** Names the song playing nearby. Nothing is recorded before a button in the dialog is pressed. */
+const RINGS = [56, 46, 37, 28];
+
+/** Names the song playing nearby. Nothing is recorded before the round button is pressed. */
 export function Recognize({ onFind }: { onFind: (query: string) => void }) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   const [state, setState] = useState<State>({ at: "idle" });
+  const [source, setSource] = useState<Source>("computer");
   /** Which press is under way; answers to earlier ones are dropped. */
   const press = useRef(0);
+  const round = useRef<HTMLButtonElement>(null);
+  const listening = state.at === "listening";
 
-  const listen = async (source: "microphone" | "computer") => {
+  const listen = async () => {
     const mine = ++press.current;
     setState({ at: "listening" });
     let next: State;
@@ -32,7 +39,7 @@ export function Recognize({ onFind }: { onFind: (query: string) => void }) {
     if (press.current === mine) setState(next);
   };
   const stop = () => {
-    if (state.at === "listening") void api.stopRecognizing();
+    if (listening) void api.stopRecognizing();
     press.current++;
     setState({ at: "idle" });
   };
@@ -43,38 +50,60 @@ export function Recognize({ onFind }: { onFind: (query: string) => void }) {
 
   return (
     <Dialog.Root open={open} onOpenChange={change}>
-      <IconButton label={t("recognize.open")} onClick={() => change(true)}>
+      <IconButton ring label={t("recognize.open")} onClick={() => change(true)}>
         <RecognizeIcon className="size-5" aria-hidden />
       </IconButton>
       <Dialog.Portal>
-        <Dialog.Overlay className={dialogOverlay} />
-        <Dialog.Content className={dialogContent}>
-          <Dialog.Title className="font-display text-[18px] font-bold">{t("recognize.title")}</Dialog.Title>
-          <Dialog.Description className="mt-2 text-[13px] text-fg-secondary">{t("recognize.about")}</Dialog.Description>
-          <div role="status" className="mt-4 min-h-6 text-[14px]">
-            {state.at === "listening" && (
-              <span className="flex items-center gap-2">
-                <span aria-hidden className="size-2.5 rounded-full bg-status-error motion-safe:animate-pulse" />
-                {t("recognize.listening")}
-              </span>
-            )}
-            {state.at === "none" && t("recognize.none")}
-            {state.at === "failed" && state.message}
-            {state.at === "found" && (
-              <>
-                <strong className="block">{state.title}</strong>
-                {state.artist}
-              </>
-            )}
+        <Dialog.Content
+          // Not the way out, whose tooltip would then take the first Escape.
+          onOpenAutoFocus={(e) => {
+            e.preventDefault();
+            round.current?.focus();
+          }}
+          className="fixed inset-0 z-50 flex items-center justify-center gap-[6vw] overflow-y-auto [background:var(--glowing)] p-14 max-[900px]:flex-col max-[900px]:gap-8"
+        >
+          <Dialog.Close asChild>
+            <IconButton label={t("library.close")} className="absolute top-14 right-6">
+              <CloseIcon className="size-5" />
+            </IconButton>
+          </Dialog.Close>
+          <div className="relative flex size-[min(60vh,42vw,520px)] shrink-0 items-center justify-center">
+            {/* The rings stand still; that it listens is in words and in their strength (ADR-0004). */}
+            {RINGS.map((share) => (
+              <span
+                key={share}
+                aria-hidden
+                className={`absolute rounded-full border border-accent ${listening ? "bg-accent-tint opacity-80" : "opacity-25"}`}
+                style={{ width: `${share * 1.75}%`, height: `${share * 1.75}%` }}
+              />
+            ))}
+            <button
+              ref={round}
+              type="button"
+              aria-label={t(listening ? "recognize.stop" : "recognizePage.listen")}
+              className="relative flex size-[34%] items-center justify-center rounded-full bg-accent text-accent-on transition-transform hover:bg-accent-hover active:scale-[.97]"
+              onClick={() => (listening ? stop() : void listen())}
+            >
+              <RecognizeIcon aria-hidden className="size-[34%]" />
+            </button>
           </div>
-          <div className="mt-4 flex flex-wrap gap-2">
-            {state.at === "listening" ? (
-              <button type="button" className={primaryButton} onClick={stop}>
-                {t("recognize.stop")}
-              </button>
-            ) : (
-              <>
-                {state.at === "found" && (
+          <div className="w-full max-w-md">
+            <div role="status" className={`min-h-5 ${caps} !text-accent`}>
+              {listening && t("recognize.listening")}
+            </div>
+            <Dialog.Title className="mt-2 font-display text-[clamp(34px,4.4vw,58px)] leading-[1.04] font-extrabold tracking-[-0.045em] text-balance">
+              {state.at === "found" ? state.title : t("recognize.title")}
+            </Dialog.Title>
+            {state.at === "found" && <p className="mt-2 text-[20px] font-semibold">{state.artist}</p>}
+            {(state.at === "none" || state.at === "failed") && (
+              <p role="alert" className="mt-3 font-semibold">
+                {state.at === "failed" ? state.message : t("recognize.none")}
+              </p>
+            )}
+            <Dialog.Description className="mt-4 text-fg-secondary">{t("recognize.about")}</Dialog.Description>
+            <div className="mt-6 flex flex-wrap items-center gap-3">
+              {state.at === "found" ? (
+                <>
                   <button
                     type="button"
                     className={primaryButton}
@@ -85,15 +114,23 @@ export function Recognize({ onFind }: { onFind: (query: string) => void }) {
                   >
                     {t("recognize.find")}
                   </button>
-                )}
-                <button type="button" className={secondaryButton} onClick={() => void listen("microphone")}>
-                  {t("recognize.microphone")}
-                </button>
-                <button type="button" className={secondaryButton} onClick={() => void listen("computer")}>
-                  {t("recognize.computer")}
-                </button>
-              </>
-            )}
+                  <button type="button" className={secondaryButton} onClick={() => void listen()}>
+                    {t("recognizePage.again")}
+                  </button>
+                </>
+              ) : (
+                <Segmented
+                  label={t("recognizePage.source")}
+                  value={source}
+                  disabled={listening}
+                  options={[
+                    ["computer", t("recognizePage.computer")],
+                    ["microphone", t("recognizePage.microphone")],
+                  ]}
+                  onChange={setSource}
+                />
+              )}
+            </div>
           </div>
         </Dialog.Content>
       </Dialog.Portal>

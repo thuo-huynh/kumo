@@ -10,6 +10,7 @@ import { useSettings } from "./stores/settings";
 
 const invoke = vi.hoisted(() => vi.fn());
 vi.mock("@tauri-apps/api/core", () => ({ invoke, isTauri: () => false, convertFileSrc: (p: string) => p }));
+vi.mock("@tauri-apps/api/event", () => ({ listen: async () => () => {} }));
 
 const idle = { running: false, syncedAt: null, error: null, skipped: [] };
 const out = { supported: true, signedIn: false, name: "", sync: idle };
@@ -56,7 +57,7 @@ describe("The Spotify account", () => {
   it("signs in on Spotify's page and syncs by itself", async () => {
     replies.spotify_sign_in = running;
     replies.spotify_status = out;
-    open("/settings");
+    open("/library/import");
     fireEvent.click(await button("Sign in to Spotify"));
     await screen.findByText("Connected as Ana");
     await screen.findByText("Reading the Spotify library…");
@@ -113,7 +114,7 @@ describe("The Spotify account", () => {
     open("/");
     await screen.findByRole("heading", { name: "Your playlists" });
     await screen.findByRole("heading", { name: "Charts" });
-    const shelf = screen.getByRole("heading", { name: "Your playlists" }).parentElement!;
+    const shelf = screen.getByRole("heading", { name: "Your playlists" }).closest("section")!;
     fireEvent.click(within(shelf).getByRole("link", { name: /Road/ }));
     await screen.findByText("Tide");
     expect(called("spotify_find")).toEqual([]);

@@ -72,7 +72,7 @@ const queued = () => {
 describe("Radio", () => {
   it("plays from an Album, an Artist and a Track", async () => {
     open("/album/MPRE1");
-    fireEvent.click(await button("Radio"));
+    fireEvent.click(await button("Start radio"));
     await vi.waitFor(() => expect(queued()).toEqual(["x", "y"]));
     expect(called("radio_for")).toEqual([{ seed: { kind: "album", browseId: "MPRE1" }, exclude: [] }]);
 
@@ -86,7 +86,7 @@ describe("Radio", () => {
     replies.radio_for = { code: "network", message: "offline" };
     usePlayer.getState().playQueue([track("q")]);
     open("/artist/UC1");
-    fireEvent.click(await button("Radio"));
+    fireEvent.click(await button("Start radio"));
     await vi.waitFor(() => expect(useUi.getState().toasts.at(-1)?.text).toContain("Network error"));
     expect(called("radio_for")).toEqual([{ seed: { kind: "artist", channelId: "UC1" }, exclude: [] }]);
     expect(queued()).toEqual(["q"]);
@@ -95,13 +95,14 @@ describe("Radio", () => {
   it("has Autoplay on until it is turned off, and can forget the learned taste", async () => {
     replies.settings_set = null;
     replies.taste_reset = null;
-    open("/settings");
-    const autoplay = await screen.findByRole("checkbox", { name: "Autoplay similar Tracks when the Queue ends" });
+    open("/settings/playback");
+    const autoplay = await screen.findByRole("switch", { name: "Autoplay similar Tracks when the Queue ends" });
     expect(autoplay).toBeChecked();
     fireEvent.click(autoplay);
     await vi.waitFor(() => expect(autoplay).not.toBeChecked());
     expect((called("settings_set").at(-1) as { settings: { autoplayOff: boolean } }).settings.autoplayOff).toBe(true);
-    fireEvent.click(screen.getByRole("button", { name: "Reset learned taste" }));
+    fireEvent.click(screen.getByRole("link", { name: "Data" }));
+    fireEvent.click(await button("Reset"));
     await vi.waitFor(() => expect(called("taste_reset")).toHaveLength(1));
   });
 });
@@ -122,14 +123,14 @@ describe("Radio builder", () => {
     const category = await screen.findByRole("combobox", { name: "Genre / mood" });
     fireEvent.change(category, { target: { value: "p-rock" } });
     fireEvent.change(screen.getByRole("searchbox"), { target: { value: "band" } });
-    fireEvent.click(screen.getByRole("button", { name: "Search" }));
     for (const n of [1, 2, 3, 4]) fireEvent.click(await button(`Add Band ${n}`));
     const sixth = await button("Add Song s1 · Artist");
     expect(sixth).toBeDisabled();
-    expect(category).toBeDisabled();
+    expect(category).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Remove Band 4" }));
     fireEvent.click(sixth);
-    fireEvent.change(screen.getByRole("slider", { name: "Discovery" }), { target: { value: "80" } });
+    const share = screen.getByRole("slider", { name: "Discovery" });
+    for (let i = 0; i < 5; i++) fireEvent.keyDown(share, { key: "ArrowRight" });
     fireEvent.click(make);
     expect(await screen.findByText("Song made")).toBeInTheDocument();
     expect(called("radio_build")).toEqual([
@@ -198,7 +199,7 @@ describe("Blend", () => {
   it("is asked for in a room of two, and waits for the other", async () => {
     replies.jam_blend = null;
     useJam.setState({ role: "host", connected: true });
-    open("/settings");
+    open("/settings/devices");
     const ask = await button("Blend our taste");
     expect(ask).toBeDisabled();
     act(() => useJam.setState({ guests: ["Bo"] }));
@@ -211,13 +212,14 @@ describe("Blend", () => {
     act(() => useBlend.setState({ asked: false, result: blend }));
     expect(screen.getByRole("heading", { name: "Blend of An and Bo" })).toBeInTheDocument();
     expect(screen.getByText("Taste match 72%")).toBeInTheDocument();
-    expect(screen.getByText("Song m")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("link", { name: "Open the Blend" }));
+    expect(await screen.findByText("Song m")).toBeInTheDocument();
   });
 
   it("can still be saved after the room is left", async () => {
     replies.smart_lists_save = { id: "p9", name: "x", isLiked: false, trackCount: 1 };
     useBlend.setState({ result: blend });
-    open("/settings");
+    open("/blend");
     fireEvent.click(await button("Save as Library playlist"));
     await vi.waitFor(() => expect(called("smart_lists_save")).toEqual([{ name: "Blend of An and Bo", tracks: [track("m")] }]));
   });

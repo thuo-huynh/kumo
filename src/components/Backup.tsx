@@ -1,19 +1,20 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useRef } from "react";
 import { useTranslation } from "react-i18next";
-import { api, toApiError } from "../lib/api";
+import { api } from "../lib/api";
+import { useFail } from "../lib/useFail";
 import { loadBlocks } from "../lib/blocks";
 import { loadDownloads } from "../lib/downloads";
 import { RESTORE_FAILED, RESTORED, RESTORING } from "../lib/data";
 import { loadSettings } from "../stores/settings";
 import { toast } from "../stores/ui";
-import { secondaryButton } from "./ui";
+import { Row, smallButton } from "./ui";
 
 export function Backup() {
   const { t } = useTranslation();
   const client = useQueryClient();
   const file = useRef<HTMLInputElement>(null);
-  const fail = (error: unknown) => toast(t(`error.${toApiError(error).code}`), "error");
+  const fail = useFail();
 
   const restore = async (chosen: File | undefined) => {
     if (!chosen) return;
@@ -36,17 +37,16 @@ export function Backup() {
   };
 
   return (
-    <div className="mt-3">
-      <p className="mb-2 max-w-xl text-[13px] text-fg-secondary">{t("backup.hint")}</p>
+    <Row title={t("settings.backup")} hint={t("backup.hint")}>
       <div className="flex gap-2">
         <button
           type="button"
-          className={secondaryButton}
+          className={smallButton}
           onClick={() => api.exportBackup().then((path) => toast(t("backup.saved", { path })), fail)}
         >
           {t("backup.export")}
         </button>
-        <button type="button" className={secondaryButton} onClick={() => file.current?.click()}>
+        <button type="button" className={smallButton} onClick={() => file.current?.click()}>
           {t("backup.restore")}
         </button>
         <input
@@ -61,6 +61,6 @@ export function Backup() {
           }}
         />
       </div>
-    </div>
+    </Row>
   );
 }

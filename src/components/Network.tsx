@@ -1,23 +1,20 @@
 /** The proxy, and what is blocked from automatic playback. */
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { api, toApiError } from "../lib/api";
+import { api } from "../lib/api";
 import { removeBlock, useBlocks } from "../lib/blocks";
+import { useFail } from "../lib/useFail";
 import { updateSettings, useSettings } from "../stores/settings";
 import { toast } from "../stores/ui";
-import { primaryButton, secondaryButton } from "./ui";
-
-const fail = (t: (key: string) => string) => (error: unknown) => {
-  const { code, message } = toApiError(error);
-  toast(`${t(`error.${code}`)} ${message}`, "error");
-};
+import { input, Row, Segmented, smallButton } from "./ui";
 
 export function Proxy() {
   const { t } = useTranslation();
   const saved = useSettings((s) => s.proxy);
-  const [mode, setMode] = useState(saved === "" || saved === "direct" ? saved : "custom");
+  const [mode, setMode] = useState(saved === "" || saved === "direct" ? saved || "system" : "custom");
   const [address, setAddress] = useState(mode === "custom" ? saved : "");
-  const value = mode === "custom" ? address.trim() : mode;
+  const value = mode === "custom" ? address.trim() : mode === "system" ? "" : mode;
+  const fail = useFail(true);
 
   const save = async () => {
     // Turning the proxy on or off changes how the app starts.
@@ -27,79 +24,70 @@ export function Proxy() {
       toast(t(restart ? "proxy.restart" : "proxy.saved"));
     } catch (error) {
       await updateSettings({ proxy: saved }).catch(() => {});
-      fail(t)(error);
+      fail(error);
     }
   };
 
   return (
-    <fieldset className="mt-3 max-w-xl">
-      <legend className="sr-only">{t("proxy.title")}</legend>
-      {(["", "direct", "custom"] as const).map((option) => (
-        <label key={option || "system"} className="mt-2 flex items-center gap-2">
-          <input
-            type="radio"
-            name="proxy"
-            className="accent-(--k-accent-base)"
-            checked={mode === option}
-            onChange={() => setMode(option)}
-          />
-          {t(`proxy.${option || "system"}`)}
-        </label>
-      ))}
-      {mode === "custom" && (
-        <input
-          aria-label={t("proxy.address")}
-          placeholder="socks5://user:password@host:1080"
-          value={address}
-          onChange={(e) => setAddress(e.target.value)}
-          className="mt-2 h-9 w-full rounded-control border border-hairline-control bg-bg-sunken px-3"
+    <>
+      <Row title={t("proxy.title")}>
+        <Segmented
+          label={t("proxy.title")}
+          value={mode}
+          options={(["system", "direct", "custom"] as const).map((x) => [x, t(`proxy.${x}`)] as const)}
+          onChange={setMode}
         />
-      )}
-      <div className="mt-3 flex gap-2">
-        <button type="button" className={primaryButton} onClick={() => void save()}>
-          {t("proxy.save")}
-        </button>
-        {mode !== "" && (
-          <button
-            type="button"
-            className={secondaryButton}
-            onClick={() => api.testProxy(value).then(() => toast(t("proxy.works")), fail(t))}
-          >
+      </Row>
+      <div className="flex flex-wrap items-center gap-2.5 border-b border-hairline-subtle py-3">
+        {mode === "custom" && (
+          <input
+            aria-label={t("proxy.address")}
+            placeholder="socks5://user:password@host:1080"
+            value={address}
+            onChange={(e) => setAddress(e.target.value)}
+            className={`min-w-60 flex-1 ${input}`}
+          />
+        )}
+        {mode !== "system" && (
+          <button type="button" className={smallButton} onClick={() => api.testProxy(value).then(() => toast(t("proxy.works")), fail)}>
             {t("proxy.test")}
           </button>
         )}
+        <button type="button" className={smallButton} disabled={value === saved} onClick={() => void save()}>
+          {t("proxy.save")}
+        </button>
       </div>
-    </fieldset>
+    </>
   );
 }
 
 export function Blocked() {
   const { t, i18n } = useTranslation();
   const blocks = useBlocks((s) => s.blocks);
+  const fail = useFail(true);
   return (
-    <fieldset className="mt-4 max-w-md">
-      <legend className="mb-1 font-semibold">{t("blocks.title")}</legend>
-      {blocks.length === 0 && <p className="text-[13px] text-fg-secondary">{t("blocks.empty")}</p>}
+    <>
+      <Row title={t("blocks.title")} hint={blocks.length === 0 ? t("blocks.empty") : undefined} />
       {blocks.map((block) => (
-        <div key={`${block.kind}:${block.id}`} className="flex h-10 items-center justify-between gap-3">
-          <span className="min-w-0 truncate">
-            {block.name}
-            <span className="ml-2 text-[13px] text-fg-secondary">
-              {block.until == null
-                ? t(`blocks.${block.kind}`)
-                : t("blocks.until", { date: new Date(block.until).toLocaleDateString(i18n.language) })}
-            </span>
-          </span>
+        <Row
+          key={`${block.kind}:${block.id}`}
+          title={block.name}
+          hint={
+            block.until == null
+              ? t(`blocks.${block.kind}`)
+              : t("blocks.until", { date: new Date(block.until).toLocaleDateString(i18n.language) })
+          }
+        >
           <button
             type="button"
-            className={secondaryButton}
+            className={smallButton}
             aria-label={t("blocks.remove", { name: block.name })}
-            onClick={() => removeBlock(block).catch(fail(t))}
+            onClick={() => removeBlock(block).catch(fail)}
           >
             {t("blocks.allow")}
           </button>
-        </div>
+        </Row>
       ))}
-    </fieldset>
+    </>
   );
 }

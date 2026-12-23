@@ -1,26 +1,65 @@
+import { Tabs } from "radix-ui";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { Link } from "react-router";
+import ChevronIcon from "../assets/icons/chevron-down.svg?react";
 import CloseIcon from "../assets/icons/close.svg?react";
-import LyricsIcon from "../assets/icons/lyrics.svg?react";
 import VisualizerIcon from "../assets/icons/visualizer.svg?react";
+import type { Track } from "../lib/api";
 import { isMusic } from "../lib/origin";
+import { useLiked } from "../lib/queries";
 import { isSpoken } from "../lib/shows";
+import { useCoverWash } from "../lib/useCoverColor";
 import { useNowTrack } from "../lib/useNowTrack";
+import { canWatch, useVideo } from "../lib/video";
 import { useUi } from "../stores/ui";
+import { CastButton } from "./Cast";
+import { Cover } from "./Cover";
 import { LyricsPanel } from "./Lyrics";
-import { Progress, Transport } from "./PlayerBar";
+import { PlayPause, Progress, Transport } from "./PlayerBar";
+import { AutoplaySwitch, QueueActions, QueueList, QueueTabs } from "./QueueList";
 import { SpokenPanel } from "./Spoken";
-import { IconButton } from "./ui";
-import { VideoButton, Watch } from "./Video";
+import { LikeButton } from "./TrackList";
+import { TrackMenu } from "./TrackMenu";
+import { IconButton, tabItem } from "./ui";
+import { AudioOnly, Watch } from "./Video";
 import { Visualizer } from "./Visualizer";
 
 const close = () => useUi.setState({ nowPlaying: false });
 
-/** Covers the Shell below the title bar. A gradient, not a blur (ADR-0004). */
+function choose(tab: string, track: Track) {
+  if (tab === "video") return useVideo.setState({ on: true, askedFor: track.videoId });
+  useVideo.setState({ on: false });
+  useUi.setState({ nowTab: tab as "lyrics" | "queue" });
+}
+
+function Names({ track, large }: { track: Track; large?: boolean }) {
+  return (
+    <div className="min-w-0 flex-1">
+      <h2 className={`truncate pb-1 font-display leading-tight font-extrabold tracking-[-0.03em] ${large ? "text-[clamp(24px,2.6vw,38px)]" : "text-[24px]"}`}>
+        {track.title}
+      </h2>
+      <p className="truncate text-[17px] text-fg-secondary">
+        {track.artistId ? (
+          <Link to={`/artist/${track.artistId}`} className="hover:underline" onClick={close}>
+            {track.artists.join(", ")}
+          </Link>
+        ) : (
+          track.artists.join(", ")
+        )}
+      </p>
+    </div>
+  );
+}
+
+/** Covers the Shell below the title bar. Gradients, not a blur (ADR-0004). */
 export function NowPlaying() {
   const { t } = useTranslation();
   const track = useNowTrack();
-  const [showLyrics, setShowLyrics] = useState(true);
+  const liked = useLiked().data?.some((x) => x.videoId === track?.videoId) ?? false;
+  const wash = useCoverWash(track?.thumbnailUrl);
+  const asked = useUi((s) => s.nowTab);
+  const watching = useVideo((s) => s.on);
   const [karaoke, setKaraoke] = useState(false);
   const [visualizer, setVisualizer] = useState(false);
   const panel = useRef<HTMLDivElement>(null);
@@ -42,56 +81,130 @@ export function NowPlaying() {
     return () => window.removeEventListener("keydown", onKey);
   }, [karaoke]);
 
+  const spoken = !!track && isSpoken(track.videoId);
+  const music = !!track && isMusic(track.videoId);
+  const tabs = [
+    ...(music ? [["lyrics", t("lyrics.title")] as const] : spoken ? [["lyrics", t("shows.notes")] as const] : []),
+    ["queue", t("player.queue")] as const,
+    ...(track && canWatch(track) ? [["video", t("video.title")] as const] : []),
+  ];
+  const wanted = watching ? "video" : asked;
+  const tab = tabs.some(([name]) => name === wanted) ? wanted : tabs[0][0];
+  const cover = track && <Cover url={track.thumbnailUrl} size={490} fluid alt={track.album?.title ?? track.title} />;
+
   return (
-    <div
-      ref={panel}
-      role="dialog"
-      aria-label={t("nowPlaying.title")}
-      tabIndex={-1}
-      className="absolute inset-0 z-30 flex flex-col bg-bg-base outline-none"
-      style={{
-        backgroundImage:
-          "radial-gradient(120% 90% at 20% 10%, color-mix(in srgb, var(--k-accent-base) 28%, transparent), transparent 70%)",
-      }}
-    >
-      <div className="flex justify-end gap-1 p-3">
-        {track && (
-          <IconButton label={t("lyrics.title")} active={showLyrics} onClick={() => setShowLyrics(!showLyrics)}>
-            <LyricsIcon className="size-4" />
-          </IconButton>
-        )}
-        {track && <VideoButton track={track} />}
-        {track && (
-          <IconButton label={t("visualizer.title")} onClick={() => setVisualizer(true)}>
-            <VisualizerIcon className="size-4" />
-          </IconButton>
-        )}
-        <IconButton label={t("nowPlaying.close")} onClick={close}>
-          <CloseIcon className="size-4" />
-        </IconButton>
-      </div>
+    <Tabs.Root value={tab} onValueChange={(next) => track && choose(next, track)} asChild>
+      <div
+        ref={panel}
+        role="dialog"
+        aria-label={t("nowPlaying.title")}
+        tabIndex={-1}
+        className="absolute inset-0 z-30 flex flex-col bg-bg-base outline-none"
+        style={{
+          backgroundImage: wash
+            ? `radial-gradient(75% 85% at 4% 0%, ${wash}, transparent), radial-gradient(60% 70% at 100% 100%, ${wash}, transparent)`
+            : "radial-gradient(75% 85% at 4% 0%, var(--k-glow-1), transparent)",
+        }}
+      >
+        {karaoke && track && music ? (
+          <>
+            <header className="flex items-center gap-3.5 px-7 py-4">
+              <Cover url={track.thumbnailUrl} size={56} alt="" />
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-[17px] font-semibold">{track.title}</p>
+                <p className="truncate text-[14px] text-fg-secondary">{track.artists.join(", ")}</p>
+              </div>
+              <IconButton label={t("lyrics.leaveKaraoke")} onClick={() => setKaraoke(false)}>
+                <CloseIcon className="size-5" />
+              </IconButton>
+            </header>
+            <LyricsPanel key={track.videoId} track={track} karaoke />
+            <footer className="flex items-center gap-7 px-10 pt-4 pb-9">
+              <PlayPause />
+              <Progress />
+            </footer>
+          </>
+        ) : (
+          <>
+            <header className="grid h-16 shrink-0 grid-cols-[1fr_auto_1fr] items-center px-6">
+              <IconButton label={t("nowPlaying.close")} onClick={close}>
+                <ChevronIcon className="size-5" />
+              </IconButton>
+              <Tabs.List aria-label={t("nowPlaying.tabs")} className="flex h-full gap-[30px]">
+                {tabs.map(([name, text]) => (
+                  <Tabs.Trigger key={name} value={name} className={`!h-full -outline-offset-2 ${tabItem}`}>
+                    {text}
+                  </Tabs.Trigger>
+                ))}
+              </Tabs.List>
+              <div className="flex justify-end">
+                {track && (
+                  <IconButton label={t("visualizer.title")} onClick={() => setVisualizer(true)}>
+                    <VisualizerIcon className="size-[18px]" />
+                  </IconButton>
+                )}
+                <CastButton />
+              </div>
+            </header>
 
-      <div className="flex min-h-0 flex-1 items-stretch justify-center gap-12 px-12">
-        {!karaoke && (
-          <div className="flex min-w-0 flex-col items-center justify-center gap-5">
-            {track && <Watch track={track} size={360} />}
-            <div className="max-w-[360px] text-center">
-              <h2 className="font-display truncate text-[28px] font-extrabold">{track?.title ?? t("player.empty")}</h2>
-              <p className="truncate text-fg-secondary">{track?.artists.join(", ")}</p>
-            </div>
-          </div>
+            {tab === "video" && track ? (
+              <Tabs.Content value="video" className="flex min-h-0 flex-1 flex-col items-center gap-5 px-10 pb-7 outline-none">
+                <div className="flex min-h-0 w-full flex-1 flex-col items-center justify-center gap-4 overflow-y-auto">
+                  <Watch
+                    track={track}
+                    className="min-h-0 w-full flex-1 object-contain"
+                    cover={<div className="w-[min(320px,36vh)] shrink-0">{cover}</div>}
+                  />
+                </div>
+                <div className="grid w-full max-w-[1100px] grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-5">
+                  <Names track={track} />
+                  <Transport />
+                  <div className="flex justify-end">
+                    <AudioOnly track={track} />
+                  </div>
+                </div>
+                <div className="w-full max-w-[1100px]">
+                  <Progress />
+                </div>
+              </Tabs.Content>
+            ) : (
+              <div className="mx-auto grid min-h-0 w-full max-w-[1560px] flex-1 grid-cols-[minmax(0,5fr)_minmax(0,7fr)] gap-[clamp(32px,6vw,84px)] px-[clamp(28px,7vw,108px)] pb-9">
+                <div className="flex min-h-0 flex-col justify-center gap-4">
+                  <div className="w-full max-w-[max(150px,calc(100vh-400px))] self-start [@media(max-height:499px)]:hidden shadow-[0_24px_60px_rgba(0,0,0,.35)]">{cover}</div>
+                  <div className="flex items-center gap-1">
+                    {track ? <Names track={track} large /> : <p className="font-display text-[28px] font-extrabold">{t("player.empty")}</p>}
+                    {track && music && <LikeButton track={track} liked={liked} />}
+                    {track && <TrackMenu track={track} />}
+                  </div>
+                  <Progress />
+                  <div className="flex justify-center max-[819px]:[&_button]:!size-10 max-[819px]:[&>div]:gap-0.5">
+                    <Transport size="large" />
+                  </div>
+                </div>
+                <Tabs.Content value={tab} className="flex min-h-0 min-w-0 flex-col outline-none">
+                  {tab === "queue" ? (
+                    <div className="flex min-h-0 w-full max-w-2xl flex-1 flex-col pt-3">
+                      <div className="flex items-start justify-between gap-3">
+                        <QueueTabs />
+                        <QueueActions />
+                      </div>
+                      <div data-scroll className="mt-3 min-h-0 flex-1 overflow-y-auto px-2.5">
+                        <QueueList />
+                      </div>
+                      <AutoplaySwitch />
+                    </div>
+                  ) : spoken ? (
+                    <SpokenPanel key={track.videoId} track={track} />
+                  ) : (
+                    track && music && <LyricsPanel key={track.videoId} track={track} onKaraoke={setKaraoke} />
+                  )}
+                </Tabs.Content>
+              </div>
+            )}
+          </>
         )}
-        {track && showLyrics && isSpoken(track.videoId) && <SpokenPanel key={track.videoId} track={track} />}
-        {track && (showLyrics || karaoke) && isMusic(track.videoId) && (
-          <LyricsPanel key={track.videoId} track={track} karaoke={karaoke} onKaraoke={setKaraoke} />
-        )}
+        {visualizer && <Visualizer onClose={() => setVisualizer(false)} />}
       </div>
-
-      <div className="mx-auto flex w-full max-w-2xl flex-col items-center gap-2 px-6 pt-3 pb-6">
-        <Transport />
-        <Progress />
-      </div>
-      {visualizer && <Visualizer onClose={() => setVisualizer(false)} />}
-    </div>
+    </Tabs.Root>
   );
 }

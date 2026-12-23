@@ -2,10 +2,10 @@
 import { listen } from "@tauri-apps/api/event";
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { api, toApiError, type OutputDevice, type Settings } from "../lib/api";
-import { updateSettings, useSettings } from "../stores/settings";
-import { toast } from "../stores/ui";
-import { HeadphoneSettings } from "./Headphones";
+import { api, type OutputDevice } from "../lib/api";
+import { useSave } from "../pages/settings/common";
+import { useSettings } from "../stores/settings";
+import { Row, select, SwitchRow } from "./ui";
 
 /** The outputs present now, kept up to date as they are plugged and unplugged. */
 export function useOutputDevices(enabled: boolean) {
@@ -36,18 +36,17 @@ export function OutputSettings() {
   const chosen = useSettings((s) => s.outputDevice);
   const exclusive = useSettings((s) => s.wasapiExclusive);
   const devices = useOutputDevices(native);
-  const save = (change: Partial<Settings>) =>
-    updateSettings(change).catch((e) => toast(t(`error.${toApiError(e).code}`), "error"));
-
-  if (!native) return <p className="mt-2 max-w-xl text-[13px] text-fg-secondary">{t("sound.nativeOnly")}</p>;
+  const save = useSave();
+  const hint = native ? undefined : t("sound.nativeOnly");
   return (
-    <div className="mt-4 flex max-w-xl flex-col items-start gap-3">
-      <label className="flex max-w-full items-center gap-2">
-        {t("sound.device")}
+    <>
+      <Row title={t("sound.device")} hint={hint} disabled={!native}>
         <select
-          className="h-9 min-w-0 rounded-control border border-hairline-control bg-bg-sunken px-3"
+          aria-label={t("sound.device")}
+          className={`w-64 ${select}`}
+          disabled={!native}
           value={chosen}
-          onChange={(e) => void save({ outputDevice: e.target.value })}
+          onChange={(e) => save({ outputDevice: e.target.value })}
         >
           <option value="">{t("sound.systemDefault")}</option>
           {devices?.map((device) => (
@@ -57,17 +56,13 @@ export function OutputSettings() {
           ))}
           {chosen && !devices?.some((d) => d.id === chosen) && <option value={chosen}>{t("sound.missing")}</option>}
         </select>
-      </label>
-      <label className="flex items-center gap-2">
-        <input
-          type="checkbox"
-          className="accent-(--k-accent-base)"
-          checked={exclusive}
-          onChange={(e) => void save({ wasapiExclusive: e.target.checked })}
-        />
-        {t("sound.exclusive")}
-      </label>
-      <HeadphoneSettings devices={devices ?? []} />
-    </div>
+      </Row>
+      <SwitchRow
+        label={t("sound.exclusive")}
+        disabled={!native}
+        checked={exclusive}
+        onChange={(wasapiExclusive) => save({ wasapiExclusive })}
+      />
+    </>
   );
 }

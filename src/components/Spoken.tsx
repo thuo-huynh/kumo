@@ -2,6 +2,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { Link } from "react-router";
 import CheckIcon from "../assets/icons/check.svg?react";
 import PlayIcon from "../assets/icons/play.svg?react";
 import type { Track } from "../lib/api";
@@ -13,8 +14,9 @@ import { usePlayer, useProgress } from "../player/store";
 import { updateSettings, useSettings } from "../stores/settings";
 import { Cover } from "./Cover";
 import { DownloadMark } from "./Downloads";
-import { formatTime, TrackMenu } from "./TrackList";
-import { IconButton, secondaryButton } from "./ui";
+import { formatTime } from "../lib/formatTime";
+import { TrackMenu } from "./TrackMenu";
+import { chip, IconButton, select } from "./ui";
 import { VirtualList } from "./VirtualList";
 
 export function PartRow({ part, play }: { part: Part; play: () => void }) {
@@ -34,7 +36,7 @@ export function PartRow({ part, play }: { part: Part; play: () => void }) {
   ];
   return (
     <div
-      className={`group flex h-16 items-center gap-3 rounded-control px-2 hover:bg-overlay-hover ${stuck ? "opacity-50" : ""}`}
+      className={`group flex h-[72px] items-center gap-3.5 rounded-surface border-b border-hairline-subtle px-2 hover:bg-overlay-hover ${stuck ? "opacity-50" : ""}`}
     >
       <button
         type="button"
@@ -47,9 +49,11 @@ export function PartRow({ part, play }: { part: Part; play: () => void }) {
       </button>
       <div className="min-w-0 flex-1">
         <div className={`truncate font-semibold ${playing ? "text-accent" : heard?.played ? "text-fg-secondary" : ""}`}>
-          {track.title}
+          <Link to={`/episode/${track.videoId}`} className="hover:underline">
+            {track.title}
+          </Link>
         </div>
-        <div className="truncate text-[13px] text-fg-secondary">{facts.filter(Boolean).join(" · ")}</div>
+        <div className="truncate text-[14px] text-fg-secondary">{facts.filter(Boolean).join(" · ")}</div>
       </div>
       <DownloadMark track={track} />
       <IconButton
@@ -78,7 +82,7 @@ export function PartList({ parts, onward = false }: { parts: Part[]; onward?: bo
   return (
     <VirtualList
       count={parts.length}
-      rowHeight={64}
+      rowHeight={72}
       row={(index) => <PartRow part={parts[index]} play={() => play(index)} />}
     />
   );
@@ -121,7 +125,7 @@ export function Notes({ lines, seek }: { lines: NotePiece[][]; seek?: (sec: numb
     );
   };
   return (
-    <div className="flex flex-col gap-2 text-[14px] leading-relaxed wrap-anywhere text-fg-secondary select-text">
+    <div className="flex max-w-[70ch] flex-col gap-2 text-[16px] leading-relaxed wrap-anywhere text-fg-secondary select-text">
       {lines.map((line, i) => (
         <p key={i}>{line.map(words)}</p>
       ))}
@@ -132,34 +136,37 @@ export function Notes({ lines, seek }: { lines: NotePiece[][]; seek?: (sec: numb
 const TABS = ["chapters", "transcript", "notes"] as const;
 
 /** Moves with what is heard; the line being heard is kept in view. */
-function Timed({
+export function Timed({
   lines,
   seek,
+  live = true,
 }: {
   lines: { startSec: number; head?: string | null; text: string }[];
   seek: (s: number) => void;
+  /** Whether these are of what is playing. */
+  live?: boolean;
 }) {
-  const active = useProgress((s) => lines.findLastIndex((x) => x.startSec <= s.positionSec + 0.1));
+  const active = useProgress((s) => (live ? lines.findLastIndex((x) => x.startSec <= s.positionSec + 0.1) : -1));
   const list = useRef<HTMLOListElement>(null);
   useEffect(() => {
-    list.current?.children[active]?.scrollIntoView({ block: "nearest" });
+    if (active >= 0) list.current?.children[active]?.scrollIntoView({ block: "nearest" });
   }, [active]);
   return (
     <ol ref={list}>
       {lines.map((line, i) => (
         <li key={i}>
           {line.head && line.head !== lines[i - 1]?.head && (
-            <span className="mt-3 block px-3 text-[13px] font-semibold text-fg-primary">{line.head}</span>
+            <span className="mt-3 block px-3 text-[14px] font-semibold text-fg-primary">{line.head}</span>
           )}
           <button
             type="button"
             aria-current={i === active ? "true" : undefined}
-            className={`flex w-full gap-3 rounded-control px-3 py-1.5 text-left hover:bg-overlay-hover ${
-              i === active ? "text-accent" : "text-fg-secondary"
+            className={`flex w-full gap-4 rounded-surface px-3 py-2 text-left text-[17px] hover:bg-overlay-hover ${
+              i === active ? "bg-accent-tint font-semibold text-fg-primary" : "text-fg-secondary"
             }`}
             onClick={() => seek(line.startSec)}
           >
-            <span className="w-12 shrink-0 font-mono text-[12px] leading-6 text-fg-secondary">
+            <span className="w-14 shrink-0 font-mono text-[13px] leading-6 text-fg-secondary">
               {formatTime(line.startSec)}
             </span>
             <span>{line.text}</span>
@@ -170,9 +177,27 @@ function Timed({
   );
 }
 
-function Controls() {
+export function SpeedSelect() {
   const { t } = useTranslation();
   const speed = useSettings((s) => s.spokenSpeed) || 100;
+  return (
+    <select
+      aria-label={t("shows.speed")}
+      className={select}
+      value={speed}
+      onChange={(e) => void updateSettings({ spokenSpeed: Number(e.target.value) })}
+    >
+      {SPEEDS.map((percent) => (
+        <option key={percent} value={percent}>
+          {speedOf(percent)}×
+        </option>
+      ))}
+    </select>
+  );
+}
+
+function Controls() {
+  const { t } = useTranslation();
   const trim = useSettings((s) => s.trimSilence);
   const boost = useSettings((s) => s.voiceBoost);
   const native = useSettings((s) => s.audioEngine) === "native";
@@ -181,25 +206,14 @@ function Controls() {
     usePlayer.getState().seek(Math.min(Math.max(positionSec + sec, 0), durationSec || Infinity));
   };
   return (
-    <div className="flex flex-wrap items-center gap-2 pt-3">
-      <button type="button" aria-label={t("shows.back")} className={secondaryButton} onClick={() => jump(-15)}>
+    <div className="flex flex-wrap items-center gap-2 pt-4">
+      <button type="button" aria-label={t("shows.back")} className={chip} onClick={() => jump(-15)}>
         −15
       </button>
-      <button type="button" aria-label={t("shows.forward")} className={secondaryButton} onClick={() => jump(30)}>
+      <button type="button" aria-label={t("shows.forward")} className={chip} onClick={() => jump(30)}>
         +30
       </button>
-      <select
-        aria-label={t("shows.speed")}
-        className="h-9 rounded-control border border-hairline-control bg-bg-base px-2 text-[13px]"
-        value={speed}
-        onChange={(e) => void updateSettings({ spokenSpeed: Number(e.target.value) })}
-      >
-        {SPEEDS.map((percent) => (
-          <option key={percent} value={percent}>
-            {speedOf(percent)}×
-          </option>
-        ))}
-      </select>
+      <SpeedSelect />
       {(
         [
           ["trimSilence", trim],
@@ -212,7 +226,7 @@ function Controls() {
           aria-pressed={on}
           disabled={!native}
           title={native ? undefined : t("shows.nativeOnly")}
-          className={`${secondaryButton} aria-pressed:text-accent`}
+          className={chip}
           onClick={() => void updateSettings({ [name]: !on })}
         >
           {t(`shows.${name}`)}
@@ -236,14 +250,14 @@ export function SpokenPanel({ track }: { track: Track }) {
   const tab = chosen ?? TABS.find((name) => has[name])!;
   const seek = (sec: number) => usePlayer.getState().seek(sec);
   return (
-    <section aria-label={t("shows.notes")} className="flex min-h-0 w-full max-w-2xl flex-col">
-      <div className="mb-3 flex gap-1">
+    <section aria-label={t("shows.notes")} className="flex min-h-0 w-full flex-1 flex-col">
+      <div className="mb-4 flex flex-wrap gap-2">
         {TABS.filter((name) => has[name]).map((name) => (
           <button
             key={name}
             type="button"
             aria-pressed={tab === name}
-            className="h-8 rounded-control px-3 text-[13px] text-fg-secondary aria-pressed:bg-overlay-selected aria-pressed:text-fg-primary"
+            className={chip}
             onClick={() => setChosen(name)}
           >
             {t(`shows.${name}`)}
@@ -263,7 +277,7 @@ export function SpokenPanel({ track }: { track: Track }) {
         {data && tab === "notes" && (
           <>
             {data.people.length > 0 && (
-              <p className="mb-3 text-[13px] text-fg-secondary">
+              <p className="mb-3 text-[14px] text-fg-secondary">
                 {t("shows.people", { names: data.people.join(", ") })}
               </p>
             )}

@@ -11,6 +11,7 @@ import { usePlayer } from "./store";
 export const soundOf = (settings: Settings, spoken = false): EngineSound => ({
   eq: gains(settings.eqEnabled ? settings.eqGains : []),
   normalize: settings.normalize,
+  loudness: settings.loudness,
   trimSilence: spoken && settings.trimSilence,
   voiceBoost: spoken && settings.voiceBoost,
 });

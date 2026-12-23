@@ -3,7 +3,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { api, toApiError, type ArtistSummary, type Upcoming as Release } from "../lib/api";
 import { toast } from "../stores/ui";
-import { secondaryButton } from "./ui";
+import { secondaryButton, SectionTitle } from "./ui";
 
 /** Whole days from today to a `YYYY-MM-DD` date. */
 export function daysUntil(date: string, now = new Date()): number {
@@ -29,6 +29,25 @@ export async function collect(names: string[], fetch: (name: string) => Promise<
   return { releases: releases.sort((a, b) => a.date.localeCompare(b.date)), failed };
 }
 
+export function Releases({ releases }: { releases: Release[] }) {
+  const { t } = useTranslation();
+  return (
+    <ul className="mt-5 grid grid-cols-[repeat(auto-fill,minmax(260px,1fr))] gap-3.5">
+      {releases.map((release) => (
+        <li key={`${release.artist}:${release.title}:${release.date}`} className="flex items-center gap-4 border border-hairline-control p-4">
+          <span className="min-w-0 flex-1">
+            <span className="block truncate text-[16px] font-semibold">{release.title}</span>
+            <span className="block truncate text-[14px] text-fg-secondary">
+              {release.artist} · {release.date}
+            </span>
+          </span>
+          <span className="font-mono text-[13px] whitespace-nowrap text-accent">{t("upcoming.days", { count: daysUntil(release.date) })}</span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 export function Upcoming({ artists }: { artists: ArtistSummary[] }) {
   const { t } = useTranslation();
   const [found, setFound] = useState<Release[] | null>(null);
@@ -47,28 +66,14 @@ export function Upcoming({ artists }: { artists: ArtistSummary[] }) {
   };
 
   return (
-    <section className="mt-8 max-w-xl">
-      <h2 className="font-display text-[22px] font-bold">{t("upcoming.title")}</h2>
-      <p className="mt-1 mb-2 text-[13px] text-fg-secondary">{t("upcoming.hint")}</p>
+    <section>
+      <SectionTitle>{t("upcoming.title")}</SectionTitle>
+      <p className="mb-4 max-w-2xl text-fg-secondary">{t("upcoming.hint")}</p>
       <button type="button" className={secondaryButton} disabled={busy} onClick={() => void check()}>
         {t(busy ? "upcoming.checking" : "upcoming.check")}
       </button>
       {found?.length === 0 && <p className="mt-3 text-fg-secondary">{t("upcoming.none")}</p>}
-      <ul className="mt-2">
-        {found?.map((release) => (
-          <li key={`${release.artist}:${release.title}:${release.date}`} className="flex justify-between gap-3 py-2">
-            <span className="min-w-0">
-              <span className="block truncate font-semibold">{release.title}</span>
-              <span className="block truncate text-[13px] text-fg-secondary">
-                {release.artist} · {release.date}
-              </span>
-            </span>
-            <span className="font-mono text-[12px] whitespace-nowrap">
-              {t("upcoming.days", { count: daysUntil(release.date) })}
-            </span>
-          </li>
-        ))}
-      </ul>
+      {!!found?.length && <Releases releases={found} />}
     </section>
   );
 }

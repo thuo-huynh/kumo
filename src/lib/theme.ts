@@ -1,6 +1,6 @@
 /** A Theme turned into the tokens of the stylesheet, and the settings that apply to every Theme. */
 import type { Settings } from "./api";
-import { blend, HEX, onColor, readable } from "./color";
+import { blend, contrast, HEX, onColor, readable, READABLE } from "./color";
 import { DEFAULT_THEME, PRESETS } from "./themes";
 
 /** What a Theme must have; the rest is worked out when it is missing. */
@@ -84,6 +84,20 @@ export function textBackgrounds({ base, keys }: Pick<Theme, "base" | "keys">, gl
 export function secondaryText(theme: Pick<Theme, "base" | "keys">, glow: Glow): string {
   const { keys } = theme;
   return readable(keys.muted ?? blend(keys.text, 0.62, keys.background), textBackgrounds(theme, glow), keys.text);
+}
+
+const WASH = 0.42;
+
+/**
+ * How much of a cover's colour the background can take with text still reading on it, 0 to 0.42.
+ * The wash hides the glows under it, so only the background counts. A little is kept back for the way it fades out.
+ */
+export function washShare(color: string, theme: Pick<Theme, "base" | "keys">, glow: Glow): number {
+  const texts = [theme.keys.text, secondaryText(theme, glow)];
+  for (let share = WASH; share > 0; share -= 0.03) {
+    if (texts.every((text) => contrast(text, blend(color, share, theme.keys.background)) >= READABLE + 0.1)) return share;
+  }
+  return 0;
 }
 
 /** An Accent from a cover or the user, made to read on this Theme. */

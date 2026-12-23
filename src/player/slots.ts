@@ -5,6 +5,8 @@ export const MAX_QUEUES = 10;
 
 export interface QueueSlot {
   id: string;
+  /** Given by the user; numbered until then. */
+  name?: string;
   queue: q.QueueState;
   /** Where its current Track stopped. */
   positionSec: number;

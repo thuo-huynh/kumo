@@ -2,14 +2,19 @@ import { isTauri } from "@tauri-apps/api/core";
 import { getCurrentWindow, LogicalSize } from "@tauri-apps/api/window";
 import { useEffect } from "react";
 import { useTranslation } from "react-i18next";
-import CloseIcon from "../assets/icons/expand.svg?react";
+import ExpandIcon from "../assets/icons/expand.svg?react";
+import SquareIcon from "../assets/icons/mini-square.svg?react";
+import StripIcon from "../assets/icons/mini-strip.svg?react";
+import WideIcon from "../assets/icons/mini-wide.svg?react";
 import { isMusic } from "../lib/origin";
+import { useLiked } from "../lib/queries";
+import { useCoverWash } from "../lib/useCoverColor";
 import { useNowTrack } from "../lib/useNowTrack";
-import { canWatch, useVideo } from "../lib/video";
 import { useUi, type MiniSize } from "../stores/ui";
 import { Cover } from "./Cover";
 import { LyricsPanel } from "./Lyrics";
 import { Progress, Transport } from "./PlayerBar";
+import { LikeButton } from "./TrackList";
 import { IconButton } from "./ui";
 import { VideoButton, Watch } from "./Video";
 
@@ -57,63 +62,122 @@ export function useMiniWindow() {
   }, [size]);
 }
 
+/** Its size and the way back. Over the picture in the square size. */
+function Controls({ size, over }: { size: MiniSize; over?: boolean }) {
+  const { t } = useTranslation();
+  const track = useNowTrack();
+  const icons = { strip: StripIcon, square: SquareIcon, wide: WideIcon };
+  return (
+    <div className={`flex shrink-0 items-center ${over ? "rounded-full bg-[rgba(0,0,0,.66)] px-1 [&_button]:!text-white" : ""}`}>
+      {track && size !== "strip" && <VideoButton track={track} />}
+      <span role="group" aria-label={t("mini.size")} className="flex">
+        {(["strip", "square", "wide"] as const).map((name) => {
+          const Icon = icons[name];
+          return (
+            <IconButton key={name} label={t(`mini.${name}`)} active={size === name} className="!size-8" onClick={() => useUi.setState({ mini: name })}>
+              <Icon className="size-4" />
+            </IconButton>
+          );
+        })}
+      </span>
+      <IconButton label={t("mini.full")} className="!size-8" onClick={() => useUi.setState({ mini: null })}>
+        <ExpandIcon className="size-[18px]" />
+      </IconButton>
+    </div>
+  );
+}
+
 /** A mode of the main window, so there is one Player and nothing to keep in sync. */
 export function MiniPlayer({ size }: { size: MiniSize }) {
   const { t } = useTranslation();
   const track = useNowTrack();
-  const watching = useVideo((s) => s.on) && !!track && canWatch(track);
-  const names: [MiniSize, string][] = [
-    ["strip", t("mini.strip")],
-    ["square", t("mini.square")],
-    ["wide", t("mini.wide")],
-  ];
+  const liked = useLiked().data?.some((x) => x.videoId === track?.videoId) ?? false;
+  const wash = useCoverWash(track?.thumbnailUrl);
+  const cover = (px: number, className = "") => (
+    <div data-tauri-drag-region="deep" className={`shrink-0 overflow-hidden ${className}`} style={{ width: px, height: px }}>
+      {track ? (
+        size === "strip" ? (
+          <Cover url={track.thumbnailUrl} size={px} alt={track.album?.title ?? track.title} />
+        ) : (
+          <Watch
+            track={track}
+            small
+            className="size-full object-contain"
+            cover={<Cover url={track.thumbnailUrl} size={px} alt={track.album?.title ?? track.title} className={size === "square" ? "!rounded-none" : ""} />}
+          />
+        )
+      ) : (
+        <div className="size-full bg-overlay-hover" />
+      )}
+    </div>
+  );
+  const title = (
+    <div data-tauri-drag-region="deep" className="min-w-0 flex-1">
+      <div className="truncate leading-[1.35] font-semibold">{track?.title ?? t("player.empty")}</div>
+      <div className="truncate text-[14px] leading-[1.35] text-fg-secondary">{track?.artists.join(", ")}</div>
+    </div>
+  );
+  const like = track && isMusic(track.videoId) && <LikeButton track={track} liked={liked} />;
   return (
-    <div role="region" aria-label={t("shortcuts.miniPlayer")} className="fixed inset-0 z-70 flex flex-col bg-bg-base">
-      <div data-tauri-drag-region className="flex shrink-0 items-center justify-end gap-1 px-2 pt-1">
-        {names.map(([name, label]) => (
-          <button
-            key={name}
-            type="button"
-            aria-pressed={size === name}
-            className={`rounded-control px-2 text-[11px] ${size === name ? "text-accent" : "text-fg-secondary"}`}
-            onClick={() => useUi.setState({ mini: name })}
-          >
-            {label}
-          </button>
-        ))}
-        {track && size !== "strip" && <VideoButton track={track} />}
-        <IconButton label={t("mini.full")} onClick={() => useUi.setState({ mini: null })}>
-          <CloseIcon className="size-4" />
-        </IconButton>
-      </div>
-
-      <div className="flex min-h-0 flex-1 gap-4 px-3 pb-2">
-        <div
-          data-tauri-drag-region
-          className={`flex min-w-0 flex-1 items-center justify-center gap-2 ${size === "strip" ? "" : "flex-col"}`}
-        >
-          {track && (
-            <div data-tauri-drag-region="deep" className="shrink-0">
-              {size === "strip" ? (
-                <Cover url={track.thumbnailUrl} size={56} alt={track.album?.title ?? track.title} />
-              ) : (
-                <Watch track={track} size={watching ? 296 : 200} small />
-              )}
+    <div
+      role="region"
+      aria-label={t("shortcuts.miniPlayer")}
+      data-tauri-drag-region
+      className="fixed inset-0 z-70 flex flex-col overflow-hidden bg-bg-base"
+      style={wash ? { backgroundImage: `linear-gradient(115deg, ${wash}, transparent 85%)` } : undefined}
+    >
+      {size === "strip" && (
+        <div data-tauri-drag-region className="flex min-h-0 flex-1 items-center gap-4 p-3">
+          {cover(108)}
+          <div data-tauri-drag-region className="flex min-w-0 flex-1 flex-col gap-1.5">
+            <div data-tauri-drag-region className="flex items-center gap-1">
+              {title}
+              {like}
+              <Controls size={size} />
             </div>
-          )}
-          <div data-tauri-drag-region="deep" className={`min-w-0 ${size === "strip" ? "flex-1" : "max-w-full text-center"}`}>
-            <div className="truncate font-semibold">{track?.title ?? t("player.empty")}</div>
-            <div className="truncate text-[12px] text-fg-secondary">{track?.artists.join(", ")}</div>
+            <div className="flex items-center gap-3">
+              <Transport size="small" short />
+              <Progress bare="end" />
+            </div>
           </div>
-          <Transport />
-          {size !== "strip" && <Progress />}
         </div>
-        {size === "wide" && track && isMusic(track.videoId) && (
-          <div className="flex w-1/2 min-w-0">
-            <LyricsPanel key={track.videoId} track={track} karaoke={false} onKaraoke={() => {}} compact />
+      )}
+      {size === "square" && (
+        <>
+          <div className="relative">
+            {cover(320)}
+            <div className="absolute top-2 right-2">
+              <Controls size={size} over />
+            </div>
           </div>
-        )}
-      </div>
+          <Progress bare="both" />
+          <div data-tauri-drag-region className="flex min-h-0 flex-1 items-center gap-2 pr-3 pl-[18px]">
+            {title}
+            <Transport size="small" short />
+          </div>
+        </>
+      )}
+      {size === "wide" && (
+        <div data-tauri-drag-region className="flex min-h-0 flex-1 gap-8 p-4">
+          <div data-tauri-drag-region className="flex w-[260px] shrink-0 flex-col gap-3">
+            {cover(260)}
+            <div className="flex items-center gap-1">
+              {title}
+              {like}
+            </div>
+            <div className="flex justify-center">
+              <Transport size="small" short />
+            </div>
+          </div>
+          <div data-tauri-drag-region className="flex min-w-0 flex-1 flex-col">
+            <div data-tauri-drag-region className="flex justify-end">
+              <Controls size={size} />
+            </div>
+            <div className="flex min-h-0 flex-1">{track && isMusic(track.videoId) && <LyricsPanel key={track.videoId} track={track} compact />}</div>
+            <Progress bare="end" />
+          </div>
+        </div>
+      )}
     </div>
   );
 }

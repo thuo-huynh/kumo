@@ -63,6 +63,8 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+const openTab = async (name: string) => fireEvent.mouseDown(await screen.findByRole("tab", { name }), { button: 0 });
+
 async function watch(song = track("a")) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
@@ -78,7 +80,7 @@ async function watch(song = track("a")) {
   });
   await waitFor(() => expect(load).toHaveBeenCalledTimes(1));
   act(() => usePlayer.setState({ status: "playing" }));
-  fireEvent.click(await button("Show video"));
+  await openTab("Video");
 }
 
 it("shows the picture beside the sound, which is never touched", async () => {
@@ -98,7 +100,7 @@ it("shows the picture beside the sound, which is never touched", async () => {
   act(() => usePlayer.setState({ status: "paused" }));
   expect(video.currentTime).toBe(50);
 
-  fireEvent.click(await button("Hide video"));
+  await openTab("Lyrics");
   expect(picture()).toBeNull();
   expect(video.hasAttribute("src")).toBe(false);
   expect(load).toHaveBeenCalledTimes(1);
@@ -145,8 +147,8 @@ it("goes back at once after hiding and showing the music video", async () => {
   replies.video_find = { sure: track("mv", 240), others: [] };
   await watch();
   await waitFor(() => expect(load).toHaveBeenLastCalledWith("https://a.example/mv"));
-  fireEvent.click(await button("Hide video"));
-  fireEvent.click(await button("Show video"));
+  await openTab("Lyrics");
+  await openTab("Video");
   fireEvent.click(await button("Back to the audio version"));
   await waitFor(() => expect(load).toHaveBeenLastCalledWith("https://a.example/a"));
   await button("Watch the music video");
@@ -158,7 +160,7 @@ it("plays the song itself when it is played again without pictures", async () =>
   replies.video_find = { sure: track("mv", 240), others: [] };
   await watch();
   await waitFor(() => expect(load).toHaveBeenLastCalledWith("https://a.example/mv"));
-  fireEvent.click(await button("Hide video"));
+  await openTab("Lyrics");
   expect(load).toHaveBeenCalledTimes(2);
   await act(async () => usePlayer.getState().playQueue([track("a")]));
   await waitFor(() => expect(load).toHaveBeenLastCalledWith("https://a.example/a"));

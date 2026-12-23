@@ -17,6 +17,11 @@ export function draw(
 
   if (style === "spectrum") {
     const step = width / n;
+    // Bright at the tips, darker at the foot.
+    const fade = ctx.createLinearGradient(0, 0, 0, height);
+    fade.addColorStop(0, color);
+    fade.addColorStop(1, `color-mix(in srgb, ${color} 35%, transparent)`);
+    ctx.fillStyle = fade;
     bands.forEach((level, i) => {
       const h = Math.max(2, level * height * 0.8);
       ctx.fillRect(i * step + step * 0.15, height - h, step * 0.7, h);

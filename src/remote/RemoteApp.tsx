@@ -4,7 +4,13 @@ import PauseIcon from "../assets/icons/pause.svg?react";
 import PlayIcon from "../assets/icons/play.svg?react";
 import NextIcon from "../assets/icons/next.svg?react";
 import PrevIcon from "../assets/icons/prev.svg?react";
-import { primaryButton, secondaryButton } from "../components/ui";
+import LaptopIcon from "../assets/icons/laptop.svg?react";
+import SpeakerIcon from "../assets/icons/speaker.svg?react";
+import QuietIcon from "../assets/icons/volume-1.svg?react";
+import LoudIcon from "../assets/icons/volume-3.svg?react";
+import { caps, primaryButton, secondaryButton } from "../components/ui";
+import { formatTime } from "../lib/formatTime";
+import { accentVariables, applyVariables, shapeVariables, themeVariables } from "../lib/theme";
 import type { PlayerCommand, Snapshot, ToPhone } from "./protocol";
 
 export interface Socket {
@@ -19,7 +25,11 @@ const open = (): Socket => new WebSocket(`ws://${location.host}/ws`) as unknown 
 
 const RETRY_MS = 2000;
 
-const time = (sec: number) => `${Math.floor(sec / 60)}:${String(Math.floor(sec % 60)).padStart(2, "0")}`;
+/** Wears what the computer wears. */
+function wear({ base, keys, glow, corners, accent }: NonNullable<Snapshot["theme"]>) {
+  document.documentElement.dataset.theme = base;
+  applyVariables({ ...themeVariables({ base, keys }, glow), ...shapeVariables({ corners, font: "" }), ...accentVariables(accent) });
+}
 
 export function RemoteApp({ connect = open }: { connect?: () => Socket }) {
   const { t, i18n } = useTranslation();
@@ -45,6 +55,7 @@ export function RemoteApp({ connect = open }: { connect?: () => Socket }) {
         case "state":
           setState(message.state);
           setPosition(message.state.positionSec);
+          if (message.state.theme) wear(message.state.theme);
           if (i18n.language !== message.state.language) void i18n.changeLanguage(message.state.language);
           break;
         case "output":
@@ -130,8 +141,18 @@ export function RemoteApp({ connect = open }: { connect?: () => Socket }) {
 
   const playing = state?.status === "playing" || state?.status === "loading";
   const track = state?.track;
+  const ring = "flex size-[50px] items-center justify-center rounded-full active:bg-overlay-pressed";
+  const duration = state?.durationSec ?? 0;
+  const volume = state?.muted ? 0 : (state?.volume ?? 1);
   return (
-    <main className="mx-auto flex h-full max-w-md flex-col items-center gap-4 overflow-y-auto bg-bg-base p-6 text-fg-primary">
+    <main
+      className="mx-auto flex h-full max-w-md flex-col gap-5 overflow-y-auto text-fg-primary"
+      style={{
+        paddingTop: "max(20px, env(safe-area-inset-top))",
+        paddingBottom: "max(24px, env(safe-area-inset-bottom))",
+        paddingInline: "max(24px, env(safe-area-inset-left), env(safe-area-inset-right))",
+      }}
+    >
       <audio
         ref={audio}
         preload="auto"
@@ -142,111 +163,113 @@ export function RemoteApp({ connect = open }: { connect?: () => Socket }) {
         onEnded={report("ended")}
         onError={report("error")}
       />
-      {link !== "open" && (
-        <p role="status" className="text-[13px] text-fg-secondary">
-          {t(link === "lost" ? "remote.lost" : "remote.connecting")}
-        </p>
-      )}
+      <p role="status" className={`flex min-h-6 items-center justify-center gap-2 text-center ${caps}`}>
+        {link === "open" && !output.here && !output.elsewhere && <LaptopIcon aria-hidden className="size-4 shrink-0" />}
+        {t(
+          link !== "open"
+            ? link === "lost"
+              ? "remote.lost"
+              : "remote.connecting"
+            : output.here
+              ? "phonePage.here"
+              : output.elsewhere
+                ? "remote.elsewhere"
+                : "phonePage.there",
+        )}
+      </p>
       {track?.thumbnailUrl ? (
         <img
           src={track.thumbnailUrl}
           alt=""
           referrerPolicy="no-referrer"
-          className="size-64 shrink-0 rounded-surface object-cover"
+          className="mx-auto aspect-square w-full max-w-[min(100%,46vh)] shrink-0 rounded-surface object-cover shadow-[0_24px_60px_rgba(0,0,0,.35)]"
         />
       ) : (
-        <div className="size-64 shrink-0 rounded-surface bg-bg-overlay" />
+        <div className="mx-auto aspect-square w-full max-w-[min(100%,46vh)] shrink-0 rounded-surface bg-bg-overlay" />
       )}
-      <div className="w-full text-center">
-        <h1 className="truncate font-display text-[22px] font-bold">{track?.title ?? t("player.empty")}</h1>
-        <p className="truncate text-fg-secondary">{track?.artists.join(", ")}</p>
+      <div>
+        <h1 className="line-clamp-2 font-display text-[30px] leading-[1.1] font-extrabold tracking-[-0.035em]">{track?.title ?? t("player.empty")}</h1>
+        <p className="mt-1 truncate text-[17px] text-fg-secondary">{track?.artists.join(", ")}</p>
       </div>
-      <div className="flex w-full items-center gap-2 font-mono text-[11px] text-fg-secondary">
-        <span className="w-10 text-right">{time(Math.min(position, state?.durationSec ?? 0))}</span>
+      <div className="flex items-center gap-3 font-mono text-[13px]">
+        <span className="w-12">{formatTime(Math.min(position, duration))}</span>
         <input
           type="range"
           aria-label={t("player.seek")}
-          className="flex-1 accent-(--k-accent-base)"
+          aria-valuetext={t("bar.position", { at: formatTime(position), end: formatTime(duration) })}
+          className="phone-range min-w-0 flex-1"
+          style={{ "--at": `${duration ? Math.min(position / duration, 1) * 100 : 0}%` } as React.CSSProperties}
           min={0}
-          max={state?.durationSec || 1}
+          max={duration || 1}
           value={position}
-          disabled={!state?.durationSec}
+          disabled={!duration}
           onChange={(e) => {
             setPosition(Number(e.target.value));
             command({ type: "seek", position: Number(e.target.value) });
           }}
         />
-        <span className="w-10">{time(state?.durationSec ?? 0)}</span>
+        <span className="w-12 text-right">{formatTime(duration)}</span>
       </div>
-      <div className="flex items-center gap-4">
-        <button
-          type="button"
-          aria-label={t("player.previous")}
-          className={secondaryButton}
-          onClick={() => command({ type: "previous" })}
-        >
-          <PrevIcon className="size-5" />
+      <div className="flex items-center justify-center gap-7">
+        <button type="button" aria-label={t("player.previous")} className={ring} onClick={() => command({ type: "previous" })}>
+          <PrevIcon className="size-6" />
         </button>
         <button
           type="button"
           aria-label={t(playing ? "player.pause" : "player.play")}
-          className={`${primaryButton} h-14`}
+          className="flex size-[76px] items-center justify-center rounded-full border border-fg-primary active:bg-overlay-pressed"
           onClick={() => command({ type: playing ? "pause" : "play" })}
         >
-          {playing ? <PauseIcon className="size-6" /> : <PlayIcon className="size-6" />}
+          {playing ? <PauseIcon className="size-7" /> : <PlayIcon className="size-7" />}
         </button>
-        <button
-          type="button"
-          aria-label={t("player.next")}
-          className={secondaryButton}
-          onClick={() => command({ type: "next" })}
-        >
-          <NextIcon className="size-5" />
+        <button type="button" aria-label={t("player.next")} className={ring} onClick={() => command({ type: "next" })}>
+          <NextIcon className="size-6" />
         </button>
       </div>
-      <input
-        type="range"
-        aria-label={t("player.volume")}
-        className="w-48 accent-(--k-accent-base)"
-        min={0}
-        max={1}
-        step={0.05}
-        value={state?.muted ? 0 : (state?.volume ?? 1)}
-        onChange={(e) => command({ type: "volume", volume: Number(e.target.value) })}
-      />
+      <div className="flex items-center gap-3.5 text-fg-secondary">
+        <QuietIcon aria-hidden className="size-5 shrink-0" />
+        <input
+          type="range"
+          aria-label={t("player.volume")}
+          className="phone-range min-w-0 flex-1"
+          style={{ "--at": `${volume * 100}%` } as React.CSSProperties}
+          min={0}
+          max={1}
+          step={0.05}
+          value={volume}
+          onChange={(e) => command({ type: "volume", volume: Number(e.target.value) })}
+        />
+        <LoudIcon aria-hidden className="size-5 shrink-0" />
+      </div>
       {blocked && output.here && (
-        <button
-          type="button"
-          className={primaryButton}
-          onClick={() => void audio.current!.play().then(() => setBlocked(false))}
-        >
+        <button type="button" className={`!h-12 ${primaryButton}`} onClick={() => void audio.current!.play().then(() => setBlocked(false))}>
           {t("remote.tapToPlay")}
         </button>
       )}
-      {output.elsewhere && <p className="text-[13px] text-fg-secondary">{t("remote.elsewhere")}</p>}
       <button
         type="button"
-        className={secondaryButton}
+        className={`!h-12 ${secondaryButton}`}
         onClick={() => {
           // Loading inside the tap lets the phone play this element later.
           if (!output.here) audio.current!.load();
           say({ type: output.here ? "playThere" : "playHere" });
         }}
       >
+        <SpeakerIcon aria-hidden className="size-[18px]" />
         {t(output.here ? "remote.listenThere" : "remote.listenHere")}
       </button>
       {state && state.upNext.length > 0 && (
-        <section className="w-full">
-          <h2 className="mb-1 font-semibold">{t("remote.upNext")}</h2>
+        <section>
+          <h2 className={`mb-2 border-b border-hairline-subtle pb-2.5 ${caps}`}>{t("remote.upNext")}</h2>
           {state.upNext.map((row) => (
             <button
               key={row.position}
               type="button"
-              className="flex w-full flex-col rounded-control px-2 py-1 text-left hover:bg-overlay-hover"
+              className="-mx-2 flex min-h-[58px] w-[calc(100%+16px)] flex-col justify-center rounded-surface px-2 text-left active:bg-overlay-pressed"
               onClick={() => command({ type: "jump", position: row.position })}
             >
-              <span className="w-full truncate">{row.title}</span>
-              <span className="w-full truncate text-[13px] text-fg-secondary">{row.artists.join(", ")}</span>
+              <span className="w-full truncate font-semibold">{row.title}</span>
+              <span className="w-full truncate text-[14px] text-fg-secondary">{row.artists.join(", ")}</span>
             </button>
           ))}
         </section>

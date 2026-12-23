@@ -1,14 +1,24 @@
+import { Slider } from "radix-ui";
 import { useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
-import { toApiError, type Settings } from "../lib/api";
 import { BANDS, gains, PRESETS, RANGE } from "../lib/equalizer";
-import { updateSettings, useSettings } from "../stores/settings";
-import { toast } from "../stores/ui";
-import { secondaryButton } from "./ui";
+import { useSettings } from "../stores/settings";
+import { useSave } from "../pages/settings/common";
+import { chip, input, smallButton, SwitchRow } from "./ui";
 
-const field = "h-9 min-w-0 rounded-control border border-hairline-control bg-bg-base px-2 text-[13px]";
 const hz = (band: number) => (band < 1000 ? `${band} Hz` : `${band / 1000} kHz`);
+const db = (gain: number) => `${gain > 0 ? "+" : ""}${gain} dB`;
 const same = (a: number[], b: number[]) => a.every((x, i) => x === b[i]);
+
+/** Through the middle of each band's column, in a box of 1000 × 100, flat between neighbours that are equal. */
+function curve(values: number[]) {
+  const at = values.map((gain, i) => [i * 100 + 50, 50 - (gain / RANGE) * 50] as const);
+  const line = at
+    .slice(1)
+    .map(([x, y], i) => `C${at[i][0] + 50} ${at[i][1]} ${x - 50} ${y} ${x} ${y}`)
+    .join("");
+  return `M0 ${at[0][1]}H50${line}H1000`;
+}
 
 export function Equalizer() {
   const { t } = useTranslation();
@@ -16,101 +26,108 @@ export function Equalizer() {
   const enabled = useSettings((s) => s.eqEnabled);
   const stored = useSettings((s) => s.eqGains);
   const own = useSettings((s) => s.eqPresets);
+  const save = useSave();
   const [name, setName] = useState("");
   const now = gains(stored);
-  const save = (change: Partial<Settings>) =>
-    updateSettings(change).catch((error) => toast(t(`error.${toApiError(error).code}`), "error"));
+  const on = native && enabled;
 
   const all = [
-    ...Object.entries(PRESETS).map(([id, values]) => ({
-      id,
-      label: t(`equalizer.${id as keyof typeof PRESETS}`),
-      values,
-    })),
+    ...Object.entries(PRESETS).map(([id, values]) => ({ id, label: t(`equalizer.${id as "flat"}`), values })),
     ...own.map((p) => ({ id: `own:${p.name}`, label: p.name, values: gains(p.gains) })),
   ];
-  const chosen = all.find((p) => same(p.values, now))?.id ?? "";
+  const chosen = all.find((p) => same(p.values, now))?.id;
   const mine = own.find((p) => `own:${p.name}` === chosen);
 
   const keep = (e: FormEvent) => {
     e.preventDefault();
     const wanted = name.trim();
     if (!wanted) return;
-    void save({ eqPresets: [...own.filter((p) => p.name !== wanted), { name: wanted, gains: now }] });
+    save({ eqPresets: [...own.filter((p) => p.name !== wanted), { name: wanted, gains: now }] });
     setName("");
   };
+  const path = curve(now);
 
   return (
-    <fieldset className="mt-6 max-w-xl" disabled={!native}>
-      <legend className="mb-2 font-semibold">{t("equalizer.title")}</legend>
-      {!native && <p className="mb-2 text-[13px] text-fg-secondary">{t("equalizer.unsupported")}</p>}
-      <label className={`flex items-center gap-2 ${native ? "" : "text-fg-disabled"}`}>
-        <input
-          type="checkbox"
-          className="accent-(--k-accent-base)"
-          checked={native && enabled}
-          onChange={(e) => void save({ eqEnabled: e.target.checked })}
-        />
-        {t("equalizer.enable")}
-      </label>
-      <label className="mt-3 flex items-center gap-2">
-        {t("equalizer.preset")}
-        <select
-          className={field}
-          value={chosen}
-          onChange={(e) => {
-            const preset = all.find((p) => p.id === e.target.value);
-            if (preset) void save({ eqGains: preset.values });
-          }}
-        >
-          {!chosen && <option value="">{t("equalizer.custom")}</option>}
-          {all.map((p) => (
-            <option key={p.id} value={p.id}>
-              {p.label}
-            </option>
-          ))}
-        </select>
-        {mine && (
-          <button
-            type="button"
-            className={secondaryButton}
-            onClick={() => void save({ eqPresets: own.filter((p) => p !== mine) })}
+    <>
+      <SwitchRow
+        label={t("equalizer.enable")}
+        hint={native ? undefined : t("equalizer.unsupported")}
+        disabled={!native}
+        checked={on}
+        onChange={(eqEnabled) => save({ eqEnabled })}
+      />
+      <fieldset disabled={!native} className={`pt-5 ${on ? "" : "opacity-50"}`}>
+        <legend className="sr-only">{t("equalizer.title")}</legend>
+        <div className="relative grid h-52 grid-cols-10 border-y border-hairline-subtle">
+          <svg
+            aria-hidden
+            viewBox="0 0 1000 100"
+            preserveAspectRatio="none"
+            className="pointer-events-none absolute inset-x-0 top-2 h-[calc(100%-16px)] w-full overflow-visible"
           >
-            {t("equalizer.delete")}
-          </button>
-        )}
-      </label>
-      <div className="mt-3 flex flex-col gap-1">
-        {BANDS.map((band, i) => (
-          <label key={band} className="flex items-center gap-2 font-mono text-[11px] text-fg-secondary">
-            <span className="w-14 text-right">{hz(band)}</span>
-            <input
-              type="range"
-              aria-label={hz(band)}
-              className="flex-1 accent-(--k-accent-base)"
+            <path d="M0 50H1000" className="stroke-hairline-control" vectorEffect="non-scaling-stroke" strokeDasharray="3 5" />
+            <path d={`${path}V100H0Z`} className="fill-accent opacity-10" />
+            <path d={path} fill="none" className="stroke-accent" strokeWidth="2.5" vectorEffect="non-scaling-stroke" />
+          </svg>
+          {BANDS.map((band, i) => (
+            <Slider.Root
+              key={band}
+              orientation="vertical"
               min={-RANGE}
               max={RANGE}
               step={1}
-              value={now[i]}
-              onChange={(e) => void save({ eqGains: now.map((g, at) => (at === i ? Number(e.target.value) : g)) })}
-            />
-            <span className="w-12">{`${now[i] > 0 ? "+" : ""}${now[i]} dB`}</span>
-          </label>
-        ))}
-      </div>
-      <form onSubmit={keep} className="mt-3 flex gap-2">
-        <input
-          aria-label={t("equalizer.name")}
-          placeholder={t("equalizer.name")}
-          maxLength={40}
-          className={`flex-1 ${field}`}
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-        />
-        <button type="submit" className={secondaryButton}>
-          {t("equalizer.save")}
-        </button>
-      </form>
-    </fieldset>
+              disabled={!native}
+              value={[now[i]]}
+              onValueChange={([gain]) => save({ eqGains: now.map((g, at) => (at === i ? gain : g)) })}
+              className="relative mx-auto flex h-full w-full cursor-ns-resize touch-none justify-center border-r border-hairline-subtle last:border-0 data-[disabled]:cursor-default"
+            >
+              <Slider.Track className="h-full w-full" />
+              <Slider.Thumb
+                aria-label={hz(band)}
+                aria-valuetext={db(now[i])}
+                className="block size-4 rounded-full border-[3px] border-bg-base bg-accent"
+              />
+            </Slider.Root>
+          ))}
+        </div>
+        <div aria-hidden className="mt-2 grid grid-cols-10 text-center font-mono text-[12px] text-fg-secondary">
+          {BANDS.map((band, i) => (
+            <span key={band}>
+              <span className="block text-fg-primary">{now[i] > 0 ? `+${now[i]}` : now[i]}</span>
+              {band < 1000 ? band : `${band / 1000}k`}
+            </span>
+          ))}
+        </div>
+        <div role="group" aria-label={t("equalizer.preset")} className="mt-5 flex flex-wrap gap-2">
+          {all.map((p) => (
+            <button key={p.id} type="button" className={chip} aria-pressed={chosen === p.id} onClick={() => save({ eqGains: p.values })}>
+              {p.label}
+            </button>
+          ))}
+        </div>
+        <form onSubmit={keep} className="mt-4 flex flex-wrap gap-2">
+          <input
+            aria-label={t("equalizer.name")}
+            placeholder={t("equalizer.name")}
+            maxLength={40}
+            className={`flex-1 ${input}`}
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+          />
+          <button type="submit" className={`${smallButton} !h-10`}>
+            {t("equalizer.save")}
+          </button>
+          {mine && (
+            <button
+              type="button"
+              className={`${smallButton} !h-10`}
+              onClick={() => save({ eqPresets: own.filter((p) => p !== mine) })}
+            >
+              {t("equalizer.delete")}
+            </button>
+          )}
+        </form>
+      </fieldset>
+    </>
   );
 }

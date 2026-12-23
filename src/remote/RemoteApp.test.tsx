@@ -1,6 +1,7 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import i18n from "../lib/i18n";
+import { PRESETS } from "../lib/themes";
 import type { Snapshot, ToPhone } from "./protocol";
 import { RemoteApp, type Socket } from "./RemoteApp";
 
@@ -50,6 +51,15 @@ describe("the phone page", () => {
         (command) => ({ type: "command", command }),
       ),
     );
+  });
+
+  it("wears the Theme Kumo wears", () => {
+    const { base, keys } = PRESETS.paper;
+    hear({ type: "state", state: { ...state, theme: { base, keys, glow: "off", corners: "round", accent: "#112233" } } });
+    const root = document.documentElement;
+    expect(root.dataset.theme).toBe("light");
+    expect(root.style.getPropertyValue("--k-bg-base")).toBe(keys.background);
+    expect(root.style.getPropertyValue("--k-accent-base")).toBe("#112233");
   });
 
   it("takes the sound, plays what Kumo loads and hands it back", () => {
