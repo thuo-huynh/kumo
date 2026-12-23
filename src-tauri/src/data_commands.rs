@@ -163,6 +163,11 @@ pub fn rules_get(state: State<AppState>, id: String) -> Result<RulePage> {
 }
 
 #[tauri::command]
+pub fn rules_preview(state: State<AppState>, rules: Vec<Rule>) -> Result<Vec<Track>> {
+    state.library.rules_preview(&rules)
+}
+
+#[tauri::command]
 pub fn rules_save(
     state: State<AppState>,
     id: Option<String>,

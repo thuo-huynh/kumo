@@ -359,6 +359,13 @@ impl LibraryRepo {
         Ok(rows)
     }
 
+    pub fn part(&self, id: &str) -> Result<Part> {
+        self.db()
+            .query_row(&format!("{PARTS} WHERE e.id = ?1"), [id], part_from)
+            .optional()?
+            .ok_or_else(|| AppError::new(Code::NotFound, "Kumo does not have this any more"))
+    }
+
     pub fn stored_part(&self, id: &str) -> Result<Stored> {
         self.db()
             .query_row(
@@ -504,6 +511,10 @@ mod tests {
         assert_eq!(
             track.album.as_ref().unwrap().browse_id.as_deref(),
             Some(&*id)
+        );
+        assert_eq!(
+            repo.part(&track.video_id).unwrap().track.video_id,
+            track.video_id
         );
         assert_eq!(
             repo.stored_part(&track.video_id).unwrap().mime,
