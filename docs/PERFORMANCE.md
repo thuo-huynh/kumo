@@ -171,3 +171,18 @@ Trong lần đo của bản WebGL, khi đang phát: Mây mềm 34,2%, Đứng y�
 - So từng khung hình khi đổi cỡ cửa sổ và khi mở, đóng Now Playing 3 lần: không khung nào chớp hay trống. Mây mềm khựng một lần 113 ms khi đổi cỡ và một lần 99 ms khi mở, đóng Now Playing; Giọt lava lâu nhất 24 ms.
 - [ ] Đổi Windows giữa nền sáng và tối khi chọn Theo Windows: màu đổi theo.
 - [x] Mở, đóng Visualizer và Mini player 3 lần với Giọt lava: không nháy, không trống nền.
+
+## Một nhịp chung cho mọi chuyển động (#191)
+
+Đo ngày 24/12/2026, cùng máy và cách đo như trên, máy để yên, mỗi số một lượt khoảng 30 giây. Trước là 210c0f2, sau là e206c5a.
+
+| Đang phát | CPU trước | CPU sau | GPU trước | GPU sau |
+| --- | --- | --- | --- | --- |
+| Mây mềm | 31,5 / 32,4 / 37,0% | 31,0 / 25,1% | 14–15% | 10% |
+| Đứng yên | 30,0 / 30,2% | 22,8 / 25,1% | 4% | 2% |
+| Giọt lava | 40,2 / 47,3% | 33,0 / 34,3% | 11% | chưa ghi |
+
+- Pause và thu nhỏ không đổi: dưới 1% và 5–6%.
+- Khi có người dùng máy, trang vẽ khoảng 165 khung một giây thay vì 130, và bản trước tốn 74–117% (một lượt, có thể lẫn việc khác). Bản sau chưa đo CPU lúc này; số lần vẽ giảm từ 165 còn 56 một giây.
+- Bản sau: trung bình 18 ms một lần vẽ, 95% dưới 20 ms, 99% dưới 24 ms, lâu nhất 57 ms. Sau 4 phút vẫn 56 lần một giây. Hai cạnh của viền sáng ở góc có lúc lệch nhau tới 3,4 px.
+- [ ] Rời máy vài phút rồi dùng lại: nhịp theo kịp tần số mới, không giật.
