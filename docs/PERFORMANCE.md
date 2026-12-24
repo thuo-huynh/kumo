@@ -145,3 +145,20 @@ Chưa đo: cần Windows, bản release. Đo như phần đầu file, theme Volt
 - [ ] Bốn mức âm lượng với engine Native: đổi khi đang phát, Very loud không rè.
 - [ ] Cỡ giao diện 80% và 150%: không mất nút, không cắt chữ.
 - [ ] Đi hết app chỉ bằng bàn phím.
+
+## Ánh màu nền chuyển động (#189)
+
+Đo ngày 24/12/2026 trên Windows, bản release của commit a291ffe, theme và ánh nền mặc định, Trang chủ, cửa sổ 1440×900, vẽ khoảng 130 hình một giây. Cộng mọi tiến trình của Kumo, mỗi ô đo một lần khoảng 30 giây, CPU theo % một nhân.
+
+| Kiểu | Đang phát | 5 giây sau khi pause | Đang phát, thu nhỏ |
+| --- | --- | --- | --- |
+| Mây mềm | CPU 34,9%, GPU 13,5% | CPU 0,3%, GPU gần 0 | CPU 2,1%, GPU gần 0 |
+| Giọt lava, tính bằng JavaScript | CPU 55,2%, GPU 11,1% | CPU 0,1%, GPU gần 0 | CPU 2,8%, GPU gần 0 |
+| Giọt lava, WebGL | chưa đo | chưa đo | chưa đo |
+| Đứng yên | CPU 30,4%, GPU 3,6% | CPU 0,1%, GPU gần 0 | CPU 2,5%, GPU gần 0 |
+
+- Giọt lava nặng hơn hẳn nên được chuyển sang WebGL.
+- Đứng yên đã tốn 30% khi đang phát, nên phần lớn CPU không đến từ ánh nền. Nguồn của phần đó chưa đo riêng.
+- So từng khung hình khi đổi cỡ cửa sổ và khi mở, đóng Now Playing 3 lần: không khung nào chớp hay trống. Mây mềm khựng một lần 113 ms khi đổi cỡ và một lần 99 ms khi mở, đóng Now Playing; Giọt lava lâu nhất 24 ms.
+- [ ] Đổi Windows giữa nền sáng và tối khi chọn Theo Windows: màu đổi theo.
+- [ ] Mở, đóng Visualizer và Mini player: không nháy, không trống nền.

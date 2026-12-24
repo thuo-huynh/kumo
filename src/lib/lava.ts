@@ -44,25 +44,122 @@ export function pour(out: Uint8ClampedArray, width: number, height: number, blob
     }
 }
 
-/** Drops with an edge that melt together and part again, on a small canvas drawn anew every frame (ADR-0029). */
-export function lava(box: HTMLElement, look: () => LavaLook): Painter {
-  const canvas = document.createElement("canvas");
-  canvas.className = "size-full";
-  box.append(canvas);
+/** As many as the shader has room for. */
+const MOST = 8;
+
+const VERTEX = `#version 300 es
+void main() {
+  gl_Position = vec4(vec2(gl_VertexID == 1 ? 3 : -1, gl_VertexID == 2 ? 3 : -1), 0, 1);
+}`;
+
+/** The same as `pour`, on the graphics card. */
+const DROPS = `#version 300 es
+precision highp float;
+out vec4 color;
+uniform float height, share;
+uniform int count;
+/** Each drop: where it is, its reach, and 1 in the second colour. */
+uniform vec4 drops[${MOST}];
+uniform vec3 one, two;
+void main() {
+  vec2 at = vec2(gl_FragCoord.x, height - gl_FragCoord.y) - 0.5;
+  float all = 0.0, second = 0.0;
+  for (int i = 0; i < count; i++) {
+    vec2 off = at - drops[i].xy;
+    float pull = drops[i].z / (dot(off, off) + drops[i].z * 0.35);
+    all += pull;
+    second += pull * drops[i].w;
+  }
+  float over = clamp((all - ${EDGE}) / ${EDGE}, 0.0, 1.0);
+  float body = over * over * (3.0 - 2.0 * over) * 0.95;
+  float near = min(1.0, all / 0.9);
+  float covered = share * max(body, near * near * 0.28);
+  color = vec4(mix(one, two, second / all) * covered, covered);
+}`;
+
+/** Draws the drops at the canvas's size. */
+type Pour = (blobs: Blob[], look: LavaLook) => void;
+
+function onCard(canvas: HTMLCanvasElement): Pour | null {
+  // Where the "card" is the processor after all, `pour` costs less.
+  const gl = canvas.getContext("webgl2", { antialias: false, depth: false, failIfMajorPerformanceCaveat: true });
+  if (!gl) return null;
+  const program = gl.createProgram();
+  for (const [type, source] of [
+    [gl.VERTEX_SHADER, VERTEX],
+    [gl.FRAGMENT_SHADER, DROPS],
+  ] as const) {
+    const shader = gl.createShader(type)!;
+    gl.shaderSource(shader, source);
+    gl.compileShader(shader);
+    gl.attachShader(program, shader);
+  }
+  gl.linkProgram(program);
+  if (!gl.getProgramParameter(program, gl.LINK_STATUS)) return null;
+  gl.useProgram(program);
+  const place = (name: string) => gl.getUniformLocation(program, name);
+  const at = { height: place("height"), share: place("share"), count: place("count"), drops: place("drops"), one: place("one"), two: place("two") };
+  const drops = new Float32Array(MOST * 4);
+  return (blobs, { colors, share }) => {
+    const { width, height } = canvas;
+    const unit = Math.sqrt(width * height);
+    blobs.forEach((b, i) => drops.set([b.x, b.y, (unit * RADIUS * b.size * b.swell) ** 2, b.second ? 1 : 0], i * 4));
+    gl.viewport(0, 0, width, height);
+    gl.uniform1f(at.height, height);
+    gl.uniform1f(at.share, share);
+    gl.uniform1i(at.count, blobs.length);
+    gl.uniform4fv(at.drops, drops);
+    gl.uniform3f(at.one, colors[0][0] / 255, colors[0][1] / 255, colors[0][2] / 255);
+    gl.uniform3f(at.two, colors[1][0] / 255, colors[1][1] / 255, colors[1][2] / 255);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+  };
+}
+
+function onProcessor(canvas: HTMLCanvasElement): Pour | null {
   const context = canvas.getContext("2d");
   let image: ImageData | null = null;
-  return {
-    show(u) {
-      if (!context || !box.clientWidth) return;
-      const height = Math.max(40, Math.round((WIDTH * box.clientHeight) / box.clientWidth));
-      if (!image || canvas.height !== height || canvas.width !== WIDTH) {
-        canvas.width = WIDTH;
-        canvas.height = height;
-        image = context.createImageData(WIDTH, height);
-      }
-      pour(image.data, WIDTH, height, blobsAt(u, WIDTH, height), look());
+  return (
+    context &&
+    ((blobs, look) => {
+      const { width, height } = canvas;
+      if (image?.width !== width || image.height !== height) image = context.createImageData(width, height);
+      pour(image.data, width, height, blobs, look);
       context.putImageData(image, 0, 0);
-    },
-    remove: () => canvas.remove(),
+    })
+  );
+}
+
+/** Drops with an edge that melt together and part again, on a small canvas drawn anew every frame (ADR-0029). */
+export function lava(box: HTMLElement, look: () => LavaLook): Painter {
+  let canvas: HTMLCanvasElement;
+  let draw: Pour | null;
+  let last = 0;
+  /** A canvas keeps the first kind of drawing it was asked for, so another kind needs another canvas. */
+  const start = (kinds: ((canvas: HTMLCanvasElement) => Pour | null)[]) => {
+    for (const kind of kinds) {
+      canvas = document.createElement("canvas");
+      canvas.className = "size-full";
+      draw = kind(canvas);
+      if (draw) break;
+    }
+    // The driver was updated or gave up: go on without the card.
+    canvas.addEventListener("webglcontextlost", () => {
+      if (!canvas.isConnected) return;
+      start([onProcessor]);
+      show(last);
+    });
+    box.replaceChildren(canvas);
   };
+  const show = (u: number) => {
+    last = u;
+    if (!draw || !box.clientWidth) return;
+    const height = Math.max(40, Math.round((WIDTH * box.clientHeight) / box.clientWidth));
+    if (canvas.height !== height || canvas.width !== WIDTH) {
+      canvas.width = WIDTH;
+      canvas.height = height;
+    }
+    draw(blobsAt(u, WIDTH, height), look());
+  };
+  start([onCard, onProcessor]);
+  return { show, remove: () => canvas.remove() };
 }
