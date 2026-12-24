@@ -25,7 +25,7 @@ if ($LASTEXITCODE -ne 0) { throw "the 32-bit Rust target is missing, see docs\RE
 # From its own folder, for the settings in its .cargo.
 Push-Location src-tauri\installer\ui
 try {
-  cargo build --release --locked
+  cargo build --release --locked --target i686-pc-windows-msvc
   if ($LASTEXITCODE -ne 0) { throw "the installer's window did not build" }
 } finally { Pop-Location }
 

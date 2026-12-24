@@ -75,3 +75,20 @@ jobs:
       - run: cargo fmt --check
       - run: cargo clippy --locked --all-targets --target i686-pc-windows-msvc -- -D warnings
       - run: cargo test --locked --target i686-pc-windows-msvc
+      - run: cargo build --release --locked --target i686-pc-windows-msvc
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+        working-directory: .
+      # The script of the installer with a pretend Kumo, long before release.yml has the real one.
+      - run: tools\try-installer.ps1
+        shell: powershell
+        working-directory: .
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: installer-pictures
+          path: installer-pictures
+          retention-days: 7
