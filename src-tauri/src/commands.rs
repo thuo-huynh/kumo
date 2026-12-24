@@ -23,6 +23,7 @@ use crate::settings::LyricsOrder;
 use crate::settings::Settings;
 use crate::sponsor::{self, Segment};
 use crate::stream::StreamInfo;
+use crate::titles::OnYouTube;
 use crate::upcoming::{self, Upcoming};
 use crate::youtube_lyrics::YouTubeMusic;
 use crate::AppState;
@@ -484,14 +485,25 @@ fn sources(state: &AppState) -> Vec<Box<dyn LyricsSource>> {
 #[tauri::command]
 async fn lyrics_get(state: State<'_, AppState>, track: Track) -> Result<Lyrics> {
     required(&track.video_id, "videoId")?;
-    lyrics::load(&sources(&state), &state.library, &track).await
+    lyrics::load(
+        &sources(&state),
+        &OnYouTube(state.lyrics.0.clone()),
+        &state.library,
+        &track,
+    )
+    .await
 }
 
 /// Puts a download's lyrics where they are found without a network.
 pub(crate) async fn keep_lyrics(state: &AppState, track: &Track) -> Result<()> {
-    lyrics::load(&sources(state), &state.library, track)
-        .await
-        .map(drop)
+    lyrics::load(
+        &sources(state),
+        &OnYouTube(state.lyrics.0.clone()),
+        &state.library,
+        track,
+    )
+    .await
+    .map(drop)
 }
 
 /// Lines in Latin letters; reading the dictionary is kept off the async threads.

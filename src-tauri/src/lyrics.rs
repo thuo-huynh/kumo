@@ -4,10 +4,10 @@ use async_trait::async_trait;
 use serde::{Deserialize, Serialize};
 
 use crate::error::{AppError, Code, Result};
-use crate::import::{bare, plain};
+use crate::import::plain;
 use crate::library::{LibraryRepo, OtherTake, StoredLyrics};
 use crate::model::Track;
-use crate::titles::{another_version, same_artist, song_name};
+use crate::titles::{another_version, differ, same_artist, song_name, OwnTitle};
 
 /// Longest `.lrc` file accepted.
 const MAX_LRC: usize = 200 * 1024;
@@ -374,15 +374,6 @@ pub(crate) fn named(title: &str, artists: &[String]) -> String {
     song_name(title, artists).unwrap_or_else(|| plain(title))
 }
 
-/// Searches find a song by its Album's name too, when the record's title has it.
-fn is_another_song(record: &Record, track: &Track) -> bool {
-    let name = |title| song_name(title, &track.artists).map(|n| bare(&n));
-    match (name(&record.track_name), name(&track.title)) {
-        (Some(a), Some(b)) => !a.contains(&b) && !b.contains(&a),
-        _ => false,
-    }
-}
-
 /// Another recording of this very song: a music video is often longer than its song. Its words
 /// are right here, its times are not.
 fn elsewhere(records: &[Record], track: &Track) -> Option<Record> {
@@ -483,7 +474,8 @@ async fn best(sources: &[Box<dyn LyricsSource>], track: &Track) -> Result<Best> 
         }
         match search(source.as_ref(), track).await {
             Ok(mut found) => {
-                found.retain(|r| !is_another_song(r, track));
+                // Searches find a song by its Album's name too, when the record's title has it.
+                found.retain(|r| !differ(&r.track_name, &track.title, &track.artists));
                 better(pick(&found, track.duration_sec), &mut best.own);
                 better(elsewhere(&found, track), &mut best.other);
             }
@@ -555,6 +547,7 @@ fn settle(stored: &mut StoredLyrics, best: Best) {
         let take = OtherTake {
             seconds: record.duration.unwrap_or_default(),
             synced: times(&record).filter(|lrc| !parse_lrc(lrc).is_empty()),
+            title: None,
             lent: false,
             tried: false,
         };
@@ -649,6 +642,7 @@ fn has_content(s: &StoredLyrics) -> bool {
 /// so a later visit asks again.
 pub async fn load(
     sources: &[Box<dyn LyricsSource>],
+    own_title: &dyn OwnTitle,
     library: &LibraryRepo,
     track: &Track,
 ) -> Result<Lyrics> {
@@ -656,7 +650,32 @@ pub async fn load(
     if stored.disabled || has_content(&stored) {
         return Ok(show(&stored));
     }
-    settle(&mut stored, best(sources, track).await?);
+    let mut found = best(sources, track).await?;
+    let timed = |r: &Record| r.instrumental || filled(&r.synced_lyrics);
+    let mut title = None;
+    if !found.own.as_ref().is_some_and(timed) {
+        // Before lending the words of a song, make sure that it is the one in the video.
+        let said = own_title.title(&track.video_id).await.unwrap_or_else(|e| {
+            tracing::warn!("title of a video: {e}");
+            None
+        });
+        title = said.filter(|said| differ(said, &track.title, &track.artists));
+    }
+    if let Some(title) = &title {
+        let named = Track {
+            title: title.clone(),
+            ..track.clone()
+        };
+        let right = best(sources, &named).await?;
+        found = Best {
+            own: right.own.or(found.own),
+            other: right.other,
+        };
+    }
+    settle(&mut stored, found);
+    if let Some(other) = &mut stored.other {
+        other.title = title;
+    }
     if has_content(&stored) {
         library.save_lyrics(&track.video_id, &stored)?;
     }
@@ -901,14 +920,14 @@ mod tests {
         let (_dir, library) = repo();
         let source = Fake::default();
         let sources: Vec<Box<dyn LyricsSource>> = vec![Box::new(source.clone())];
-        let first = load(&sources, &library, &track("Song (Live)"))
+        let first = load(&sources, &Untitled, &library, &track("Song (Live)"))
             .await
             .unwrap();
         assert_eq!(first.status, Status::Synced);
         assert_eq!(first.lines[0].text, "Right one");
         assert_eq!(source.0.load(Ordering::SeqCst), 2);
         set_offset(&library, "v", 500).unwrap();
-        let again = load(&sources, &library, &track("Song (Live)"))
+        let again = load(&sources, &Untitled, &library, &track("Song (Live)"))
             .await
             .unwrap();
         assert_eq!(again.offset_ms, 500);
@@ -923,14 +942,20 @@ mod tests {
         let list = candidates(&sources, &track("Song")).await.unwrap();
         assert_eq!(list.len(), 3);
         choose(&source, &library, "v", 3).await.unwrap();
-        let chosen = load(&sources, &library, &track("Song")).await.unwrap();
+        let chosen = load(&sources, &Untitled, &library, &track("Song"))
+            .await
+            .unwrap();
         assert_eq!(chosen.status, Status::Plain);
         assert!(import(&library, "v", "no timestamps").is_err());
         import(&library, "v", "[00:02.00]Mine").unwrap();
-        let mine = load(&sources, &library, &track("Song")).await.unwrap();
+        let mine = load(&sources, &Untitled, &library, &track("Song"))
+            .await
+            .unwrap();
         assert_eq!(mine.lines[0].text, "Mine");
         set_disabled(&library, "v", true).unwrap();
-        let off = load(&sources, &library, &track("Song")).await.unwrap();
+        let off = load(&sources, &Untitled, &library, &track("Song"))
+            .await
+            .unwrap();
         assert_eq!(off.status, Status::Disabled);
         assert!(off.lines.is_empty());
     }
@@ -938,6 +963,58 @@ mod tests {
     /// LRCLIB's records of the song on 2026-12-24, with their own names, lengths and times.
     /// The words are made up.
     const MUSIC_VIDEO: &str = include_str!("../tests/fixtures/lrclib/music-video.json");
+
+    /// Knows of no video what it is called.
+    struct Untitled;
+
+    #[async_trait]
+    impl OwnTitle for Untitled {
+        async fn title(&self, _: &str) -> Result<Option<String>> {
+            Ok(None)
+        }
+    }
+
+    /// Calls every video this.
+    struct Titled(&'static str);
+
+    #[async_trait]
+    impl OwnTitle for Titled {
+        async fn title(&self, _: &str) -> Result<Option<String>> {
+            Ok(Some(self.0.into()))
+        }
+    }
+
+    /// YouTube Music calls FNbT75NoaAI "TAM THÁI TỬ", which it is not.
+    #[tokio::test]
+    async fn a_video_with_the_name_of_another_song_does_not_get_its_words() {
+        let (_dir, library) = repo();
+        let records: Vec<Record> = serde_json::from_str(MUSIC_VIDEO).unwrap();
+        let mut right = records[0].clone();
+        right.track_name = "HOA TRONG ĐÁ".into();
+        right.duration = Some(210.0);
+        let song = video("TAM THÁI TỬ", 298);
+        let said = Titled(
+            "JACK - J97 | HOA TRONG ĐÁ | Official Music Video - Album TAM THÁI TỬ - Track No.1",
+        );
+        let shown = load(&known(records.clone()), &said, &library, &song)
+            .await
+            .unwrap();
+        assert_eq!(shown.status, Status::None);
+        let sources: Vec<Box<dyn LyricsSource>> = vec![
+            Box::new(Spelled("tam thái tử", records.clone())),
+            Box::new(Spelled("hoa trong đá", vec![right])),
+        ];
+        let shown = load(&sources, &said, &library, &song).await.unwrap();
+        assert_eq!((shown.status, shown.other_sec), (Status::Plain, Some(210)));
+        let take = unfitted(&library, "v").unwrap().unwrap();
+        assert_eq!(take.title.as_deref(), Some(said.0));
+        // The same song under a longer title is no reason to doubt.
+        library.save_lyrics("v", &StoredLyrics::default()).unwrap();
+        let said = Titled("Jack - J97 | Tam Thai Tu | Official MV");
+        let shown = load(&known(records), &said, &library, &song).await.unwrap();
+        assert_eq!(shown.other_sec, Some(227));
+        assert_eq!(unfitted(&library, "v").unwrap().unwrap().title, None);
+    }
 
     /// Knows songs by one spelling of the title.
     struct Spelled(&'static str, Vec<Record>);
@@ -976,9 +1053,14 @@ mod tests {
             "JACK - J97 | TAM THÁI TỬ | Album TAM THÁI TỬ - Track No.11",
         ] {
             library.save_lyrics("v", &StoredLyrics::default()).unwrap();
-            let shown = load(&known(records.clone()), &library, &video(title, 298))
-                .await
-                .unwrap();
+            let shown = load(
+                &known(records.clone()),
+                &Untitled,
+                &library,
+                &video(title, 298),
+            )
+            .await
+            .unwrap();
             assert_eq!(shown.status, Status::Plain, "{title}");
             assert!(shown.lines.is_empty());
             assert!(shown.plain.unwrap().starts_with("Dòng 1\nDòng 2"));
@@ -1020,28 +1102,28 @@ mod tests {
         let records: Vec<Record> = serde_json::from_str(MUSIC_VIDEO).unwrap();
         let song = video("TAM THÁI TỬ", 298);
         let sources = known(records);
-        load(&sources, &library, &song).await.unwrap();
+        load(&sources, &Untitled, &library, &song).await.unwrap();
         let take = unfitted(&library, "v").unwrap().unwrap();
         let mut lines = parse_lrc(take.synced.as_deref().unwrap());
 
         // Not sure: the words stay, and it is not tried again.
         assert!(!fitted(&library, "v", &take, None).unwrap());
         assert_eq!(unfitted(&library, "v").unwrap(), None);
-        let shown = load(&sources, &library, &song).await.unwrap();
+        let shown = load(&sources, &Untitled, &library, &song).await.unwrap();
         assert_eq!((shown.status, shown.fits), (Status::Plain, false));
         assert_eq!(shown.other_sec, Some(227));
 
         library.save_lyrics("v", &StoredLyrics::default()).unwrap();
-        load(&sources, &library, &song).await.unwrap();
+        load(&sources, &Untitled, &library, &song).await.unwrap();
         lines[0].time_ms += 30_000;
         assert!(fitted(&library, "v", &take, Some(&lines)).unwrap());
-        let shown = load(&sources, &library, &song).await.unwrap();
+        let shown = load(&sources, &Untitled, &library, &song).await.unwrap();
         assert_eq!((shown.status, shown.other_sec), (Status::Synced, None));
         assert!(shown.lines.iter().any(|l| l.time_ms == 53_140));
 
         import(&library, "v", "[00:02.00]Mine").unwrap();
         assert!(!fitted(&library, "v", &take, Some(&lines)).unwrap());
-        let mine = load(&sources, &library, &song).await.unwrap();
+        let mine = load(&sources, &Untitled, &library, &song).await.unwrap();
         assert_eq!(mine.lines[0].text, "Mine");
     }
 
@@ -1080,13 +1162,13 @@ mod tests {
         records.push(own);
         let sources = known(records);
         let song = video("TAM THÁI TỬ", 298);
-        let shown = load(&sources, &library, &song).await.unwrap();
+        let shown = load(&sources, &Untitled, &library, &song).await.unwrap();
         assert_eq!(shown.plain.as_deref(), Some("Own words"));
         assert_eq!((shown.other_sec, shown.fits), (None, true));
         // What the user puts in its place is theirs, with nothing left to fit.
         import(&library, "v", "[00:02.00]Mine").unwrap();
         assert_eq!(library.lyrics("v").unwrap().unwrap().other, None);
-        let mine = load(&sources, &library, &song).await.unwrap();
+        let mine = load(&sources, &Untitled, &library, &song).await.unwrap();
         assert_eq!((mine.status, mine.fits), (Status::Synced, false));
         choose(sources[0].as_ref(), &library, "v", 38412193)
             .await
@@ -1149,10 +1231,14 @@ mod tests {
         assert_eq!(id(best(&sources, &song).await.unwrap()), Some(2));
 
         let (_dir, library) = repo();
-        let shown = load(&[theirs(None)], &library, &song).await.unwrap();
+        let shown = load(&[theirs(None)], &Untitled, &library, &song)
+            .await
+            .unwrap();
         assert_eq!(shown.credit.as_deref(), Some("LyricFind"));
         import(&library, "v", "[00:02.00]Mine").unwrap();
-        let mine = load(&[theirs(None)], &library, &song).await.unwrap();
+        let mine = load(&[theirs(None)], &Untitled, &library, &song)
+            .await
+            .unwrap();
         assert_eq!(mine.credit, None);
     }
 }

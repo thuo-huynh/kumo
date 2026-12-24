@@ -1,7 +1,11 @@
 //! The song a video's title names, among what else is written there: "JACK - J97 | TAM THÁI
 //! TỬ | Album TAM THÁI TỬ - Track No.11" is "tam thái tử".
 
-use crate::import::{is_version, plain};
+use async_trait::async_trait;
+
+use crate::error::{AppError, Code, Result};
+use crate::import::{bare, is_version, plain};
+use crate::origin::is_youtube;
 
 /// Said of the video and not of the song. Longer ones first.
 const NOISE: [&str; 18] = [
@@ -143,6 +147,53 @@ pub(crate) fn another_version(title: &str, than: &str) -> bool {
     };
     let known = words(than);
     words(title).iter().any(|w| !known.contains(w))
+}
+
+/// Whether two titles surely name two songs.
+pub(crate) fn differ(a: &str, b: &str, artists: &[String]) -> bool {
+    let name = |title| song_name(title, artists).map(|n| bare(&n));
+    match (name(a), name(b)) {
+        (Some(a), Some(b)) => !a.contains(&b) && !b.contains(&a),
+        _ => false,
+    }
+}
+
+/// What a video is called by those who put it up. YouTube Music has names of its own, and now
+/// and then gives a music video the name of another song of the Album.
+#[async_trait]
+pub trait OwnTitle: Send + Sync {
+    /// `None` when nobody can tell.
+    async fn title(&self, video_id: &str) -> Result<Option<String>>;
+}
+
+pub struct OnYouTube(pub reqwest::Client);
+
+#[async_trait]
+impl OwnTitle for OnYouTube {
+    async fn title(&self, video_id: &str) -> Result<Option<String>> {
+        if !is_youtube(video_id) {
+            return Ok(None);
+        }
+        let network = |e: reqwest::Error| AppError::new(Code::Network, e.to_string());
+        let mut url = url::Url::parse("https://www.youtube.com/oembed?format=json")
+            .map_err(|e| AppError::new(Code::Internal, e.to_string()))?;
+        url.query_pairs_mut().append_pair(
+            "url",
+            &format!("https://www.youtube.com/watch?v={video_id}"),
+        );
+        let answer = self.0.get(url.as_str()).send().await.map_err(network)?;
+        // Videos that may not be embedded are not told of.
+        if answer.status().is_client_error() {
+            return Ok(None);
+        }
+        let answer: serde_json::Value = answer
+            .error_for_status()
+            .map_err(network)?
+            .json()
+            .await
+            .map_err(|e| AppError::new(Code::Parse, e.to_string()))?;
+        Ok(answer["title"].as_str().map(str::to_string))
+    }
 }
 
 #[cfg(test)]

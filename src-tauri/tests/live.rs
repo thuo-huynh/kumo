@@ -464,18 +464,23 @@ async fn lyrics_are_fitted_to_music_videos() {
     let dir = tempfile::tempdir().unwrap();
     let library = LibraryRepo::open(&dir.path().join("kumo.db")).unwrap();
     let sources: Vec<Box<dyn LyricsSource>> = vec![Box::new(Lrclib(reqwest::Client::new()))];
+    let own_title = kumo_lib::titles::OnYouTube(reqwest::Client::new());
     let resolver = <InnertubeResolver>::default();
     let runtime = tokio::runtime::Handle::current();
     for id in videos.split(',').map(str::trim) {
-        let track = catalog.track(id).await.expect("the video");
+        let mut track = catalog.track(id).await.expect("the video");
         println!("\n{id} {} · {} s", track.title, track.duration_sec);
-        let shown = kumo_lib::lyrics::load(&sources, &library, &track)
+        let shown = kumo_lib::lyrics::load(&sources, &own_title, &library, &track)
             .await
             .unwrap();
         let Some(take) = kumo_lib::lyrics::unfitted(&library, id).unwrap() else {
             println!("  nothing to fit: {:?}", shown.status);
             continue;
         };
+        if let Some(title) = &take.title {
+            println!("  is called {title}");
+            track.title = title.clone();
+        }
         let Some(song) = song_of(&catalog, &track, take.seconds).await.unwrap() else {
             println!("  no song of {} s in the Catalog", take.seconds);
             continue;

@@ -46,6 +46,9 @@ pub struct Block {
 pub struct OtherTake {
     /// How long that recording is.
     pub seconds: f64,
+    /// What the video itself calls the song, where the Catalog has it wrong.
+    #[serde(default)]
+    pub title: Option<String>,
     /// Its own times, as `.lrc`.
     pub synced: Option<String>,
     /// Whether the words shown are from it too.

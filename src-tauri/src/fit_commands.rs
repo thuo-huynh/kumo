@@ -107,6 +107,10 @@ fn run(app: &AppHandle, track: &Track, quiet: &Cancel, cancel: &Cancel) -> Resul
         }
     };
 
+    let track = &Track {
+        title: take.title.clone().unwrap_or_else(|| track.title.clone()),
+        ..track.clone()
+    };
     let wait = tauri::async_runtime::block_on(song_of(&state.catalog, track, take.seconds))?;
     let Some(song) = wait.filter(|song| song.video_id != source) else {
         lyrics::fitted(&state.library, id, &take, None)?;

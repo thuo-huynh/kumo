@@ -1,6 +1,6 @@
 # Lyrics cho music video: so tiếng với bản bài hát rồi dời từng đoạn
 
-**Status**: accepted (số đo trên music video thật còn chờ kiểm trên Windows)
+**Status**: accepted (đã đo trên music video thật, còn chờ nghe và nhìn trên Windows)
 
 ## Bối cảnh
 
@@ -34,6 +34,12 @@ Với mỗi dòng có chữ, so 4 giây kể từ đầu dòng tại vị trí m
 
 So một bài gần 3 phút mất 0,47 giây, tính dấu mất 0,12 giây. Sai số ở đây là của việc so tiếng; bản lời gốc canh lệch bao nhiêu thì vẫn lệch bấy nhiêu.
 
+Trên music video thật, đo ngày 2026-12-24 bằng máy Windows của người dùng: 50 video, 11 video tìm được bản bài hát để so. 9 video được canh, dòng lời khớp 441/442. So lại bằng tương quan chéo dạng sóng ở 76 chỗ: lệch trung vị 8 ms, lớn nhất 17 ms. 6 video có dạo đầu hoặc cảnh chèn từ 9 đến 122 giây. Hai video không chắc: "Thriller" (dựng lại nhạc cho phim ngắn) và `FNbT75NoaAI` (dưới đây). 23 video đã có lời có thời gian đúng thời lượng nên không phải so, 9 video không có lời trên LRCLIB, 7 video không có bản bài hát đúng thời lượng trong Catalog.
+
+## Tên bài sai trong Catalog
+
+YouTube Music đặt tên `FNbT75NoaAI` là "TAM THÁI TỬ", nhưng video là "HOA TRONG ĐÁ" cùng Album. So tiếng từ chối đúng, nhưng lời không thời gian vẫn là của bài khác. Vì vậy trước khi mượn lời của bản thu khác, Kumo hỏi tên video do chính người đăng đặt (`oembed` của YouTube). Tên đó chỉ rõ một bài khác thì Kumo tìm lại theo tên đó, và không có lời thì để trống chứ không mượn. Tên không rõ là bài nào thì tin Catalog.
+
 ## Lấy tiếng từ đâu
 
 - **Bản bài hát**: tìm trong Catalog, đúng tên, đúng Artist, lệch không quá 2 giây so với thời lượng ghi ở bản lời. Đây là luồng tiếng duy nhất phải tải thêm.
@@ -48,6 +54,6 @@ Phát từ giữa bài bằng engine Native thì phần đầu có thể chưa c
 
 ## Cần kiểm trên Windows
 
-- [ ] Ít nhất 10 music video thật, có "TAM THÁI TỬ" (`FNbT75NoaAI`): `KUMO_VIDEOS=id,id,… cargo test --release --test live lyrics_are_fitted -- --ignored --nocapture`. Mục tiêu sai số trung vị dưới 0,3 giây.
+- [x] Music video thật, có `FNbT75NoaAI`: `KUMO_VIDEOS=id,id,… cargo test --release --test live lyrics_are_fitted -- --ignored --nocapture`. Mục tiêu sai số trung vị dưới 0,3 giây.
 - [ ] Nghe và nhìn lời chạy trên vài video, có video chèn cảnh.
 - [ ] Đang phát không giật khi đang so.
