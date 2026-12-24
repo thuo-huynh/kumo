@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { NavLink } from "react-router";
 import CloseIcon from "../assets/icons/close.svg?react";
 import SearchIcon from "../assets/icons/search.svg?react";
+import { focusFirstInput, returnFocus } from "../lib/focus";
 
 const pill =
   "inline-flex shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-control text-[14px] font-semibold transition-transform active:scale-[.97] disabled:pointer-events-none disabled:opacity-40";
@@ -305,7 +306,12 @@ export function Modal({
     <Dialog.Root open={open} onOpenChange={(o) => !o && onClose()}>
       <Dialog.Portal>
         <Dialog.Overlay className={dialogOverlay} />
-        <Dialog.Content className={`${dialogContent} ${className}`} {...(!about && { "aria-describedby": undefined })}>
+        <Dialog.Content
+          className={`${dialogContent} ${className}`}
+          onOpenAutoFocus={focusFirstInput}
+          onCloseAutoFocus={returnFocus}
+          {...(!about && { "aria-describedby": undefined })}
+        >
           <div className="mb-5 flex items-start gap-3">
             <div className="min-w-0 flex-1">
               <Dialog.Title className={dialogTitle}>{title}</Dialog.Title>
@@ -349,7 +355,7 @@ export function Confirm({
     <AlertDialog.Root open={open} onOpenChange={(o) => !o && onClose()}>
       <AlertDialog.Portal>
         <AlertDialog.Overlay className={dialogOverlay} />
-        <AlertDialog.Content className={dialogContent}>
+        <AlertDialog.Content className={dialogContent} onCloseAutoFocus={returnFocus}>
           <AlertDialog.Title className={dialogTitle}>{title}</AlertDialog.Title>
           <AlertDialog.Description className="mt-2 text-fg-secondary">{body}</AlertDialog.Description>
           <div className="mt-6 flex justify-end gap-2.5">

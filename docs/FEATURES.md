@@ -141,7 +141,7 @@ Cột **Kumo** ghi mốc dự kiến:
 | Scrobble Last.fm, ListenBrainz; Discord "Listening to" | **M4** | |
 | Đồng bộ like & playlist lên YouTube Music | **M4** | |
 | Listen together (Jam, MQTT E2EE, không tài khoản, host điều khiển) | **M3** | |
-| Blend (playlist chung từ gu của hai người, điểm taste-match) | **M3** | |
+| Blend (playlist chung từ gu của hai người, điểm taste-match) | **M3** | Trong Jam, hoặc trao đổi qua file (M5) |
 | Phone remote (QR, trình duyệt cùng Wi-Fi, Play in this browser) | **M3** | Dùng lại UI React |
 | Cast (Chromecast, Google / Nest, Android TV, DLNA, Sonos) | **M3** | |
 

@@ -114,8 +114,8 @@ export default function Audiobooks() {
       >
         {t("shows.books")}
       </PageTitle>
-      <div className="flex items-start justify-between gap-4">
-        <div role="group" aria-label={t("shows.genre")} className="flex flex-wrap gap-2">
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div role="group" aria-label={t("shows.genre")} className="flex min-w-[min(100%,360px)] flex-1 flex-wrap gap-2">
           {[[0, t("shows.any")] as const, ...genres].map(([number, label]) => (
             <button key={number} type="button" aria-pressed={genre === number} className={chip} onClick={() => change({ genre: String(number) })}>
               {label}

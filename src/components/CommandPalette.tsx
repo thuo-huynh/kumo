@@ -10,6 +10,7 @@ import PaletteIcon from "../assets/icons/palette.svg?react";
 import PlaylistIcon from "../assets/icons/playlist.svg?react";
 import SearchIcon from "../assets/icons/search.svg?react";
 import SettingsIcon from "../assets/icons/settings.svg?react";
+import { returnFocus } from "../lib/focus";
 import { api, type Track } from "../lib/api";
 import { usePlaylists } from "../lib/queries";
 import { ACTIONS, bindings } from "../lib/shortcuts";
@@ -211,6 +212,7 @@ export function CommandPalette() {
         <Dialog.Overlay className={dialogOverlay} />
         <Dialog.Content
           aria-describedby={undefined}
+          onCloseAutoFocus={returnFocus}
           className="fixed top-[12vh] left-1/2 z-50 w-[700px] max-w-[90vw] -translate-x-1/2 overflow-hidden rounded-panel border border-hairline-control bg-bg-elevated shadow-[0_30px_80px_rgba(0,0,0,.5)]"
         >
           <Dialog.Title className="sr-only">{t("shortcuts.palette")}</Dialog.Title>

@@ -3,6 +3,7 @@ import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import CloseIcon from "../assets/icons/close.svg?react";
 import RecognizeIcon from "../assets/icons/recognize.svg?react";
+import { returnFocus } from "../lib/focus";
 import { api, toApiError } from "../lib/api";
 import { caps, IconButton, primaryButton, secondaryButton, Segmented } from "./ui";
 
@@ -56,6 +57,7 @@ export function Recognize({ onFind }: { onFind: (query: string) => void }) {
       <Dialog.Portal>
         <Dialog.Content
           // Not the way out, whose tooltip would then take the first Escape.
+          onCloseAutoFocus={returnFocus}
           onOpenAutoFocus={(e) => {
             e.preventDefault();
             round.current?.focus();

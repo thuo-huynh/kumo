@@ -225,7 +225,7 @@ fn cut(value: &str, chars: usize) -> String {
     value.chars().take(chars).collect()
 }
 
-fn clean_name(name: &str) -> String {
+pub(crate) fn clean_name(name: &str) -> String {
     let name: String = name.trim().chars().filter(|c| !c.is_control()).collect();
     if name.is_empty() {
         "?".into()
@@ -250,7 +250,7 @@ fn clean_playback(playback: Playback) -> Playback {
 }
 
 /// A summary from the other side is a stranger's data like any other.
-fn clean_summary(summary: Summary) -> Summary {
+pub(crate) fn clean_summary(summary: Summary) -> Summary {
     let weight = |w: f64| {
         if w.is_finite() {
             w.clamp(0.0, 1.0)
@@ -280,6 +280,33 @@ fn clean_summary(summary: Summary) -> Summary {
             })
             .collect(),
     }
+}
+
+fn clean_blend(blend: Blend) -> Blend {
+    let [host, guest] = blend.names;
+    // One side for each Track or none at all, so a Track left out takes its side along.
+    let sided = blend.sides.len() == blend.tracks.len();
+    let mut sides = blend.sides.into_iter();
+    let mut cleaned = Blend {
+        score: blend.score.min(100),
+        names: [clean_name(&host), clean_name(&guest)],
+        tracks: vec![],
+        sides: vec![],
+        shared: blend
+            .shared
+            .iter()
+            .take(blend::TOP_ARTISTS)
+            .map(|name| cut(name, 200))
+            .collect(),
+    };
+    for track in blend.tracks.into_iter().take(blend::TOP_TRACKS) {
+        let side = sides.next();
+        if let Some(track) = clean_track(track) {
+            cleaned.tracks.push(track);
+            cleaned.sides.extend(side.filter(|_| sided));
+        }
+    }
+    cleaned
 }
 
 struct Guest {
@@ -496,18 +523,8 @@ impl Member {
             Down::Blend { to, blend } => {
                 // Only one that was asked for.
                 if to == self.id && std::mem::take(&mut self.asked) {
-                    let [host, guest] = blend.names;
                     desktop.send(JamEvent::Blend {
-                        blend: Blend {
-                            score: blend.score.min(100),
-                            names: [clean_name(&host), clean_name(&guest)],
-                            tracks: blend
-                                .tracks
-                                .into_iter()
-                                .take(blend::TOP_TRACKS)
-                                .filter_map(clean_track)
-                                .collect(),
-                        },
+                        blend: clean_blend(blend),
                     });
                 }
             }

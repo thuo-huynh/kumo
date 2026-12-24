@@ -30,7 +30,7 @@ Kumo chưa có chứng chỉ ký mã của Windows, nên SmartScreen có thể c
 - **Podcast, sách nói, radio internet** và file nhạc có sẵn trên máy. Podcast có lời thoại nếu feed hoặc YouTube có phụ đề.
 - **Thư viện**: bài đã thích, playlist, playlist theo luật, tải về nghe offline, nhập và xuất playlist, lấy thư viện từ Spotify.
 - **Hiểu gu của bạn, ngay trên máy**: thống kê nghe, nhìn lại năm, danh sách theo buổi trong ngày.
-- **Nghe chung và điều khiển từ xa**: Jam với bạn bè, dùng điện thoại cùng Wi-Fi làm remote, cast ra loa và TV.
+- **Nghe chung và điều khiển từ xa**: Jam với bạn bè, Blend ghép gu của hai người thành một playlist (trong Jam hoặc bằng file), dùng điện thoại cùng Wi-Fi làm remote, cast ra loa và TV.
 - **Âm thanh**: equalizer, crossfade, AutoMix, chỉnh theo tai nghe, WASAPI exclusive. Phần lớn cần engine Native (xem dưới).
 - **Giao diện**: 12 theme, tự tạo theme, màu theo bìa, mini player ba cỡ, phím tắt đổi được, tiếng Việt và tiếng Anh.
 

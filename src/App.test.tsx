@@ -790,6 +790,8 @@ describe("Phone remote", () => {
   it("is off until turned on, then pairs by QR code", async () => {
     open("/settings/devices");
     const toggle = await screen.findByRole("switch", { name: /control Kumo/ });
+    // Disabled until Rust has said whether it is on.
+    await vi.waitFor(() => expect(toggle).toBeEnabled());
     expect(toggle).not.toBeChecked();
     expect(screen.queryByRole("button", { name: "Pair a phone" })).not.toBeInTheDocument();
     fireEvent.click(toggle);

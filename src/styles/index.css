@@ -302,7 +302,8 @@ main {
   gap: 0 16px;
   grid-template-columns: 36px minmax(0, 1fr) var(--actions);
 }
-.track-cols > .track-extra {
+.track-cols > .track-extra,
+.track-cols > .track-from {
   display: none;
 }
 @container (min-width: 640px) {
@@ -310,6 +311,12 @@ main {
     grid-template-columns: 36px minmax(0, 5fr) minmax(0, 3fr) var(--actions);
   }
   .track-cols > .track-extra {
+    display: block;
+  }
+  .track-cols.has-from {
+    grid-template-columns: 36px minmax(0, 5fr) minmax(0, 3fr) minmax(0, 1.4fr) var(--actions);
+  }
+  .track-cols > .track-from {
     display: block;
   }
 }

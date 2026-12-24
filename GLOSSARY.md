@@ -155,7 +155,7 @@ Chèn Track gợi ý, có đánh dấu, vào giữa các Track sắp phát; bỏ
 _Avoid_: Shuffle (đó là đảo thứ tự)
 
 **Blend**:
-Playlist chung và điểm hợp gu của hai người trong một Jam, chỉ tạo khi cả hai đồng ý.
+Playlist chung và điểm hợp gu của hai người, tạo trong một Jam khi cả hai đồng ý, hoặc từ file gu nhạc họ gửi cho nhau.
 _Avoid_: Mix chung
 
 ### Giao diện
