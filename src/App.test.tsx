@@ -719,8 +719,9 @@ describe("First run, pasted links, backup", () => {
 describe("Audio engine", () => {
   it("plays through the native engine once Settings choose it, and back", async () => {
     open("/settings/sound");
-    const native = await screen.findByRole("radio", { name: "Native (experimental)" });
-    expect(screen.getByRole("radio", { name: "WebView2 (default)" })).toBeChecked();
+    const native = await screen.findByRole("radio", { name: "Native (default)" });
+    expect(native).toBeChecked();
+    act(() => useSettings.setState({ audioEngine: "webview" }));
     fireEvent.click(native);
     await vi.waitFor(() =>
       expect(called("settings_set").at(-1)).toMatchObject({ settings: { audioEngine: "native" } }),
@@ -729,7 +730,7 @@ describe("Audio engine", () => {
     act(() => usePlayer.getState().playQueue([track("a")]));
     await vi.waitFor(() => expect(called("engine_load").at(-1)).toMatchObject({ url: "u" }));
     await vi.waitFor(() => expect(called("engine_play")).not.toHaveLength(0));
-    fireEvent.click(screen.getByRole("radio", { name: "WebView2 (default)" }));
+    fireEvent.click(screen.getByRole("radio", { name: "WebView2" }));
     await vi.waitFor(() => expect(called("engine_pause").length).toBeGreaterThan(0));
   });
 });
@@ -827,6 +828,7 @@ describe("Equalizer", () => {
   beforeEach(() => useSettings.setState({ ...DEFAULT_SETTINGS, welcomed: true, language: "en" }));
 
   it("is not offered for the WebView2 engine", async () => {
+    useSettings.setState({ audioEngine: "webview" });
     open("/settings/sound");
     expect(await screen.findByText(/WebView2 does not support it/)).toBeInTheDocument();
     expect(screen.getByRole("switch", { name: "Turn the Equalizer on" })).toBeDisabled();
@@ -872,7 +874,7 @@ describe("Playback speed", () => {
 
 describe("AutoMix", () => {
   it("is turned on in Settings, for the native engine only", async () => {
-    useSettings.setState({ ...DEFAULT_SETTINGS, welcomed: true, language: "en" });
+    useSettings.setState({ ...DEFAULT_SETTINGS, welcomed: true, language: "en", audioEngine: "webview" });
     open("/settings/playback");
     const toggle = () => screen.getByRole("switch", { name: /AutoMix/ });
     await screen.findByRole("switch", { name: /AutoMix/ });
@@ -990,6 +992,7 @@ describe("Sound output", () => {
   });
 
   it("says the WebView2 engine cannot choose a device", async () => {
+    useSettings.setState({ audioEngine: "webview" });
     open("/settings/sound");
     expect(await screen.findByRole("combobox", { name: "Output device" })).toBeDisabled();
     expect(screen.getAllByText("Needs the native engine.").length).toBeGreaterThan(0);

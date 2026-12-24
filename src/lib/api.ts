@@ -324,7 +324,7 @@ export const DEFAULT_SETTINGS: Settings = {
   welcomed: false,
   proxy: "",
   skipExplicit: false,
-  audioEngine: "webview",
+  audioEngine: "native",
   eqEnabled: false,
   eqGains: [],
   eqPresets: [],

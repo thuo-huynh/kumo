@@ -65,7 +65,7 @@ Còn chưa rõ: một lần trước khi sửa, seek tới 70% thì nhạc đứ
 
 ## Engine native (M3, #61–#64)
 
-**Chưa đổi mặc định: vẫn là WebView2.** Lý do: chưa có số đo nào trên Windows và engine native chưa từng phát ra loa thật (môi trường phát triển là Linux, không có thiết bị âm thanh, `googlevideo.com` bị chặn). Đổi mặc định khi mọi ô dưới đây đã đo / đánh dấu và CPU khi phát không cao hơn WebView2.
+**Native là mặc định từ 24/12/2026**, theo ý người dùng sau khi nghe bằng engine này trên Windows. Bảng và checklist dưới đây vẫn chưa điền, nên WebView2 còn lại trong Cài đặt làm đường lui. Máy đã lưu cài đặt từ trước giữ engine đã lưu.
 
 Đo như phần đầu file (cả cây process, CPU theo % một nhân trong 30 giây, RAM private working set), cùng một bài, chọn engine trong Settings. Tắt tiếng bằng Volume Mixer của Windows: cờ tắt tiếng của trình duyệt không tác động engine native.
 
@@ -110,7 +110,7 @@ Chưa chạy trên Windows. Chọn engine native.
 
 ## Visualizer (#90)
 
-Chưa đo CPU: cần Windows và âm thanh thật. Engine chỉ tính phổ (30 lần một giây, 48 dải) và giao diện chỉ vẽ khi Visualizer đang mở, đang phát, cửa sổ hiện và không bật giảm chuyển động. Đo như phần đầu file, engine native, cả cây process, CPU theo % một nhân trong 30 giây.
+Chưa đo CPU: cần Windows và âm thanh thật. Engine chỉ tính phổ (30 lần một giây, 48 dải) và giao diện chỉ vẽ khi Visualizer đang mở, đang phát, cửa sổ hiện và không bật giảm chuyển động. Từ 24/12/2026 giao diện vẽ theo tần số màn hình thay vì 30 lần một giây, bỏ bớt khung khi cách nhau dưới 8 ms (màn 164 Hz vẽ 82 lần); khi tạm dừng thì vẽ tới lúc hình hạ hết rồi dừng hẳn. Aurora vẽ bằng WebGL: màn sáng ở cỡ rộng tối đa 720 px, cảnh ở cỡ cửa sổ, nên cần đo cả GPU. Đo như phần đầu file, engine native, cả cây process, CPU theo % một nhân trong 30 giây.
 
 | Trạng thái | CPU |
 | --- | --- |
