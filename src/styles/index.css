@@ -232,6 +232,8 @@ html[data-painting] body {
 
 /* Where a dropdown's list goes when there is more room than below it; above, it keeps clear of the title bar. */
 @position-try --dropdown-above {
+  /* Against the box, not the top of the window. */
+  align-self: end;
   position-area: block-start span-inline-end;
   top: 50px;
 }
@@ -239,6 +241,7 @@ html[data-painting] body {
   position-area: block-end span-inline-start;
 }
 @position-try --dropdown-above-left {
+  align-self: end;
   position-area: block-start span-inline-start;
   top: 50px;
 }

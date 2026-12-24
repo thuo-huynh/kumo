@@ -65,7 +65,7 @@ function Calendar({ value, choose }: { value: string | null; choose: (day: strin
         <thead>
           <tr>
             {weeks[0].map((day) => (
-              <th key={day} scope="col" abbr={weekday(day, "long")} className="size-9 p-0 text-[12px] font-semibold text-fg-secondary">
+              <th key={day} scope="col" abbr={weekday(day, "long")} className="size-9 p-0 text-[12px] [@media(max-height:680px)]:size-8 font-semibold text-fg-secondary">
                 {weekday(day, i18n.language === "vi" ? "narrow" : "short")}
               </th>
             ))}
@@ -81,7 +81,7 @@ function Calendar({ value, choose }: { value: string | null; choose: (day: strin
                     tabIndex={day === at ? 0 : -1}
                     aria-label={spoken.format(dateOf(day))}
                     aria-current={day === today ? "date" : undefined}
-                    className={`flex size-9 items-center justify-center rounded-[6px] text-[13px] ${
+                    className={`flex size-9 items-center [@media(max-height:680px)]:size-8 justify-center rounded-[6px] text-[13px] ${
                       day === value
                         ? "bg-accent font-bold text-accent-on"
                         : `hover:bg-overlay-hover ${day.slice(0, 7) === at.slice(0, 7) ? "" : "text-fg-secondary"} ${day === today ? "border border-accent font-bold" : ""}`
@@ -129,7 +129,7 @@ export function DateField({ label, value, onChange }: { label: string; value: st
                 aria-invalid={wrong}
                 aria-describedby={wrong ? `${id}-wrong` : undefined}
                 value={text}
-                className={`${input} w-40 !pr-11 !pl-3.5 text-[13px] ${wrong ? "!border-status-error" : ""}`}
+                className={`${input} w-44 !pr-11 !pl-3.5 text-[13px] ${wrong ? "!border-status-error" : ""}`}
                 onChange={(e) => {
                   setTyped(e.target.value);
                   setLeft(false);
@@ -157,7 +157,7 @@ export function DateField({ label, value, onChange }: { label: string; value: st
               sideOffset={6}
               collisionPadding={menuPadding}
               aria-label={label}
-              className="z-50 rounded-panel border border-hairline-control bg-bg-elevated p-3 shadow-[0_20px_50px_rgba(0,0,0,.35)]"
+              className="z-50 max-h-(--radix-popover-content-available-height) overflow-y-auto rounded-panel border border-hairline-control bg-bg-elevated p-3 shadow-[0_20px_50px_rgba(0,0,0,.35)]"
               // The calendar puts the focus on its day.
               onOpenAutoFocus={(e) => e.preventDefault()}
             >
