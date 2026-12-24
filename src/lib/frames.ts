@@ -18,7 +18,9 @@ export interface Beat {
 
 /** About 60 a second. */
 const WANTED_MS = 16;
-const FRAMES = 60;
+const FRAMES = 24;
+/** How often it listens again while something moves. */
+const LISTEN_MS = 4000;
 
 /** The beat for a screen that showed frames at these times. */
 export function beatOf(times: number[]): Beat {
@@ -31,24 +33,46 @@ export function beatOf(times: number[]): Beat {
   return { step: every * frame, phase: times[times.length - 1] - frame / 2, every };
 }
 
+/** Whether the old beat no longer fits: another frame rate, or its changes have crept near to a frame. */
+export function strays(old: Beat, heard: Beat): boolean {
+  const frame = heard.step / heard.every;
+  const crept = (((heard.phase - old.phase) / frame) % 1 + 1) % 1;
+  return old.every !== heard.every || Math.abs(old.step / heard.step - 1) > 0.02 || (heard.every > 1 && Math.min(crept, 1 - crept) > 0.25);
+}
+
 let beat: Beat = { step: 1000 / 60, phase: 0, every: 1 };
-let measured = -Infinity;
+let listening = false;
+let again = 0;
+/** What is on the beat now. */
 const going = new Set<Travel>();
 
-/** Looks at the screen's frames for about half a second. A window can be taken to another screen, so it does so again later. */
+/** Looks at a few of the screen's frames. Windows changes how many there are: with another screen, and as the user comes and goes. */
 export function listen() {
-  if (performance.now() - measured < 60_000) return;
-  measured = performance.now();
+  if (listening) return;
+  listening = true;
   const times: number[] = [];
   const see = (now: number) => {
     times.push(now);
-    if (times.length <= FRAMES) requestAnimationFrame(see);
-    else {
-      beat = beatOf(times);
-      for (const move of going) move.go();
-    }
+    if (times.length <= FRAMES) return void requestAnimationFrame(see);
+    listening = false;
+    const heard = beatOf(times);
+    if (!strays(beat, heard)) return;
+    beat = heard;
+    for (const move of going) move.go();
   };
   requestAnimationFrame(see);
+}
+
+function join(move: Travel) {
+  going.add(move);
+  again ||= window.setInterval(listen, LISTEN_MS);
+}
+
+function leave(move: Travel) {
+  going.delete(move);
+  if (going.size) return;
+  clearInterval(again);
+  again = 0;
 }
 
 /** Which beat it is, for what has to be drawn by hand. */
@@ -82,7 +106,7 @@ export class Travel {
   stand(at = this.at()) {
     const { move } = this;
     if (!move) return;
-    going.delete(this);
+    leave(this);
     move.pause();
     move.currentTime = at * Number(move.effect!.getTiming().duration);
   }
@@ -91,7 +115,7 @@ export class Travel {
   go(at = this.at()) {
     const { move, lap } = this;
     if (!move) return;
-    going.add(this);
+    join(this);
     move.playbackRate = 1;
     const now = Number(document.timeline.currentTime ?? 0);
     if (beat.every === 1) {
@@ -110,13 +134,13 @@ export class Travel {
   ease(rate: number) {
     const { move } = this;
     if (!move) return;
-    going.delete(this);
+    leave(this);
     move.playbackRate = rate;
     if (move.playState !== "running") move.play();
   }
 
   end() {
-    going.delete(this);
+    leave(this);
     this.move?.cancel();
   }
 }
