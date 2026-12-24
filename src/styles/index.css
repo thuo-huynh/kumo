@@ -248,7 +248,6 @@ main {
   position: absolute;
   top: 0;
   left: 0;
-  will-change: transform;
   background: radial-gradient(
     closest-side,
     color-mix(in srgb, var(--blob) 62%, transparent),
@@ -263,7 +262,6 @@ main {
 
 /* The light around the window: a bright line on the very edge and a faint glow inside it, its head on the right. */
 .edge-beam {
-  will-change: transform;
   background:
     linear-gradient(to left, transparent, color-mix(in srgb, var(--k-accent-line) 95%, transparent) 8%, color-mix(in srgb, var(--k-accent-line) 45%, transparent) 38%, transparent) top / 100% 2px no-repeat,
     linear-gradient(to left, transparent, color-mix(in srgb, var(--k-accent-line) 34%, transparent) 8%, color-mix(in srgb, var(--k-accent-line) 14%, transparent) 38%, transparent) 0 2px / 100% 2px no-repeat,

@@ -129,7 +129,7 @@ function onProcessor(canvas: HTMLCanvasElement): Pour | null {
   );
 }
 
-/** Drops with an edge that melt together and part again, on a small canvas drawn anew for every step (ADR-0029). */
+/** Drops with an edge that melt together and part again, on a small canvas drawn anew every frame (ADR-0029). */
 export function lava(box: HTMLElement, look: () => LavaLook): Painter {
   let canvas: HTMLCanvasElement;
   let draw: Pour | null;
@@ -150,13 +150,10 @@ export function lava(box: HTMLElement, look: () => LavaLook): Painter {
     });
     box.replaceChildren(canvas);
   };
-  let height = 0;
-  const fit = () => {
-    height = box.clientWidth && Math.max(40, Math.round((WIDTH * box.clientHeight) / box.clientWidth));
-  };
   const show = (u: number) => {
     last = u;
-    if (!draw || !height) return;
+    if (!draw || !box.clientWidth) return;
+    const height = Math.max(40, Math.round((WIDTH * box.clientHeight) / box.clientWidth));
     if (canvas.height !== height || canvas.width !== WIDTH) {
       canvas.width = WIDTH;
       canvas.height = height;
@@ -164,5 +161,5 @@ export function lava(box: HTMLElement, look: () => LavaLook): Painter {
     draw(blobsAt(u, WIDTH, height), look());
   };
   start([onCard, onProcessor]);
-  return { fit, show, remove: () => canvas.remove() };
+  return { show, remove: () => canvas.remove() };
 }

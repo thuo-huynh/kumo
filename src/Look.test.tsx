@@ -10,7 +10,7 @@ import { DEFAULT_SETTINGS, type AlbumSummary, type Playlist, type Track } from "
 import { colourless, contrast, lively } from "./lib/color";
 import { calm, vivid } from "./lib/coverField";
 import { Drift } from "./lib/drift";
-import { onFrame } from "./lib/frames";
+import { beatOf, startOn } from "./lib/frames";
 import { blobsAt } from "./lib/glow";
 import { pour } from "./lib/lava";
 import i18n from "./lib/i18n";
@@ -194,7 +194,7 @@ describe("the glow behind the window", () => {
     vi.useFakeTimers({ toFake: ["requestAnimationFrame", "cancelAnimationFrame", "performance"] });
     const seen: number[] = [];
     const drift = new Drift();
-    drift.use({ fit() {}, show: (u) => void seen.push(u), remove() {} });
+    drift.use({ show: (u) => void seen.push(u), remove() {} });
     drift.set(true, false);
     vi.advanceTimersByTime(10_000);
     const turning = seen.at(-1)!;
@@ -214,47 +214,37 @@ describe("the glow behind the window", () => {
   });
 });
 
-describe("the clock of what moves", () => {
-  /** How many frames of a screen of `hz` lie between two steps. */
-  const gaps = (hz: number) => {
-    let next: FrameRequestCallback | null = null;
-    vi.spyOn(performance, "now").mockReturnValue(0);
-    vi.spyOn(window, "requestAnimationFrame").mockImplementation((frame) => ((next = frame), 1));
-    vi.spyOn(window, "cancelAnimationFrame").mockImplementation(() => void (next = null));
-    let shown = 0;
-    let total = 0;
-    const at: number[] = [];
-    const stops = [onFrame((ms) => (at.push(shown), (total += ms))), onFrame(() => expect(at.at(-1)).toBe(shown))];
-    for (shown = 1; shown <= 600; shown++) {
-      // Screens are never quite even.
-      const now = (shown * 1000) / hz + (shown % 2 ? 0.1 : -0.1);
-      next!(now);
-    }
-    expect(total).toBeGreaterThan((590 * 1000) / hz);
-    stops.forEach((stop) => stop());
-    expect(next).toBeNull();
-    vi.restoreAllMocks();
-    return new Set(at.map((x, i) => x - (at[i - 1] ?? 0)));
-  };
+describe("the beat of what moves", () => {
+  const frames = (hz: number) => Array.from({ length: 61 }, (_, i) => 500 + (i * 1000) / hz + (i % 2 ? 0.1 : -0.1));
 
-  it("steps evenly on every screen, about 60 times a second, everything in the same frames", () => {
-    expect([60, 75, 120, 144, 164, 165, 240].map((hz) => [...gaps(hz)])).toEqual([[1], [1], [2], [2], [3], [3], [4]]);
+  it("is about 60 a second, and every so many frames of the screen", () => {
+    const every = [60, 75, 120, 130, 144, 165, 240].map((hz) => beatOf(frames(hz)).every);
+    expect(every).toEqual([1, 1, 2, 2, 2, 3, 4]);
+    for (const hz of [120, 130, 144, 165, 240]) {
+      const { step, every } = beatOf(frames(hz));
+      expect(step).toBeCloseTo((every * 1000) / hz, 1);
+      expect(1000 / step).toBeGreaterThan(54);
+      expect(1000 / step).toBeLessThan(73);
+    }
   });
 
-  it("moves the seek bar's wave while music plays", async () => {
-    vi.useFakeTimers({ toFake: ["requestAnimationFrame", "cancelAnimationFrame", "performance"] });
-    open();
-    const wave = (await screen.findAllByTestId("wave"))[0].querySelector("svg")!;
-    act(() => void vi.advanceTimersByTime(200));
-    const before = wave.style.transform;
-    expect(before).toMatch(/^translateX\(-2/);
-    act(() => void vi.advanceTimersByTime(200));
-    expect(wave.style.transform).not.toBe(before);
-    act(() => usePlayer.setState({ status: "paused" }));
-    const stood = wave.style.transform;
-    act(() => void vi.advanceTimersByTime(200));
-    expect(wave.style.transform).toBe(stood);
-    vi.useRealTimers();
+  it("does not take a missed frame for a slow screen", () => {
+    const times = frames(165).map((time, i) => time + (i > 30 ? 20 : 0));
+    expect(beatOf(times).step).toBeCloseTo(3000 / 165, 1);
+  });
+
+  it("changes between two frames, for everything at once", () => {
+    const beat = beatOf(frames(165));
+    // The phases of laps of any length, wherever they are.
+    for (const done of [0, 3, 1234.5, 20_000]) {
+      const start = startOn(beat, 9000, done);
+      expect(start).toBeLessThanOrEqual(9000 - done);
+      expect(9000 - done - start).toBeLessThan(beat.step);
+      const beats = (start - beat.phase) / beat.step;
+      expect(beats).toBeCloseTo(Math.round(beats), 6);
+    }
+    const frame = beat.step / beat.every;
+    expect((frames(165)[60] - beat.phase) / frame).toBeCloseTo(0.5, 6);
   });
 });
 

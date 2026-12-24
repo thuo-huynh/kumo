@@ -1,6 +1,5 @@
 import { useEffect, useRef } from "react";
-import { onFrame } from "../lib/frames";
-import { useReducedMotion } from "../lib/motion";
+import { listen, Travel } from "../lib/frames";
 import { usePlayer } from "../player/store";
 import { useSettings } from "../stores/settings";
 
@@ -35,50 +34,61 @@ const PLACE = ["left-0 top-0", "left-full top-0 rotate-90", "left-full top-full 
 export function EdgeLight() {
   const on = useSettings((s) => !s.edgeLightOff);
   const playing = usePlayer((s) => s.status === "playing");
-  const reduced = useReducedMotion();
   const box = useRef<HTMLDivElement>(null);
-  /** How much of the lap is done. */
-  const lap = useRef(0);
-  const place = useRef(() => {});
-  /** For music that goes on before the light has faded out. */
-  const halt = useRef(() => {});
+  const moves = useRef<Travel[]>([]);
+  const run = useRef(playing);
+  run.current = playing;
+  const begins = useRef<number[]>([]);
+  /** All four from where the first one is. */
+  const go = useRef(() => {
+    const lap = moves.current[0]?.at() ?? 0;
+    moves.current.forEach((move, i) => move.go((lap - begins.current[i] + 1) % 1));
+  });
 
   useEffect(() => {
-    const strips = [...(box.current?.children ?? [])] as HTMLElement[];
-    const lights = strips.map((strip) => strip.firstElementChild as HTMLElement);
+    const calm = window.matchMedia("(prefers-reduced-motion: reduce)");
     const lay = () => {
+      const done = moves.current[0]?.at() ?? 0;
+      for (const move of moves.current) move.end();
+      moves.current = [];
+      const strips = [...(box.current?.children ?? [])] as HTMLElement[];
+      if (calm.matches || !strips.length) return;
       const { innerWidth: width, innerHeight: height } = window;
       const { beam, sides } = legs(width, height);
-      strips.forEach((strip, i) => (strip.style.width = `${i % 2 ? height : width}px`));
-      for (const light of lights) light.style.width = `${beam}px`;
-      place.current = () =>
-        lights.forEach((light, i) => {
-          const { to, share, begins } = sides[i];
-          const done = Math.min(1, ((lap.current - begins + 1) % 1) / share);
-          light.style.transform = `translateX(${done * to - beam}px)`;
-        });
-      place.current();
+      begins.current = sides.map((side) => side.begins);
+      moves.current = strips.map((strip, i) => {
+        const { to, share, begins } = sides[i];
+        strip.style.width = `${i % 2 ? height : width}px`;
+        const light = strip.firstElementChild as HTMLElement;
+        light.style.width = `${beam}px`;
+        const x = (head: number) => ({ transform: `translateX(${head - beam}px)` });
+        const move = new Travel(light, [{ ...x(0), offset: 0 }, { ...x(to), offset: share }, { ...x(to), offset: 1 }], LAP_MS);
+        move.stand((done - begins + 1) % 1);
+        return move;
+      });
+      if (run.current) go.current();
     };
     lay();
     window.addEventListener("resize", lay);
-    return () => window.removeEventListener("resize", lay);
+    calm.addEventListener("change", lay);
+    return () => {
+      window.removeEventListener("resize", lay);
+      calm.removeEventListener("change", lay);
+      for (const move of moves.current) move.end();
+      moves.current = [];
+    };
   }, [on]);
 
-  const moves = on && !reduced;
   useEffect(() => {
-    if (!moves || !playing) return;
-    halt.current();
-    const stop = onFrame((ms) => {
-      lap.current = (lap.current + ms / LAP_MS) % 1;
-      place.current();
-    });
-    halt.current = stop;
+    if (playing) {
+      listen();
+      go.current();
+      return;
+    }
     // It fades out first.
-    return () => void setTimeout(stop, 500);
-  }, [playing, moves]);
-
-  // Nothing is left to fade once it is off.
-  useEffect(() => () => halt.current(), [moves]);
+    const rest = setTimeout(() => moves.current.forEach((move) => move.stand()), 500);
+    return () => clearTimeout(rest);
+  }, [playing, on]);
 
   if (!on) return null;
   return (
