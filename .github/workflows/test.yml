@@ -53,4 +53,4 @@ jobs:
       # Tauri reads the built interface while it compiles; an empty folder is enough here.
       - run: mkdir ../dist
       - run: cargo clippy --locked --all-targets -- -D warnings
-      - run: cargo test --locked
+      - run: cargo test --locked --no-fail-fast
