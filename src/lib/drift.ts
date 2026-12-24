@@ -1,3 +1,4 @@
+import { listen, turn } from "./frames";
 import { coast, LAP_MS } from "./glow";
 
 /** One way of drawing the blobs. */
@@ -11,9 +12,6 @@ export interface Painter {
   remove(): void;
 }
 
-/** Faster than this and a screen of a very high rate would only cost more. */
-const LEAST_MS = 8;
-
 /** The clock of the blobs. It asks for frames only while something changes that the browser cannot do alone. */
 export class Drift {
   private u = 0;
@@ -23,6 +21,7 @@ export class Drift {
   private painter: Painter | null = null;
   private frame = 0;
   private last = 0;
+  private turned = 0;
 
   /** Another painter goes on from where the last one was. */
   use(painter: Painter | null) {
@@ -60,6 +59,7 @@ export class Drift {
 
   private wake() {
     if (this.held || !this.painter) return;
+    listen();
     if (this.rate) this.painter.run?.(this.rate);
     if (!this.busy()) return;
     this.last = performance.now();
@@ -71,9 +71,10 @@ export class Drift {
   }
 
   private tick = (now: number) => {
-    const passed = now - this.last;
-    if (passed >= LEAST_MS) {
-      const ms = Math.min(passed, 100);
+    if (turn(now) !== this.turned) {
+      this.turned = turn(now);
+      // The first frame can be from before it was asked for.
+      const ms = Math.min(Math.max(now - this.last, 0), 100);
       this.last = now;
       this.rate = coast(this.rate, this.playing, ms);
       if (this.painter?.run) this.painter.run(this.rate);

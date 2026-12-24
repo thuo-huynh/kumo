@@ -10,6 +10,7 @@ import { DEFAULT_SETTINGS, type AlbumSummary, type Playlist, type Track } from "
 import { colourless, contrast, lively } from "./lib/color";
 import { calm, vivid } from "./lib/coverField";
 import { Drift } from "./lib/drift";
+import { beatOf, startOn, strays } from "./lib/frames";
 import { blobsAt } from "./lib/glow";
 import { pour } from "./lib/lava";
 import i18n from "./lib/i18n";
@@ -210,6 +211,51 @@ describe("the glow behind the window", () => {
     drift.set(true, true);
     expect(vi.getTimerCount()).toBe(0);
     vi.useRealTimers();
+  });
+});
+
+describe("the beat of what moves", () => {
+  const frames = (hz: number) => Array.from({ length: 61 }, (_, i) => 500 + (i * 1000) / hz + (i % 2 ? 0.1 : -0.1));
+
+  it("is about 60 a second, and every so many frames of the screen", () => {
+    const every = [60, 75, 120, 130, 144, 165, 240].map((hz) => beatOf(frames(hz)).every);
+    expect(every).toEqual([1, 1, 2, 2, 2, 3, 4]);
+    for (const hz of [120, 130, 144, 165, 240]) {
+      const { step, every } = beatOf(frames(hz));
+      expect(step).toBeCloseTo((every * 1000) / hz, 1);
+      expect(1000 / step).toBeGreaterThan(54);
+      expect(1000 / step).toBeLessThan(73);
+    }
+  });
+
+  it("does not take a missed frame for a slow screen", () => {
+    const times = frames(165).map((time, i) => time + (i > 30 ? 20 : 0));
+    expect(beatOf(times).step).toBeCloseTo(3000 / 165, 1);
+  });
+
+  it("is kept while it fits, and left when the frame rate changes or it creeps", () => {
+    const old = beatOf(frames(130));
+    expect(strays(old, beatOf(frames(130)))).toBe(false);
+    expect(strays(old, beatOf(frames(166)))).toBe(true);
+    // The same frames some time later, heard a little off.
+    const later = (ms: number) => beatOf(frames(130).map((time) => time + (13 * 2000) / 130 + ms));
+    expect(strays(old, later(1))).toBe(false);
+    expect(strays(old, later(3))).toBe(true);
+    expect(strays(beatOf(frames(60)), beatOf(frames(60).map((time) => time + 5)))).toBe(false);
+  });
+
+  it("changes between two frames, for everything at once", () => {
+    const beat = beatOf(frames(165));
+    // The phases of laps of any length, wherever they are.
+    for (const done of [0, 3, 1234.5, 20_000]) {
+      const start = startOn(beat, 9000, done);
+      expect(start).toBeLessThanOrEqual(9000 - done);
+      expect(9000 - done - start).toBeLessThan(beat.step);
+      const beats = (start - beat.phase) / beat.step;
+      expect(beats).toBeCloseTo(Math.round(beats), 6);
+    }
+    const frame = beat.step / beat.every;
+    expect((frames(165)[60] - beat.phase) / frame).toBeCloseTo(0.5, 6);
   });
 });
 

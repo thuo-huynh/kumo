@@ -1,4 +1,5 @@
 import type { Painter } from "./drift";
+import { Travel } from "./frames";
 import { blobsAt, LAP_MS, type Blob } from "./glow";
 
 /** Places looked up along a lap; between two of them the browser goes straight. */
@@ -11,9 +12,9 @@ const place = ({ x, y, swell }: Blob, across: number) =>
 
 /** Large, soft gradients moved by the browser: only `transform` changes (ADR-0004). */
 export function clouds(box: HTMLElement): Painter {
-  let moves: Animation[] = [];
+  let moves: Travel[] = [];
   const clear = () => {
-    for (const move of moves) move.cancel();
+    for (const move of moves) move.end();
     moves = [];
     box.replaceChildren();
   };
@@ -30,26 +31,24 @@ export function clouds(box: HTMLElement): Painter {
         cloud.style.width = cloud.style.height = `${across}px`;
         cloud.style.transform = place(blob, across);
         box.append(cloud);
-        if (!cloud.animate) return;
-        const move = cloud.animate(
+        const move = new Travel(
+          cloud,
           stops.map((blobs) => ({ transform: place(blobs[i], across) })),
-          { duration: LAP_MS, iterations: Infinity },
+          LAP_MS,
         );
-        move.pause();
-        move.currentTime = u * LAP_MS;
+        move.stand(u);
         moves.push(move);
       });
     },
     run(rate) {
+      const at = moves[0]?.at();
       for (const move of moves) {
-        if (!rate) move.pause();
-        else {
-          move.playbackRate = rate;
-          if (move.playState !== "running") move.play();
-        }
+        if (!rate) move.stand();
+        else if (rate === 1) move.go(at);
+        else move.ease(rate);
       }
     },
-    at: () => (Number(moves[0]?.currentTime ?? 0) / LAP_MS) % 1,
+    at: () => moves[0]?.at() ?? 0,
     remove: clear,
   };
 }
