@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render, screen, within } from "@testing-librar
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Providers, routes } from "./App";
+import { TitleBar } from "./components/TitleBar";
 import { api, ApiError, DEFAULT_SETTINGS, toApiError, type Settings, type Track } from "./lib/api";
 import { contrast } from "./lib/color";
 import i18n from "./lib/i18n";
@@ -368,6 +369,23 @@ describe("Settings", () => {
     fireEvent.click(toggle);
     await vi.waitFor(() => expect(useUi.getState().toasts.at(-1)?.text).toContain("Ctrl+Alt+Space"));
     expect(toggle).not.toBeChecked();
+    // Trying again does not pile up the same notice.
+    fireEvent.click(toggle);
+    await vi.waitFor(() => expect(called("settings_set")).toHaveLength(2));
+    await vi.waitFor(() => expect(toggle).not.toBeChecked());
+    expect(useUi.getState().toasts).toHaveLength(1);
+  });
+
+  it("keeps global hotkeys on and names the one another program holds", async () => {
+    replies.hotkeys_taken = () => (useSettings.getState().globalHotkeys ? ["Ctrl+Alt+Space"] : []);
+    open("/settings/keys");
+    const toggle = await screen.findByRole("switch", { name: /Global hotkeys/ });
+    expect(screen.queryByText(/Another program is using/)).toBeNull();
+    fireEvent.click(toggle);
+    expect(await screen.findByText(/Another program is using Ctrl\+Alt\+Space/)).toBeInTheDocument();
+    expect(toggle).toBeChecked();
+    fireEvent.click(toggle);
+    await vi.waitFor(() => expect(screen.queryByText(/Another program is using/)).toBeNull());
   });
 
   it("derives the Accent from the cover and returns to the Theme's", async () => {
@@ -682,6 +700,16 @@ describe("Themes and personalization", () => {
     const target = await screen.findByRole("link", { name: "Mix" });
     fireEvent.drop(target, { dataTransfer: { getData: () => JSON.stringify(track("a")) } });
     await vi.waitFor(() => expect(called("library_playlist_add_track")).toEqual([{ id: "p1", track: track("a") }]));
+  });
+
+  it("marks the page showing in the collapsed sidebar", async () => {
+    useSettings.setState({ sidebarCollapsed: true });
+    open("/library/playlist/p1");
+    const here = await screen.findByRole("link", { name: "Mix" });
+    const other = screen.getByRole("link", { name: "Home" });
+    expect(here).toHaveClass("justify-center", "bg-overlay-selected");
+    expect(other).toHaveClass("justify-center");
+    expect(other).not.toHaveClass("bg-overlay-selected");
   });
 
   it("filters and switches the Library view", async () => {
@@ -1104,6 +1132,19 @@ describe("Visualizer", () => {
     expect(screen.queryByRole("dialog", { name: "Visualizer" })).not.toBeInTheDocument();
     // Escape closed only the visualizer.
     expect(useUi.getState().nowPlaying).toBe(true);
+  });
+
+  it("lies behind the title bar and lends it the stage's colours", async () => {
+    useSettings.setState({ theme: "light" });
+    const bar = render(<TitleBar />).container.querySelector("header")!;
+    const view = await openVisualizer();
+    // Now Playing underneath must not show at the top of the window.
+    expect(view).toHaveClass("inset-0");
+    const night = view.style.getPropertyValue("--k-fg-primary");
+    expect(night).not.toBe("");
+    expect(bar.style.getPropertyValue("--k-fg-primary")).toBe(night);
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(bar.style.getPropertyValue("--k-fg-primary")).toBe("");
   });
 
   it("stays still for reduced motion", async () => {

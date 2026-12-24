@@ -380,6 +380,16 @@ fn settings_set(app: AppHandle, state: State<AppState>, settings: Settings) -> R
     applied.map_err(|e| AppError::new(Code::Internal, e))
 }
 
+/// The global hotkeys another program holds, while they are on.
+#[tauri::command]
+fn hotkeys_taken(app: AppHandle, state: State<AppState>) -> Vec<String> {
+    if state.settings.get().global_hotkeys {
+        crate::desktop::hotkeys_taken(&app)
+    } else {
+        Vec::new()
+    }
+}
+
 #[tauri::command]
 async fn proxy_test(proxy: String) -> Result<()> {
     crate::proxy::test(&proxy, "www.youtube.com", 443).await
@@ -740,6 +750,7 @@ pub fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static 
         settings_get,
         settings_set,
         installer_look_set,
+        hotkeys_taken,
         update_check,
         update_install,
         song_credits,

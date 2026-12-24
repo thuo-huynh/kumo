@@ -146,15 +146,13 @@ const HOTKEYS: [(&str, &str); 3] = [
     ("Ctrl+Alt+ArrowLeft", "previous"),
 ];
 
-/// All or none: when another program owns some of the keys, the error names them.
+/// Registers what is free. Keys another program owns are left out, see `hotkeys_taken`;
+/// it is an error only when none are left, and the error names them.
 pub fn hotkeys<R: Runtime>(app: &AppHandle<R>, enabled: bool) -> Result<(), AppError> {
     let shortcuts = app.global_shortcut();
-    let clear = || {
-        shortcuts
-            .unregister_all()
-            .map_err(|e| AppError::new(Code::Internal, e.to_string()))
-    };
-    clear()?;
+    shortcuts
+        .unregister_all()
+        .map_err(|e| AppError::new(Code::Internal, e.to_string()))?;
     if !enabled {
         return Ok(());
     }
@@ -167,12 +165,48 @@ pub fn hotkeys<R: Runtime>(app: &AppHandle<R>, enabled: bool) -> Result<(), AppE
         });
         if let Err(e) = registered {
             tracing::warn!("global hotkey {keys}: {e}");
-            taken.push(keys.replace("Arrow", ""));
+            taken.push(printed(keys));
         }
     }
-    if taken.is_empty() {
+    all_taken(&taken)
+}
+
+fn printed(keys: &str) -> String {
+    keys.replace("Arrow", "")
+}
+
+fn all_taken(taken: &[String]) -> Result<(), AppError> {
+    if taken.len() < HOTKEYS.len() {
         return Ok(());
     }
-    clear()?;
     Err(AppError::new(Code::HotkeyTaken, taken.join(", ")))
+}
+
+/// The global hotkeys that could not be registered. Only means something while they are on.
+pub fn hotkeys_taken<R: Runtime>(app: &AppHandle<R>) -> Vec<String> {
+    let shortcuts = app.global_shortcut();
+    HOTKEYS
+        .iter()
+        .filter(|(keys, _)| !shortcuts.is_registered(*keys))
+        .map(|(keys, _)| printed(keys))
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn fails_only_when_every_hotkey_is_taken() {
+        let mut taken: Vec<String> = HOTKEYS.iter().map(|(keys, _)| printed(keys)).collect();
+        let error = all_taken(&taken).unwrap_err();
+        assert_eq!(error.code, Code::HotkeyTaken);
+        assert_eq!(
+            error.message,
+            "Ctrl+Alt+Space, Ctrl+Alt+Right, Ctrl+Alt+Left"
+        );
+        taken.pop();
+        assert!(all_taken(&taken).is_ok());
+        assert!(all_taken(&[]).is_ok());
+    }
 }
