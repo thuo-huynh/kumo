@@ -1,0 +1,38 @@
+[
+  {
+    "id": 38586479,
+    "trackName": "Tam Thái Tử",
+    "artistName": "Jack - J97",
+    "albumName": "Tam Thái Tử",
+    "duration": 227.0,
+    "instrumental": false,
+    "hasWordSync": true,
+    "plainLyrics": "Dòng 1\nDòng 2\nDòng 3\nDòng 4\nDòng 5\nDòng 6\nDòng 7\nDòng 8",
+    "syncedLyrics": "[00:22.72] Dòng 1\n[00:26.06] Dòng 2\n[00:28.72] Dòng 3\n[00:31.36] Dòng 4\n[00:34.00] Dòng 5\n[00:36.70] Dòng 6\n[00:39.08] Dòng 7\n[00:42.04] Dòng 8",
+    "lyricsfile": "version: '1.0'\nlines:\n- text: Dòng 1\n  start_ms: 23140\n  words:\n  - text: 'Dòng '\n    start_ms: 23140\n  - text: '1'\n    start_ms: 23506\n- text: Dòng 2\n  start_ms: 25940\n  words:\n  - text: 'Dòng '\n    start_ms: 25940\n  - text: '2'\n    start_ms: 26206\n- text: Dòng 3\n  start_ms: 28640\n  words:\n  - text: 'Dòng '\n    start_ms: 28640\n  - text: '3'\n    start_ms: 29040\n- text: Dòng 4\n  start_ms: 31040\n  words:\n  - text: 'Dòng '\n    start_ms: 31040\n  - text: '4'\n    start_ms: 31374\n- text: Dòng 5\n  start_ms: 34080\n  words:\n  - text: 'Dòng '\n    start_ms: 34080\n  - text: '5'\n    start_ms: 34647\n- text: Dòng 6\n  start_ms: 36540\n  words:\n  - text: 'Dòng '\n    start_ms: 36540\n  - text: '6'\n    start_ms: 36857\n- text: Dòng 7\n  start_ms: 39310\n  words:\n  - text: 'Dòng '\n    start_ms: 39310\n  - text: '7'\n    start_ms: 39661\n- text: Dòng 8\n  start_ms: 41970\n  words:\n  - text: 'Dòng '\n    start_ms: 41970\n  - text: '8'\n    start_ms: 42153\n"
+  },
+  {
+    "id": 38412193,
+    "trackName": "TAM THÁI TỬ",
+    "artistName": "Jack - J97",
+    "albumName": "Tam Thái Tử",
+    "duration": 120.0,
+    "instrumental": false,
+    "hasWordSync": false,
+    "plainLyrics": "Dòng 1\nDòng 2\nDòng 3\nDòng 4\nDòng 5\nDòng 6\nDòng 7\nDòng 8",
+    "syncedLyrics": "[00:22.72] Dòng 1\n[00:26.06] Dòng 2\n[00:28.72] Dòng 3\n[00:31.36] Dòng 4\n[00:34.00] Dòng 5\n[00:36.70] Dòng 6\n[00:39.08] Dòng 7\n[00:42.04] Dòng 8",
+    "lyricsfile": null
+  },
+  {
+    "id": 38589158,
+    "trackName": "JACK - J97 | ANH YÊU EM (我爱你) | Album TAM THÁI TỬ - Track No.3",
+    "artistName": "Jack - J97",
+    "albumName": "ANH YÊU EM (我爱你)",
+    "duration": 194.0,
+    "instrumental": false,
+    "hasWordSync": false,
+    "plainLyrics": "Dòng 1\nDòng 2\nDòng 3\nDòng 4\nDòng 5\nDòng 6\nDòng 7\nDòng 8",
+    "syncedLyrics": "[00:14.54] Dòng 1\n[00:21.59] Dòng 2\n[00:27.84] Dòng 3\n[00:31.20] Dòng 4\n[00:34.72] Dòng 5\n[00:38.34] Dòng 6\n[00:42.08] Dòng 7\n[00:46.27] Dòng 8",
+    "lyricsfile": null
+  }
+]

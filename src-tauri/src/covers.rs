@@ -9,7 +9,9 @@ use sha1::{Digest, Sha1};
 
 use crate::error::{AppError, Code, Result};
 
-pub const SIZES: [u32; 4] = [60, 120, 226, 544];
+pub const SIZES: [u32; 5] = [60, 120, 226, 544, 1080];
+/// The one size a download's cover is kept in. Its files are named after this, so it stays.
+const KEPT: u32 = 544;
 pub const CACHE_LIMIT: u64 = 256 * 1024 * 1024;
 const MAX_IMAGE: usize = 8 * 1024 * 1024;
 /// Podcasts have covers of 3000 by 3000 pixels.
@@ -26,14 +28,11 @@ pub struct Http(pub reqwest::Client);
 impl Fetch for Http {
     async fn fetch(&self, url: &str) -> Result<Vec<u8>> {
         let network = |e: reqwest::Error| AppError::new(Code::Network, e.to_string());
-        let response = self
-            .0
-            .get(url)
-            .send()
-            .await
-            .map_err(network)?
-            .error_for_status()
-            .map_err(network)?;
+        let response = self.0.get(url).send().await.map_err(network)?;
+        if response.status().is_client_error() {
+            return Err(AppError::new(Code::NotFound, "No such cover"));
+        }
+        let response = response.error_for_status().map_err(network)?;
         Ok(response.bytes().await.map_err(network)?.to_vec())
     }
 }
@@ -81,6 +80,72 @@ pub fn sized(url: &str, size: u32) -> String {
     }
 }
 
+/// One of the pictures YouTube has of a video.
+struct Still {
+    url: String,
+    /// 4:3, with black bars above and below what is to be seen.
+    barred: bool,
+}
+
+/// The pictures of a video that fill `size` pixels in height, best first and then smaller ones.
+/// Empty when the address is not one of a video's picture. YouTube Music hands out small ones.
+fn stills(url: &str, size: u32) -> Vec<Still> {
+    let id = url::Url::parse(url).ok().and_then(|parsed| {
+        let mut path = parsed.path_segments()?;
+        let of_video = parsed.host_str()?.ends_with(".ytimg.com")
+            && matches!(path.next(), Some("vi" | "vi_webp"));
+        let id = path.next()?;
+        let plain = |b: u8| b.is_ascii_alphanumeric() || b == b'-' || b == b'_';
+        (of_video && id.len() == 11 && id.bytes().all(plain)).then(|| id.to_string())
+    });
+    let Some(id) = id else {
+        return Vec::new();
+    };
+    // By the height of the picture itself, without its bars.
+    let all = [
+        ("maxresdefault", 720, false),
+        ("hq720", 720, false),
+        ("sddefault", 360, true),
+        ("hqdefault", 270, true),
+        ("mqdefault", 180, false),
+    ];
+    let enough = all.iter().rposition(|(_, height, _)| *height >= size);
+    // Where two are as tall, the first is the better one.
+    let from = enough.map_or(0, |i| if i == 1 { 0 } else { i });
+    all[from..]
+        .iter()
+        .map(|(name, _, barred)| Still {
+            url: format!("https://i.ytimg.com/vi/{id}/{name}.jpg"),
+            barred: *barred,
+        })
+        .collect()
+}
+
+/// The picture without its bars. `None` for the grey one YouTube sends when it has none.
+fn seen(bytes: Vec<u8>, barred: bool) -> Option<Vec<u8>> {
+    let (width, height) = image::ImageReader::new(std::io::Cursor::new(&bytes))
+        .with_guessed_format()
+        .ok()?
+        .into_dimensions()
+        .ok()?;
+    if width <= 120 {
+        return None;
+    }
+    let shown = width * 9 / 16;
+    if !barred || shown >= height {
+        return Some(bytes);
+    }
+    let whole = image::load_from_memory(&bytes).ok()?;
+    let mut cut = Vec::new();
+    let jpeg = image::codecs::jpeg::JpegEncoder::new_with_quality(&mut cut, 90);
+    whole
+        .crop_imm(0, (height - shown) / 2, width, shown)
+        .to_rgb8()
+        .write_with_encoder(jpeg)
+        .ok()?;
+    Some(cut)
+}
+
 pub struct CoverCache<F> {
     dir: PathBuf,
     /// Covers of downloads, which no limit applies to.
@@ -114,15 +179,13 @@ impl<F: Fetch> CoverCache<F> {
         if !allowed(url) || !SIZES.contains(&size) {
             return Err(AppError::new(Code::InvalidInput, "Unsupported cover URL"));
         }
-        let wanted = sized(url, size);
-        let path = self.dir.join(name(&wanted));
+        let path = self.fetched(url, size);
         if let Ok(bytes) = tokio::fs::read(&path).await {
             return Ok(bytes);
         }
-        let bytes = match self.fetch.fetch(&wanted).await {
+        let bytes = match self.best(url, size).await {
             Ok(bytes) => bytes,
-            // Without a network, a download still has its cover, in the one size kept.
-            Err(e) => return tokio::fs::read(self.kept(url)).await.map_err(|_| e),
+            Err(e) => return self.on_disk(url).await.ok_or(e),
         };
         if image::guess_format(&bytes).is_err() || bytes.len() > MAX_IMAGE {
             return Err(AppError::new(Code::Parse, "Cover is not an image"));
@@ -134,6 +197,41 @@ impl<F: Fetch> CoverCache<F> {
             evict(&self.dir, self.limit);
         }
         Ok(bytes)
+    }
+
+    fn fetched(&self, url: &str, size: u32) -> PathBuf {
+        // The address of a video's picture is the same for every size.
+        let key = match stills(url, size).first() {
+            Some(still) => format!("{} {size}", still.url),
+            None => sized(url, size),
+        };
+        self.dir.join(name(&key))
+    }
+
+    /// The largest of a video's pictures that is there, or the address as it was given.
+    async fn best(&self, url: &str, size: u32) -> Result<Vec<u8>> {
+        for still in stills(url, size) {
+            match self.fetch.fetch(&still.url).await {
+                Ok(bytes) => {
+                    if let Some(picture) = seen(bytes, still.barred) {
+                        return Ok(picture);
+                    }
+                }
+                Err(e) if e.code == Code::NotFound => {}
+                Err(e) => return Err(e),
+            }
+        }
+        self.fetch.fetch(&sized(url, size)).await
+    }
+
+    /// Without a network: the cover in another size, or the one kept for a download.
+    async fn on_disk(&self, url: &str) -> Option<Vec<u8>> {
+        for size in SIZES.into_iter().rev() {
+            if let Ok(bytes) = tokio::fs::read(self.fetched(url, size)).await {
+                return Some(bytes);
+            }
+        }
+        tokio::fs::read(self.kept(url)).await.ok()
     }
 
     /// A picture made on this computer, such as one out of a music file, at the wanted size.
@@ -154,8 +252,10 @@ impl<F: Fetch> CoverCache<F> {
         let broken = |e: image::ImageError| AppError::new(Code::Parse, e.to_string());
         let mut bytes = Vec::new();
         // JPEG has no transparency, so what is see-through is dropped.
-        image::load_from_memory(&make()?)
-            .map_err(broken)?
+        let whole = image::load_from_memory(&make()?).map_err(broken)?;
+        // Never larger than it is.
+        let size = size.min(whole.width().max(whole.height()));
+        whole
             .thumbnail(size, size)
             .to_rgb8()
             .write_to(
@@ -184,7 +284,7 @@ impl<F: Fetch> CoverCache<F> {
     }
 
     fn kept(&self, url: &str) -> PathBuf {
-        self.kept.join(name(&sized(url, SIZES[3])))
+        self.kept.join(name(&sized(url, KEPT)))
     }
 
     /// Keeps a cover until `keep_only` leaves it out.
@@ -192,9 +292,9 @@ impl<F: Fetch> CoverCache<F> {
         let path = self.kept(url);
         if !path.is_file() {
             let bytes = if allowed(url) {
-                self.get(url, SIZES[3]).await?
+                self.get(url, KEPT).await?
             } else {
-                self.from_web(url, SIZES[3]).await?
+                self.from_web(url, KEPT).await?
             };
             tokio::fs::create_dir_all(&self.kept).await?;
             tokio::fs::write(path, bytes).await?;
@@ -309,6 +409,7 @@ pub(crate) mod tests {
         cache.keep(URL).await.unwrap();
         cache.fetch.0.store(true, Ordering::SeqCst);
         cache.keep_only(&[URL.to_string()].into());
+        std::fs::remove_dir_all(dir.path().join("images")).unwrap();
         assert_eq!(cache.get(URL, 60).await.unwrap(), PNG);
         cache.keep_only(&HashSet::new());
         assert!(cache.get(URL, 60).await.is_err());
@@ -343,6 +444,110 @@ pub(crate) mod tests {
         }
         let broken = "https://i.ytimg.com/broken";
         assert_eq!(cache.get(broken, 60).await.unwrap_err().code, Code::Network);
+    }
+
+    /// Has only the named pictures of a video, each in its own size, and remembers what was asked.
+    #[derive(Default)]
+    struct Video {
+        has: Vec<(&'static str, u32, u32)>,
+        offline: std::sync::atomic::AtomicBool,
+        asked: std::sync::Mutex<Vec<String>>,
+    }
+
+    impl Video {
+        fn with(has: &[(&'static str, u32, u32)]) -> Self {
+            Self {
+                has: has.to_vec(),
+                ..Self::default()
+            }
+        }
+    }
+
+    /// White between black bars, as a wide video in a 4:3 picture.
+    fn picture(width: u32, height: u32) -> Vec<u8> {
+        let bar = height.saturating_sub(width * 9 / 16) / 2;
+        let image = image::RgbImage::from_fn(width, height, |_, y| {
+            image::Rgb(if y < bar || y >= height - bar {
+                [0; 3]
+            } else {
+                [255; 3]
+            })
+        });
+        let mut bytes = std::io::Cursor::new(Vec::new());
+        image.write_to(&mut bytes, image::ImageFormat::Png).unwrap();
+        bytes.into_inner()
+    }
+
+    #[async_trait]
+    impl Fetch for Video {
+        async fn fetch(&self, url: &str) -> Result<Vec<u8>> {
+            if self.offline.load(Ordering::SeqCst) {
+                return Err(AppError::new(Code::Network, "offline"));
+            }
+            let file = url.rsplit('/').next().unwrap().to_string();
+            let found = self.has.iter().find(|(name, ..)| file.starts_with(name));
+            self.asked.lock().unwrap().push(file);
+            found
+                .map(|(_, width, height)| picture(*width, *height))
+                .ok_or_else(|| AppError::new(Code::NotFound, "404"))
+        }
+    }
+
+    const SMALL: &str =
+        "https://i.ytimg.com/vi/FNbT75NoaAI/sddefault.jpg?sqp=-oaymwEWCJADEOEB&rs=x";
+
+    async fn shown(has: &[(&'static str, u32, u32)], size: u32) -> ((u32, u32), Vec<String>) {
+        let dir = tempfile::tempdir().unwrap();
+        let cache = CoverCache::new(dir.path().join("images"), 10_000_000, Video::with(has));
+        let bytes = cache.get(SMALL, size).await.unwrap();
+        let image = image::load_from_memory(&bytes).unwrap().to_rgb8();
+        // No bar was left at the top or the bottom.
+        for y in [2, image.height() - 3] {
+            assert!(image.get_pixel(image.width() / 2, y).0[0] > 200, "a bar");
+        }
+        let asked = cache.fetch.asked.lock().unwrap().clone();
+        (image.dimensions(), asked)
+    }
+
+    #[tokio::test]
+    async fn a_videos_cover_is_the_largest_there_is() {
+        let max = ("maxresdefault", 1280, 720);
+        let (size, asked) = shown(&[max, ("mqdefault", 320, 180)], 1080).await;
+        assert_eq!((size, asked.len()), ((1280, 720), 1));
+        // A small one is enough in a list.
+        let (size, asked) = shown(&[max, ("mqdefault", 320, 180)], 60).await;
+        assert_eq!((size, asked), ((320, 180), vec!["mqdefault.jpg".into()]));
+        let (size, _) = shown(&[max, ("hqdefault", 480, 360)], 226).await;
+        assert_eq!(size, (480, 270));
+    }
+
+    #[tokio::test]
+    async fn a_missing_picture_gives_way_to_a_smaller_one_without_bars() {
+        // The grey picture is 120 by 90, whatever was asked for.
+        let grey = ("maxresdefault", 120, 90);
+        let (size, asked) = shown(&[grey, ("sddefault.jpg", 640, 480)], 544).await;
+        assert_eq!(size, (640, 360));
+        assert_eq!(asked, ["maxresdefault.jpg", "hq720.jpg", "sddefault.jpg"]);
+        // Nothing but what the Catalog gave.
+        let (size, asked) = shown(&[("sddefault.jpg?", 400, 225)], 544).await;
+        assert_eq!((size, asked.len()), ((400, 225), 6));
+    }
+
+    #[tokio::test]
+    async fn without_a_network_any_size_on_disk_will_do() {
+        let dir = tempfile::tempdir().unwrap();
+        let video = Video::with(&[("maxresdefault", 1280, 720)]);
+        let cache = CoverCache::new(dir.path().join("images"), 10_000_000, video);
+        // Kept by a version that saved what the Catalog gave, under its address.
+        let old = "https://i.ytimg.com/vi/AAAAAAAAAAA/sddefault.jpg?old";
+        std::fs::create_dir_all(dir.path().join("kept-images")).unwrap();
+        std::fs::write(dir.path().join("kept-images").join(name(old)), PNG).unwrap();
+        cache.get(SMALL, 544).await.unwrap();
+        cache.fetch.offline.store(true, Ordering::SeqCst);
+        assert!(cache.get(SMALL, 1080).await.is_ok());
+        assert_eq!(cache.get(old, 1080).await.unwrap(), PNG);
+        let other = "https://i.ytimg.com/vi/BBBBBBBBBBB/hq720.jpg";
+        assert_eq!(cache.get(other, 544).await.unwrap_err().code, Code::Network);
     }
 
     #[test]

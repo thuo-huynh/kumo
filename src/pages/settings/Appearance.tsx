@@ -103,6 +103,15 @@ export function Appearance() {
             onChange={(glow) => save({ glow })}
           />
         </Row>
+        <Row title={t("settings.glowMotion")}>
+          <Segmented
+            label={t("settings.glowMotion")}
+            value={s.glowMotion}
+            disabled={s.glow === "off"}
+            options={pick(["clouds", "lava", "still"] as const, (x) => t(`glowMotion.${x}`))}
+            onChange={(glowMotion) => save({ glowMotion })}
+          />
+        </Row>
         <Row title={t("settings.corners")}>
           <Segmented
             label={t("settings.corners")}

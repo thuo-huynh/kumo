@@ -1,6 +1,6 @@
 /** A cover's colours, spread out behind text that has to stay readable on them. */
 import { blend, contrast, READABLE } from "./color";
-import { secondaryText, type Glow, type Theme } from "./theme";
+import { primaryText, secondaryText, type Glow, type Theme } from "./theme";
 
 const CELLS = 4;
 /** Pixels of the cover looked at for each, on a side. */
@@ -9,7 +9,7 @@ const hex = (rgb: number[]) => `#${rgb.map((c) => c.toString(16).padStart(2, "0"
 
 /** The colour, darker or paler until both texts of the Theme read on it, with a little of the background in it. */
 export function calm(color: string, theme: Pick<Theme, "base" | "keys">, glow: Glow): string {
-  const texts = [theme.keys.text, secondaryText(theme, glow)];
+  const texts = [primaryText(theme, glow), secondaryText(theme, glow)];
   const away = theme.base === "dark" ? "#000000" : "#ffffff";
   for (let share = 0.88; share > 0; share -= 0.04) {
     const next = blend(blend(color, share, away), 0.88, theme.keys.background);

@@ -46,6 +46,9 @@ fn body(track: &Track, stored: &StoredLyrics) -> Result<Value> {
     if lines.is_empty() {
         return Err(invalid("There are no synced lyrics to publish"));
     }
+    if stored.credit.is_some() {
+        return Err(invalid("These lyrics belong to somebody else"));
+    }
     let artist = track.artists.join(", ");
     if track.title.is_empty() || artist.is_empty() || !(1..=3600).contains(&track.duration_sec) {
         return Err(invalid(
@@ -140,5 +143,10 @@ mod tests {
         assert_eq!(sent["plainLyrics"], "one\ntwo");
         assert_eq!(sent["albumName"], sent["trackName"]);
         assert!(body(&track("a", "Ai"), &StoredLyrics::default()).is_err());
+        let theirs = StoredLyrics {
+            credit: Some("Musixmatch".into()),
+            ..stored
+        };
+        assert!(body(&track("a", "Ai"), &theirs).is_err());
     }
 }

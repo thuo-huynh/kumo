@@ -145,3 +145,29 @@ Chưa đo: cần Windows, bản release. Đo như phần đầu file, theme Volt
 - [ ] Bốn mức âm lượng với engine Native: đổi khi đang phát, Very loud không rè.
 - [ ] Cỡ giao diện 80% và 150%: không mất nút, không cắt chữ.
 - [ ] Đi hết app chỉ bằng bàn phím.
+
+## Ánh màu nền chuyển động (#189)
+
+Đo ngày 24/12/2026 trên Windows, bản release của commit a291ffe (dòng WebGL: 210c0f2), theme và ánh nền mặc định, Trang chủ, cửa sổ 1440×900, vẽ khoảng 130 hình một giây. Cộng mọi tiến trình của Kumo, mỗi ô đo một lần khoảng 30 giây, CPU theo % một nhân.
+
+| Kiểu | Đang phát | 5 giây sau khi pause | Đang phát, thu nhỏ |
+| --- | --- | --- | --- |
+| Mây mềm | CPU 34,9%, GPU 13,5% | CPU 0,3%, GPU gần 0 | CPU 2,1%, GPU gần 0 |
+| Giọt lava, tính bằng JavaScript | CPU 55,2%, GPU 11,1% | CPU 0,1%, GPU gần 0 | CPU 2,8%, GPU gần 0 |
+| Giọt lava, WebGL | CPU 48,9%, GPU 6,8% | CPU 0,4%, GPU gần 0 | CPU 2,6%, GPU gần 0 |
+| Đứng yên | CPU 30,4%, GPU 3,6% | CPU 0,1%, GPU gần 0 | CPU 2,5%, GPU gần 0 |
+
+Trong lần đo của bản WebGL, khi đang phát: Mây mềm 34,2%, Đứng yên 27,3%. Hai lần đo chênh nhau vài phần trăm là dao động.
+
+- Giọt lava nặng hơn hẳn nên được chuyển sang WebGL. CPU giảm từ 55% xuống 49%, vẫn hơn Mây mềm khoảng 15%: phần còn lại là việc vẽ lại canvas mỗi khung.
+- Phần lớn CPU đến từ thanh tua gợn sóng và viền sáng, không phải ánh nền. Cái nào còn chạy thì cả cửa sổ vẫn được ghép lại khoảng 130 lần một giây. Bản 0.1.0 cũng vậy.
+
+| Đứng yên, đang phát | CPU | GPU |
+| --- | --- | --- |
+| Thanh sóng và viền sáng | 27,3% | 3,5% |
+| Tắt viền sáng | 25,4% | 2,0% |
+| Tắt viền sáng, thanh tua thẳng | 3,8% | 0,1% |
+
+- So từng khung hình khi đổi cỡ cửa sổ và khi mở, đóng Now Playing 3 lần: không khung nào chớp hay trống. Mây mềm khựng một lần 113 ms khi đổi cỡ và một lần 99 ms khi mở, đóng Now Playing; Giọt lava lâu nhất 24 ms.
+- [ ] Đổi Windows giữa nền sáng và tối khi chọn Theo Windows: màu đổi theo.
+- [x] Mở, đóng Visualizer và Mini player 3 lần với Giọt lava: không nháy, không trống nền.
