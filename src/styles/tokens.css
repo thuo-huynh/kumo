@@ -32,6 +32,7 @@
   --k-accent-buffered-rgba: color-mix(in srgb, #DDFF47 25%, transparent);
   --k-accent-header-wash: color-mix(in srgb, #DDFF47 10%, transparent);
   --k-accent-line: #DDFF47;
+  --k-accent-menu: #DDFF47;
   --k-status-error: #FF5C5C;
   --k-status-warning: #FFB547;
   --k-status-success: #7CE0A6;
@@ -345,6 +346,7 @@
   --k-accent-buffered-rgba: color-mix(in srgb, #4F6300 25%, transparent);
   --k-accent-header-wash: color-mix(in srgb, #4F6300 10%, transparent);
   --k-accent-line: #688300;
+  --k-accent-menu: #4F6300;
   --k-status-error: #B42A18;
   --k-status-warning: #B5730A;
   --k-status-success: #1E8A55;

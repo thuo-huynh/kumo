@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { DEFAULT_SETTINGS, type Settings } from "./api";
 import { blend, contrast } from "./color";
-import { findTheme, fitAccent, lineAccent, migrateSettings, primaryText, secondaryText, textBackgrounds, themeVariables, validTheme, washShare, type Glow } from "./theme";
+import { findTheme, fitAccent, lineAccent, menuAccent, menuBackgrounds, migrateSettings, primaryText, secondaryText, textBackgrounds, themeVariables, validTheme, washShare, type Glow } from "./theme";
 import { DEFAULT_THEME, PRESETS } from "./themes";
 
 const old = (more: object): Settings => ({ ...DEFAULT_SETTINGS, ...more }) as Settings;
@@ -26,6 +26,21 @@ describe("contrast of the Themes", () => {
       expect(contrast(shown["--k-accent-base"], background)).toBeGreaterThanOrEqual(4.5);
     }
     expect(contrast(shown["--k-accent-on-accent"], shown["--k-accent-base"])).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it.each(cases)("%s with glow %s reads in the list of a dropdown", (id, glow) => {
+    const theme = PRESETS[id];
+    const shown = themeVariables(theme, glow);
+    expect(shown["--k-overlay-hover"]).toContain(" 8%");
+    const [list, pointed] = menuBackgrounds(theme, glow);
+    expect(list).toBe(theme.keys.surface);
+    expect(pointed).toBe(blend(shown["--k-fg-primary"], 0.08, theme.keys.surface));
+    for (const background of [list, pointed]) {
+      expect(contrast(shown["--k-fg-primary"], background)).toBeGreaterThanOrEqual(4.5);
+      expect(contrast(shown["--k-fg-secondary"], background)).toBeGreaterThanOrEqual(4.5);
+      for (const accent of [shown["--k-accent-menu"], menuAccent("#ffd84d", theme, glow), menuAccent("#101010", theme, glow)])
+        expect(contrast(accent, background)).toBeGreaterThanOrEqual(4.5);
+    }
   });
 
   /** Share of a glow at its strongest, with the 8% that overlapping blobs can add. */

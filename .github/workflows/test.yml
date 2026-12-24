@@ -57,3 +57,38 @@ jobs:
       - run: mkdir ../dist
       - run: cargo clippy --locked --all-targets -- -D warnings
       - run: cargo test --locked --no-fail-fast
+
+  installer:
+    name: Installer (Windows)
+    runs-on: windows-latest
+    timeout-minutes: 20
+    env:
+      RUSTUP_TOOLCHAIN: 1.97.0
+    defaults:
+      run:
+        working-directory: src-tauri/installer/ui
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install 1.97.0 --profile minimal --component clippy,rustfmt --target i686-pc-windows-msvc --no-self-update
+      - run: cargo fmt --check
+      - run: cargo clippy --locked --all-targets --target i686-pc-windows-msvc -- -D warnings
+      - run: cargo test --locked --target i686-pc-windows-msvc
+      - run: cargo build --release --locked --target i686-pc-windows-msvc
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+        working-directory: .
+      # The script of the installer with a pretend Kumo, long before release.yml has the real one.
+      - run: tools\try-installer.ps1
+        shell: powershell
+        working-directory: .
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: installer-pictures
+          path: installer-pictures
+          retention-days: 7

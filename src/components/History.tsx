@@ -4,9 +4,11 @@ import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
 import LockIcon from "../assets/icons/lock.svg?react";
 import { dataApi, HISTORY_CHANGED } from "../lib/data";
+import { dateOf, writeDay } from "../lib/days";
 import { useFail } from "../lib/useFail";
 import { toast } from "../stores/ui";
-import { Confirm, input, Row, smallButton, SwitchRow } from "./ui";
+import { DateField } from "./DateField";
+import { Confirm, Row, smallButton, SwitchRow } from "./ui";
 
 export function usePrivateSession() {
   const client = useQueryClient();
@@ -37,12 +39,6 @@ export function PrivateBadge() {
       {t("history.privateBadge")}
     </button>
   );
-}
-
-/** Local midnight of a `yyyy-mm-dd` date input, `days` later. */
-function midnight(date: string, days = 0) {
-  const [year, month, day] = date.split("-").map(Number);
-  return new Date(year, month - 1, day + days).getTime();
 }
 
 export function ImportHistory() {
@@ -80,7 +76,7 @@ export function PrivateSwitch() {
 
 /** Deleting all of the history or some days of it, asked about first. */
 export function ClearHistory() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
   const [asking, setAsking] = useState<"all" | "range" | null>(null);
@@ -88,33 +84,28 @@ export function ClearHistory() {
   const clear = async () => {
     try {
       const all = asking === "all";
-      await dataApi.clearHistory(all ? null : midnight(from), all ? null : midnight(to, 1));
+      await dataApi.clearHistory(all ? null : dateOf(from).getTime(), all ? null : dateOf(to, 1).getTime());
       window.dispatchEvent(new Event(HISTORY_CHANGED));
       toast(t("history.deleted"));
     } catch (error) {
       fail(error);
     }
   };
-  const date = (label: string, value: string, change: (v: string) => void) => (
-    <label className="flex items-center gap-2 text-[13px] text-fg-secondary">
-      {label}
-      <input
-        type="date"
-        value={value}
-        onChange={(e) => change(e.target.value)}
-        className={`${input} !px-3.5 text-[13px] text-fg-primary`}
-      />
-    </label>
-  );
+  const backwards = !!from && !!to && from > to;
   return (
     <>
       <Row title={t("history.deleteSome")}>
-        <div className="flex flex-wrap items-center gap-2.5">
-          {date(t("history.from"), from, setFrom)}
-          {date(t("history.to"), to, setTo)}
-          <button type="button" className={smallButton} disabled={!from || !to || from > to} onClick={() => setAsking("range")}>
+        <div className="flex flex-wrap items-start gap-2.5">
+          <DateField label={t("history.from")} value={from} onChange={setFrom} />
+          <DateField label={t("history.to")} value={to} onChange={setTo} />
+          <button type="button" className={`${smallButton} !h-10`} disabled={!from || !to || backwards} onClick={() => setAsking("range")}>
             {t("history.deleteRange")}
           </button>
+          {backwards && (
+            <p role="alert" className="w-full text-[12px] text-status-error">
+              {t("calendar.backwards")}
+            </p>
+          )}
         </div>
       </Row>
       <Row title={t("history.deleteTitle")}>
@@ -124,7 +115,7 @@ export function ClearHistory() {
       </Row>
       <Confirm
         open={asking !== null}
-        title={asking === "range" ? t("history.confirmRange", { from, to }) : t("history.confirmAll")}
+        title={asking === "range" ? t("history.confirmRange", { from: writeDay(from, i18n.language), to: writeDay(to, i18n.language) }) : t("history.confirmAll")}
         body={t("library.deleteBody")}
         action={t("library.delete")}
         onClose={() => setAsking(null)}

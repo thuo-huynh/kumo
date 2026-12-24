@@ -1,6 +1,7 @@
 node_modules/
 dist/
 src-tauri/target/
+src-tauri/installer/ui/target/
 src-tauri/gen/
 *.log
 .DS_Store
@@ -8,3 +9,4 @@ Thumbs.db
 .idea/
 .vscode/*
 !.vscode/extensions.json
+installer-pictures/
