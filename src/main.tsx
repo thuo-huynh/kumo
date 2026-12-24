@@ -8,6 +8,7 @@ import { loadHeard } from "./lib/shows";
 import { followLibrary } from "./lib/queries";
 import "./lib/i18n";
 import "./styles/index.css";
+import pickerScrollbar from "./styles/picker-scrollbar.css?raw";
 import { createRouter, Providers } from "./App";
 import { connectNotifications, connectTaskbar, connectTaskbarButtons, connectTray } from "./player/media";
 import { connectCast } from "./player/cast";
@@ -21,6 +22,9 @@ import { connectSystemControls } from "./player/systemControls";
 import { output, usePlayer, useProgress } from "./player/store";
 import { TitleBar } from "./components/TitleBar";
 import { loadSettings } from "./stores/settings";
+
+// As it is written: Lightning CSS does not know these selectors, and drops them from a build.
+document.head.append(Object.assign(document.createElement("style"), { textContent: pickerScrollbar }));
 
 const queryClient = new QueryClient({
   defaultOptions: { queries: { staleTime: 5 * 60 * 1000, refetchOnWindowFocus: false, retry: 1 } },

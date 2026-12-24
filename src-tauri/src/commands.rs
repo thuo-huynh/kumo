@@ -343,6 +343,12 @@ fn settings_get(state: State<AppState>) -> Settings {
     state.settings.get()
 }
 
+/// Leaves the colours showing where the next installer finds them.
+#[tauri::command]
+fn installer_look_set(state: State<AppState>, look: crate::installer_look::Look) -> Result<()> {
+    look.keep(&state.data_dir)
+}
+
 #[tauri::command]
 fn settings_set(app: AppHandle, state: State<AppState>, settings: Settings) -> Result<()> {
     let upstream = match settings.proxy.as_str() {
@@ -743,6 +749,7 @@ pub fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static 
         library_followed_artists_list,
         settings_get,
         settings_set,
+        installer_look_set,
         hotkeys_taken,
         update_check,
         update_install,

@@ -12,7 +12,7 @@ This product includes software developed by shadesofdeath.
 
 Giấy phép đầy đủ: [LICENSES/ShadeTube-BSD-4-Clause.txt](LICENSES/ShadeTube-BSD-4-Clause.txt).
 
-Fonts Bricolage Grotesque và JetBrains Mono: SIL Open Font License 1.1 (xem `assets/fonts/OFL.txt`, trong bản cài là `LICENSES/Fonts-OFL-1.1.txt`).
+Fonts Bricolage Grotesque và JetBrains Mono: SIL Open Font License 1.1 (xem `assets/fonts/OFL.txt`, trong bản cài là `LICENSES/Fonts-OFL-1.1.txt`). Bộ cài mang bản rút gọn của hai phông này, đổi tên thành Kumo Setup.
 
 Engine audio native (ADR-0006):
 

@@ -5,11 +5,14 @@ import { create } from "zustand";
 import { api, DEFAULT_SETTINGS, toApiError, type Settings } from "../lib/api";
 import { HEX } from "../lib/color";
 import i18n from "../lib/i18n";
+import { keepInstallerLook } from "../lib/installerLook";
 import {
   accentVariables,
   applyVariables,
   findTheme,
-  fitAccent, lineAccent,
+  fitAccent,
+  lineAccent,
+  menuAccent,
   migrateSettings,
   shapeVariables,
   themeVariables,
@@ -60,7 +63,11 @@ function paint(settings: Settings) {
   applyVariables({
     ...themeVariables(theme, settings.glow),
     ...shapeVariables(settings),
-    ...(accent && { ...accentVariables(accent), "--k-accent-line": lineAccent(accent, theme, settings.glow) }),
+    ...(accent && {
+      ...accentVariables(accent),
+      "--k-accent-line": lineAccent(accent, theme, settings.glow),
+      "--k-accent-menu": menuAccent(accent, theme, settings.glow),
+    }),
   });
   // index.html painted the background before the stylesheet was there.
   document.documentElement.style.background = "";
@@ -73,6 +80,7 @@ function paint(settings: Settings) {
     "kumo-paint",
     JSON.stringify({ mode: settings.theme, dark: background("dark"), light: background("light") }),
   );
+  keepInstallerLook(settings, own);
 }
 
 export const useShown = create(() => ({ accent: "" }));

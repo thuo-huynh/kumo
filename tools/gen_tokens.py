@@ -46,6 +46,8 @@ def override(background, surface, text, muted, accent, on_accent, glow1, glow2, 
         "accent": {
             "base": accent,
             "line": line,
+            # readable as text on the pointed-at row of a menu, see menuAccent in theme.ts
+            "menu": accent,
             "onAccent": on_accent,
             "hover": mix(accent, 88, "white"),
             "pressed": mix(accent, 88, "black"),

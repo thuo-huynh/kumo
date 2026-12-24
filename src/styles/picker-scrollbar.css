@@ -1,0 +1,15 @@
+/* Kumo's scrollbar in the lists of the dropdowns, as index.css has it everywhere else. */
+::picker(select)::-webkit-scrollbar {
+  width: 10px;
+}
+::picker(select)::-webkit-scrollbar-track {
+  background: transparent;
+}
+::picker(select)::-webkit-scrollbar-thumb {
+  border: 3px solid transparent;
+  border-radius: 5px;
+  background: var(--k-hairline-default) content-box;
+}
+::picker(select)::-webkit-scrollbar-thumb:hover {
+  background: var(--k-fg-tertiary) content-box;
+}

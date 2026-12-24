@@ -82,8 +82,8 @@ describe("Listening history", () => {
 
     const range = await button("Delete these days");
     expect(range).toBeDisabled();
-    fireEvent.change(screen.getByLabelText("From"), { target: { value: "2026-03-01" } });
-    fireEvent.change(screen.getByLabelText("To"), { target: { value: "2026-03-02" } });
+    fireEvent.change(screen.getByLabelText("From"), { target: { value: "03/01/2026" } });
+    fireEvent.change(screen.getByLabelText("To"), { target: { value: "3/2/2026" } });
     fireEvent.click(range);
     fireEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Delete" }));
     // Whole local days, the last one included.
@@ -93,6 +93,77 @@ describe("Listening history", () => {
         to: new Date(2026, 2, 3).getTime(),
       }),
     );
+  });
+});
+
+describe("Choosing a day of the history", () => {
+  const field = (name: string) => screen.getByLabelText<HTMLInputElement>(name);
+  const type = (name: string, value: string) => {
+    fireEvent.change(field(name), { target: { value } });
+    fireEvent.blur(field(name));
+  };
+  /** The day the keyboard is on. */
+  const at = () => document.activeElement?.getAttribute("aria-label");
+
+  it("goes through the calendar by keyboard and deletes a single day", async () => {
+    open("/settings/data");
+    const range = await button("Delete these days");
+    type("From", "02/27/2028");
+    fireEvent.click(await button("Open calendar: From"));
+    const grid = await screen.findByRole("grid", { name: "February 2028" });
+    expect(within(grid).getAllByRole("columnheader")[0]).toHaveAttribute("abbr", "Sunday");
+    expect(within(grid).getByRole("gridcell", { selected: true })).toHaveTextContent("27");
+    expect(at()).toBe("Sunday, February 27, 2028");
+    const press = (key: string, more = {}) => fireEvent.keyDown(document.activeElement!, { key, ...more });
+    press("ArrowRight");
+    press("ArrowRight");
+    expect(at()).toBe("Tuesday, February 29, 2028");
+    press("PageDown", { shiftKey: true });
+    expect(at()).toBe("Wednesday, February 28, 2029");
+    press("PageUp", { shiftKey: true });
+    press("ArrowDown");
+    expect(at()).toBe("Monday, March 6, 2028");
+    press("End");
+    press("Home");
+    expect(at()).toBe("Sunday, March 5, 2028");
+    fireEvent.click(document.activeElement!);
+    expect(field("From")).toHaveValue("03/05/2028");
+    expect(screen.queryByRole("grid")).toBeNull();
+
+    type("To", "2028-03-05");
+    expect(field("To")).toHaveValue("03/05/2028");
+    fireEvent.click(range);
+    const asked = await screen.findByRole("alertdialog");
+    expect(asked).toHaveTextContent("Delete the history from 03/05/2028 to 03/05/2028?");
+    fireEvent.click(within(asked).getByRole("button", { name: "Delete" }));
+    await vi.waitFor(() => expect(called("history_clear")).toEqual([{ from: new Date(2028, 2, 5).getTime(), to: new Date(2028, 2, 6).getTime() }]));
+  });
+
+  it("says what is wrong with a day and keeps the button off", async () => {
+    open("/settings/data");
+    const range = await button("Delete these days");
+    type("To", "03/01/2026");
+    type("From", "02/30/2026");
+    expect(screen.getByRole("alert")).toHaveTextContent("There is no such day");
+    expect(field("From")).toBeInvalid();
+    expect(range).toBeDisabled();
+    type("From", "03/02/2026");
+    expect(screen.getByRole("alert")).toHaveTextContent("The first day is after the last one.");
+    expect(range).toBeDisabled();
+    type("From", "03/01/2026");
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(range).toBeEnabled();
+  });
+
+  it("starts the week on Monday and writes the day first in Vietnamese", async () => {
+    await i18n.changeLanguage("vi");
+    open("/settings/data");
+    await button("Xoá các ngày này");
+    type("Từ ngày", "24/12/2026");
+    fireEvent.click(await button("Mở lịch: Từ ngày"));
+    const grid = await screen.findByRole("grid", { name: /tháng 12/i });
+    expect(within(grid).getAllByRole("columnheader")[0]).toHaveAttribute("abbr", "Thứ Hai");
+    expect(at()).toMatch(/Thứ Năm.*24 tháng 12, 2026/);
   });
 });
 

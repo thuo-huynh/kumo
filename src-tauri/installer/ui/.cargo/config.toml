@@ -1,0 +1,3 @@
+# The plugin runs before anything is installed, so it brings its C runtime along.
+[target.i686-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]
