@@ -416,7 +416,7 @@ async fn notify_track(
 #[cfg(windows)]
 async fn toast_cover(state: &AppState, url: &str) -> Result<std::path::PathBuf> {
     // Only the sizes in `SIZES` are served.
-    let bytes = crate::playback::cover(&state, url, crate::covers::SIZES[2]).await?;
+    let bytes = crate::playback::cover(state, url, crate::covers::SIZES[2]).await?;
     let path = state.data_dir.join("cache").join("toast.png");
     image::load_from_memory(&bytes)
         .and_then(|image| image.save(&path))

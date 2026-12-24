@@ -681,9 +681,13 @@ mod tests {
         }
 
         fn file(&self, name: &str) -> LocalFile {
-            let path = text(&self.music().join(name));
+            // As paths: Windows takes both kinds of slash.
+            let path = self.music().join(name);
             let files = self.library.local_files().unwrap();
-            files.into_iter().find(|f| f.path == path).unwrap()
+            files
+                .into_iter()
+                .find(|f| Path::new(&f.path) == path)
+                .unwrap()
         }
     }
 
