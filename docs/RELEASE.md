@@ -14,7 +14,7 @@ Bộ cài dùng mẫu riêng `src-tauri/installer/installer.nsi`, chép từ tau
 
 1. Xem bản tauri-bundler mà CLI mới dùng, rồi so `installer.nsi` và `includes/` ở `crates/tauri-bundler/src/bundle/windows/nsis/` giữa bản cũ và bản mới.
 2. Đưa những sửa đổi về chép file, registry, WebView2, lối tắt, cờ dòng lệnh và biến `{{…}}` vào mẫu của Kumo. Phần trang của MUI2 bỏ qua.
-3. Sửa số phiên bản ở đầu mẫu và ở mục này, rồi cài thử, cập nhật thử và gỡ thử.
+3. Sửa số phiên bản ở đầu mẫu và ở mục này, rồi mở pull request: GitHub chạy `tools/try-installer.ps1` để cài, cập nhật và gỡ một Kumo giả. Ảnh các màn nằm trong artifact `installer-pictures`.
 
 ## Làm một lần: tạo khoá ký
 

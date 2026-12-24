@@ -26,9 +26,10 @@ Chọn cách 2: `src-tauri/installer/ui` (`kumo_ui.dll`, 32-bit). NSIS vẫn là
 
 ## Hệ quả
 
-- Bộ cài lớn thêm khoảng 0,9 MB (đo bằng bản build thử), vì plugin nằm trong cả bộ cài lẫn trình gỡ cài đặt.
+- Bộ cài lớn thêm khoảng 0,3 MB: bộ cài với một chương trình giả nặng 516 KB trên Windows, mẫu cũ của Tauri khoảng 290 KB. Plugin nằm trong cả bộ cài lẫn trình gỡ cài đặt.
 - Build trên Windows cần thêm target `i686-pc-windows-msvc`.
 - Mẫu `.nsi` là của Kumo, nên nâng Tauri phải so lại (docs/RELEASE.md). Phần Kumo không dùng đã bỏ khỏi mẫu; nếu cấu hình bật lại (deep link, liên kết file, chương trình kèm theo) thì build dừng.
+- Mỗi pull request cài, cập nhật và gỡ một Kumo giả trên Windows của GitHub (`tools/try-installer.ps1`), và chụp lại các màn.
 - Plugin chưa ký mã, giống chính bộ cài.
 
 ## Cần kiểm trên Windows
