@@ -216,6 +216,41 @@ describe("Blend", () => {
     expect(await screen.findByText("Song m")).toBeInTheDocument();
   });
 
+  it("is made from a friend's file", async () => {
+    replies.blend_import = { score: 78, names: ["you", "Bo"], tracks: [track("m"), track("n")], sides: ["both", "second"], shared: ["Artist"] };
+    open("/blend");
+    fireEvent.click(await button("Open a friend's file"));
+    expect(await screen.findByRole("heading", { name: "you and Bo" })).toBeInTheDocument();
+    expect(called("blend_import")).toEqual([{ name: "you" }]);
+    expect(screen.getByText("78%")).toBeInTheDocument();
+    const [both, theirs] = await screen.findAllByTestId("track-row");
+    expect(within(both).getByText("Both")).toBeInTheDocument();
+    expect(within(theirs).getByText("Bo")).toBeInTheDocument();
+    const shared = screen.getByRole("region", { name: "You both listen to" });
+    expect(within(shared).getByRole("link", { name: /Artist/ })).toHaveAttribute("href", "/artist/UC1");
+  });
+
+  it("says when the file is not a taste file, and keeps the Blend there is", async () => {
+    replies.blend_import = { code: "parse", message: "no" };
+    useBlend.setState({ result: blend });
+    open("/blend");
+    fireEvent.click(await button("Open another friend's file"));
+    expect(await screen.findByText("This is not a taste file from Kumo.")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "An and Bo" })).toBeInTheDocument();
+  });
+
+  it("saves this side's taste to a file under a name", async () => {
+    replies.blend_export = "C:\\Downloads\\kumo-taste.json";
+    open("/blend");
+    fireEvent.click(await button("Save my taste file"));
+    const save = await button("Save file");
+    expect(save).toBeDisabled();
+    fireEvent.change(screen.getByRole("textbox", { name: "The name your friend sees" }), { target: { value: " An " } });
+    fireEvent.click(save);
+    expect(await screen.findByText(/kumo-taste\.json\. Send this file/)).toBeInTheDocument();
+    expect(called("blend_export")).toEqual([{ name: "An" }]);
+  });
+
   it("can still be saved after the room is left", async () => {
     replies.smart_lists_save = { id: "p9", name: "x", isLiked: false, trackCount: 1 };
     useBlend.setState({ result: blend });

@@ -127,12 +127,15 @@ let dragged = -1;
 export function TrackList({
   tracks,
   album,
+  from,
   onMove,
   onRemove,
 }: {
   tracks: Track[];
   /** On an Album's own page, its artists: no covers, and no artists where they are the same. */
   album?: string[];
+  /** On a Blend, whose taste each Track is from. */
+  from?: string[];
   onMove?: (from: number, to: number) => void;
   onRemove?: (track: Track) => void;
 }) {
@@ -144,7 +147,7 @@ export function TrackList({
   const [target, setTarget] = useState(-1);
   if (!tracks.length) return null;
   const height = album ? (compact ? 40 : 48) : compact ? 44 : 56;
-  const cols = `track-cols px-3 ${album ? "" : "has-extra"}`;
+  const cols = `track-cols px-3 ${album ? "" : from ? "has-extra has-from" : "has-extra"}`;
   const buttons = 2 + (onMove ? 2 : 0) + (onRemove ? 1 : 0);
   return (
     <div className="track-list -mx-3" style={{ "--actions": `${buttons * 36 + 64}px` } as React.CSSProperties}>
@@ -153,6 +156,7 @@ export function TrackList({
           <span className={caps}>#</span>
           <span className={caps}>{t("list.title")}</span>
           {!album && <span className={`track-extra ${caps}`}>{t("list.album")}</span>}
+          {from && <span className={`track-from ${caps}`}>{t("list.from")}</span>}
           <span className={`pr-9 text-right ${caps}`}>{t("list.duration")}</span>
         </div>
       </div>
@@ -237,6 +241,7 @@ export function TrackList({
                     )}
                   </div>
                 )}
+                {from && <div className="track-from truncate font-mono text-[12px] text-fg-secondary">{from[index]}</div>}
                 {/* Clicks on row controls must not also start playback. */}
                 <div className="flex items-center justify-end" onClick={(e) => e.stopPropagation()}>
                   {onMove && (

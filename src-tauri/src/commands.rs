@@ -839,6 +839,8 @@ pub fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static 
         crate::data_commands::searches_add,
         crate::data_commands::searches_forget,
         crate::data_commands::stats_export,
+        crate::data_commands::blend_export,
+        crate::data_commands::blend_import,
         crate::data_commands::history_import,
         crate::data_commands::history_private_get,
         crate::data_commands::history_private_set,

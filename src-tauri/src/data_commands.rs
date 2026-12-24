@@ -6,6 +6,7 @@ use tauri::{Emitter, Manager, State};
 use tauri_plugin_dialog::DialogExt;
 
 use crate::analysis::{self, TrackTone};
+use crate::blend::{self, Blend, Summary};
 use crate::engine::media::Cancel;
 
 use crate::error::{AppError, Code, Result};
@@ -116,14 +117,63 @@ pub fn stats_export(
 ) -> Result<String> {
     let text = crate::export::history_csv(&state.library.listens(from, to)?, &chrono::Local);
     let stamp = chrono::Local::now().format("%Y%m%d-%H%M%S");
+    save_download(&app, &format!("kumo-history-{stamp}.csv"), text)
+}
+
+fn save_download(app: &tauri::AppHandle, name: &str, text: String) -> Result<String> {
     let dir = app
         .path()
         .download_dir()
         .map_err(|e| AppError::new(Code::Internal, e.to_string()))?;
     std::fs::create_dir_all(&dir)?;
-    let path = dir.join(format!("kumo-history-{stamp}.csv"));
+    let path = dir.join(name);
     std::fs::write(&path, text)?;
     Ok(path.to_string_lossy().into_owned())
+}
+
+/// This side of a Blend. It stays in Rust: the WebView never holds it.
+pub(crate) fn taste(state: &AppState) -> Result<Summary> {
+    let filter = Filter {
+        blocks: state.library.blocks()?,
+        skip_explicit: state.settings.get().skip_explicit,
+    };
+    blend::summarize(&state.library, &filter)
+}
+
+/// Writes the taste summary for a friend to blend with, and says where.
+#[tauri::command]
+pub fn blend_export(app: tauri::AppHandle, state: State<AppState>, name: String) -> Result<String> {
+    let text = blend::to_file(&name, taste(&state)?)?;
+    let stamp = chrono::Local::now().format("%Y%m%d-%H%M%S");
+    save_download(&app, &format!("kumo-taste-{stamp}.json"), text)
+}
+
+/// Blends with the taste file the user picks; `None` when they changed their mind.
+/// `name` is what this side is called on the Blend.
+#[tauri::command]
+pub async fn blend_import(app: tauri::AppHandle, name: String) -> Result<Option<Blend>> {
+    let (send, receive) = tokio::sync::oneshot::channel();
+    app.dialog()
+        .file()
+        .add_filter("Kumo", &["json"])
+        .pick_file(move |file| {
+            let _ = send.send(file);
+        });
+    let Some(path) = receive
+        .await
+        .ok()
+        .flatten()
+        .and_then(|f| f.into_path().ok())
+    else {
+        return Ok(None);
+    };
+    tauri::async_runtime::spawn_blocking(move || {
+        let (friend, theirs) = blend::from_file(std::fs::File::open(path)?)?;
+        let ours = taste(&app.state::<AppState>())?;
+        Ok(Some(blend::blend([name, friend], &ours, &theirs)))
+    })
+    .await
+    .map_err(|e| AppError::new(Code::Internal, e.to_string()))?
 }
 
 #[tauri::command]
