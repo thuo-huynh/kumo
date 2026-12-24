@@ -23,6 +23,7 @@ pub mod headphones;
 pub mod history;
 pub mod import;
 mod import_commands;
+pub mod installer_look;
 pub mod jam;
 pub mod lastfm;
 pub mod library;

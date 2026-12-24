@@ -1,6 +1,7 @@
 /** The only door to the Rust side. Components never call `invoke` themselves. */
 import { convertFileSrc, invoke, isTauri } from "@tauri-apps/api/core";
 import type { HomeLayout } from "./home";
+import type { InstallerLook } from "./installerLook";
 import type { Corners, Glow, GlowMotion, OwnTheme } from "./theme";
 
 export interface Track {
@@ -526,6 +527,7 @@ export const api = {
   toggleFollowedArtist: (artist: ArtistSummary) => call<boolean>("library_followed_artist_toggle", { artist }),
   settings: () => call<Settings>("settings_get"),
   saveSettings: (settings: Settings) => call<void>("settings_set", { settings }),
+  saveInstallerLook: (look: InstallerLook) => call<void>("installer_look_set", { look }),
   lyrics: (track: Track) => call<Lyrics>("lyrics_get", { track }),
   lyricsCandidates: (track: Track) => call<LyricsCandidate[]>("lyrics_candidates", { track }),
   publishLyrics: (track: Track) => call<void>("lyrics_publish", { track }),

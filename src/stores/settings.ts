@@ -5,6 +5,7 @@ import { create } from "zustand";
 import { api, DEFAULT_SETTINGS, toApiError, type Settings } from "../lib/api";
 import { HEX } from "../lib/color";
 import i18n from "../lib/i18n";
+import { keepInstallerLook } from "../lib/installerLook";
 import {
   accentVariables,
   applyVariables,
@@ -79,6 +80,7 @@ function paint(settings: Settings) {
     "kumo-paint",
     JSON.stringify({ mode: settings.theme, dark: background("dark"), light: background("light") }),
   );
+  keepInstallerLook(settings, own);
 }
 
 export const useShown = create(() => ({ accent: "" }));
