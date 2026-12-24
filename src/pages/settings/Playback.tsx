@@ -55,6 +55,12 @@ export function Playback() {
             ))}
           </select>
         </Row>
+        <SwitchRow
+          label={t("lyrics.fit")}
+          hint={t("lyrics.fitAbout")}
+          checked={!s.lyricsFitOff}
+          onChange={(on) => save({ lyricsFitOff: !on })}
+        />
         <Toggle name="romanizeLyrics" label={t("settings.romanize")} />
       </Section>
       <Section title={t("settings.windows")}>

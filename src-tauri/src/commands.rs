@@ -845,6 +845,8 @@ pub fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static 
         crate::data_commands::smart_lists_save,
         crate::data_commands::analysis_get,
         crate::data_commands::analysis_run,
+        crate::fit_commands::lyrics_fit,
+        crate::fit_commands::lyrics_fit_stop,
         crate::data_commands::analysis_stop,
         crate::remote::commands::remote_status,
         crate::remote::commands::remote_set_enabled,

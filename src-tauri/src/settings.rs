@@ -207,6 +207,8 @@ pub struct Settings {
     /// Show Latin letters under lyrics in other scripts.
     pub romanize_lyrics: bool,
     pub lyrics_order: LyricsOrder,
+    /// Leave the lyrics of a music video without times where only its song has them.
+    pub lyrics_fit_off: bool,
     /// Show what is playing on the user's Discord status.
     pub discord_presence: bool,
     /// The Discord application that status is shown under.

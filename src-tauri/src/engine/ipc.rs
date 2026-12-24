@@ -2,7 +2,7 @@
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::Sender;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, Weak};
 
 use tauri::{AppHandle, Emitter, Manager, State};
 
@@ -11,6 +11,7 @@ use super::core::{Archive, Processor};
 use super::correction::{Correction, Selected};
 use super::crossfeed::Crossfeed;
 use super::http::{Http, NewUrl};
+use super::media::Media;
 use super::runtime::{self, Command, Setup};
 use super::sink::{self, CpalSink, Sink, Want};
 use super::sound::{Sound, Transition};
@@ -21,7 +22,33 @@ use crate::AppState;
 
 /// The engine thread, started by the first command.
 #[derive(Default)]
-pub struct Handle(Mutex<Option<Sender<Command>>>, Tone);
+pub struct Handle(Mutex<Option<Sender<Command>>>, Tone, Heard);
+
+/// The streams the engine has open, by their URL, for whoever wants to read along.
+#[derive(Default)]
+struct Heard(Mutex<Vec<(String, Weak<Media>)>>);
+
+impl Heard {
+    fn add(&self, url: &str, media: &Arc<Media>) {
+        let mut open = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        open.retain(|(_, media)| media.strong_count() > 0);
+        open.push((url.to_string(), Arc::downgrade(media)));
+    }
+
+    fn find(&self, is: impl Fn(&str) -> bool) -> Option<Arc<Media>> {
+        // `is` may ask the database, which the engine thread must not wait for.
+        let open = self.0.lock().unwrap_or_else(|e| e.into_inner()).clone();
+        let (_, media) = open.iter().rev().find(|(url, _)| is(url))?;
+        media.upgrade()
+    }
+}
+
+/// The audio of `source` as the engine plays it, if it does. Read it with `Cancel::quiet`.
+pub fn heard(app: &AppHandle, source: &str) -> Option<Arc<Media>> {
+    let state = app.state::<AppState>();
+    let is = |url: &str| crate::playback::video_of(&state, url).as_deref() == Some(source);
+    app.state::<Handle>().2.find(is)
+}
 
 /// What the processors are set to, changed from outside the engine thread.
 #[derive(Default, Clone)]
@@ -67,6 +94,10 @@ impl Archive for Database {
                 tracing::warn!("analysis not kept: {e:?}");
             }
         }
+    }
+
+    fn opened(&self, url: &str, media: &Arc<Media>) {
+        self.0.state::<Handle>().2.add(url, media);
     }
 }
 
@@ -287,6 +318,38 @@ pub fn engine_speed(app: AppHandle, handle: State<Handle>, speed: f64) -> Result
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_stream_is_found_while_it_is_open() {
+        struct Nothing;
+        impl crate::engine::media::Network for Nothing {
+            fn fetch(
+                &self,
+                _: &str,
+                _: u64,
+                _: u64,
+            ) -> std::result::Result<crate::engine::media::Part, crate::engine::media::FetchError>
+            {
+                Err(crate::engine::media::FetchError::Failed("none".into()))
+            }
+            fn refresh(&self, url: &str) -> Result<String> {
+                Ok(url.into())
+            }
+        }
+        let open = |url: &str| {
+            let limits = crate::engine::media::Limits::default();
+            Arc::new(Media::open(Arc::new(Nothing), url.into(), limits))
+        };
+        let heard = Heard::default();
+        let (a, b) = (open("a"), open("b"));
+        heard.add("a", &a);
+        heard.add("b", &b);
+        assert!(Arc::ptr_eq(&heard.find(|url| url == "a").unwrap(), &a));
+        drop(a);
+        assert!(heard.find(|url| url == "a").is_none());
+        heard.add("c", &b);
+        assert_eq!(heard.0.lock().unwrap().len(), 2);
+    }
 
     #[test]
     fn only_audio_streams_are_loaded() {

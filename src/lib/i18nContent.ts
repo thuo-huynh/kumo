@@ -29,7 +29,10 @@ const vi = {
   },
   lyrics: {
     romanize: "Phiên âm", words: "Theo từng từ", credit: "Lời từ {{name}}, qua YouTube Music",
-    elsewhere: "Lời của bản dài {{time}}, chưa chạy theo nhạc được ở bản này.",
+    elsewhere: "Lời của bản dài {{time}}, không chạy theo nhạc được ở bản này.",
+    fitting: "Lời của bản dài {{time}}. Kumo đang canh lại theo bản này…",
+    unheard: "Lời của bản dài {{time}}. Để lời tự chạy theo bản này, chọn engine Native hoặc bật giữ lại bài đã nghe trong Cài đặt.",
+    fit: "Tự canh lời cho music video", fitAbout: "Kumo tải thêm bản bài hát để so tiếng, chỉ khi bạn đang mở lời.",
   },
   timing: {
     open: "Canh thời gian", words: "Lời, mỗi dòng một câu", start: "Bắt đầu canh", mark: "Đánh dấu dòng này", undo: "Lùi một dòng",
@@ -87,7 +90,10 @@ const en: typeof vi = {
   },
   lyrics: {
     romanize: "Romanize", words: "Word by word", credit: "Lyrics from {{name}}, by way of YouTube Music",
-    elsewhere: "Words of the {{time}} recording. They cannot follow the music of this one yet.",
+    elsewhere: "Words of the {{time}} recording. They cannot follow the music of this one.",
+    fitting: "Words of the {{time}} recording. Kumo is timing them to this one…",
+    unheard: "Words of the {{time}} recording. For them to follow this one, choose the Native engine or keep played songs in Settings.",
+    fit: "Time lyrics to music videos", fitAbout: "Kumo also fetches the song itself to compare the sound, only while its lyrics are open.",
   },
   timing: {
     open: "Time the lines", words: "Lyrics, one line each", start: "Start timing", mark: "Mark this line", undo: "Back one line",

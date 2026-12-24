@@ -17,6 +17,8 @@ pub mod error;
 pub mod export;
 pub mod files;
 pub mod fingerprint;
+pub mod fit;
+pub mod fit_commands;
 pub mod headphones;
 pub mod history;
 pub mod import;
@@ -299,6 +301,7 @@ pub fn run() {
             app.manage(recognize::Listening::default());
             app.manage(engine::ipc::Handle::default());
             app.manage(data_commands::Analysing::default());
+            app.manage(fit_commands::Fitting::default());
             let remote =
                 remote::commands::Remote::new(app.handle(), &app.state::<AppState>().data_dir);
             app.manage(remote);

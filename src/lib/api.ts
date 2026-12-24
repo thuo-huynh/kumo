@@ -249,6 +249,8 @@ export interface Settings {
   crossfeed: boolean;
   /** Stop at the end of the Queue instead of playing similar Tracks. */
   autoplayOff: boolean;
+  /** Leave the lyrics of a music video without times where only its song has them. */
+  lyricsFitOff: boolean;
   /** Premium's 256 kbps audio when signed in to YouTube. */
   maxQuality: boolean;
   /** Where new downloads go; empty is Kumo's own folder. */
@@ -338,6 +340,7 @@ export const DEFAULT_SETTINGS: Settings = {
   wasapiExclusive: false,
   crossfeed: false,
   autoplayOff: false,
+  lyricsFitOff: false,
   maxQuality: false,
   downloadDir: "",
   downloadsPaused: false,
@@ -377,7 +380,12 @@ export interface Lyrics {
   credit?: string | null;
   /** Length of the recording the words were taken from, when it is another one than this. */
   otherSec?: number | null;
+  /** They have times of that recording, which can still be fitted to this one. */
+  fits?: boolean;
 }
+
+/** `unheard`: only the WebView has the sound of this Track, and Kumo cannot compare it. */
+export type LyricsFit = "fitted" | "unsure" | "unheard";
 
 export interface LyricsCandidate {
   id: number;
@@ -524,6 +532,9 @@ export const api = {
   stopRecognizing: () => call<void>("recognize_stop"),
   romanize: (lines: string[]) => call<(string | null)[]>("lyrics_romanize", { lines }),
   chooseLyrics: (videoId: string, id: number) => call<void>("lyrics_choose", { videoId, id }),
+  /** Answers when it is done, up to a minute later. */
+  fitLyrics: (track: Track) => call<LyricsFit>("lyrics_fit", { track }),
+  stopFittingLyrics: (videoId: string) => call<void>("lyrics_fit_stop", { videoId }),
   importLyrics: (videoId: string, text: string) => call<void>("lyrics_import", { videoId, text }),
   setLyricsOffset: (videoId: string, offsetMs: number) => call<void>("lyrics_set_offset", { videoId, offsetMs }),
   setLyricsDisabled: (videoId: string, disabled: boolean) => call<void>("lyrics_set_disabled", { videoId, disabled }),

@@ -37,7 +37,7 @@ Music video thường dài hơn bản bài hát, nên bản lời đúng bài b�
 
 - Tên video được làm sạch rồi tìm lại: bỏ tên Artist, "Official MV" và tương tự, "Album …", "Track No.…" quanh `|` và ` - ` (`titles.rs`). Còn lại hơn một phần thì không đoán.
 - Nhận bản có thời lượng khác nếu tên bài sau khi làm sạch trùng hẳn, Artist trùng, và tên bản lời không nói là live, remix, cover… mà tên video không nói.
-- Chỉ hiện lời, không hiện thời gian. Thời lượng và mốc thời gian gốc được cất ở cột `other_json` để canh lại sau.
+- Chỉ hiện lời, không hiện thời gian. Thời lượng và mốc thời gian gốc được cất ở cột `other_json` để canh lại sau (ADR-0031).
 - Bản khớp thời lượng luôn thắng. Bản lời mang tên một bài khác bị bỏ, kể cả khi khớp thời lượng: tìm "TAM THÁI TỬ" cũng ra "ANH YÊU EM | Album TAM THÁI TỬ".
 
 ## Thứ tự

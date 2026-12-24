@@ -370,7 +370,7 @@ pub fn pick(records: &[Record], duration_sec: u32) -> Option<Record> {
 }
 
 /// The song a title names, or all of it where that is not clear.
-fn named(title: &str, artists: &[String]) -> String {
+pub(crate) fn named(title: &str, artists: &[String]) -> String {
     song_name(title, artists).unwrap_or_else(|| plain(title))
 }
 
@@ -582,6 +582,62 @@ fn keep(stored: &mut StoredLyrics, record: Record) {
     stored.instrumental = record.instrumental;
     stored.credit = record.credit;
     stored.other = None;
+}
+
+/// [`parse_lrc`] the other way round.
+fn to_lrc(lines: &[Line]) -> String {
+    let line = |line: &Line| {
+        let sung = if line.words.is_empty() {
+            // The space keeps a bracket in the words from being taken for a tag.
+            format!(" {}", line.text)
+        } else {
+            let word = |w: &Word| format!("<{}>{}", stamp(w.time_ms), w.text);
+            line.words.iter().map(word).collect()
+        };
+        match line.voice {
+            Voice::Background => format!("[bg:{sung}]"),
+            Voice::Second => format!("[{}]v2:{sung}", stamp(line.time_ms)),
+            Voice::Lead => format!("[{}]{sung}", stamp(line.time_ms)),
+        }
+    };
+    lines.iter().map(line).collect::<Vec<_>>().join("\n")
+}
+
+/// The times of another recording that wait to be fitted to this one.
+pub fn unfitted(library: &LibraryRepo, video_id: &str) -> Result<Option<OtherTake>> {
+    let stored = library.lyrics(video_id)?.unwrap_or_default();
+    let open = !stored.disabled && !filled(&stored.synced);
+    Ok(stored
+        .other
+        .filter(|take| open && !take.tried && filled(&take.synced)))
+}
+
+/// Keeps what came of fitting `take`: the lines at their new times, or that it was not sure.
+/// Does nothing if the user put other lyrics there meanwhile.
+pub fn fitted(
+    library: &LibraryRepo,
+    video_id: &str,
+    take: &OtherTake,
+    lines: Option<&[Line]>,
+) -> Result<bool> {
+    if unfitted(library, video_id)?.as_ref() != Some(take) {
+        return Ok(false);
+    }
+    update(library, video_id, |stored| match lines {
+        Some(lines) => {
+            stored.synced = Some(to_lrc(lines));
+            stored.offset_ms = 0;
+            stored.credit = None;
+            stored.other = None;
+        }
+        None => {
+            stored.other = Some(OtherTake {
+                tried: true,
+                ..take.clone()
+            })
+        }
+    })?;
+    Ok(lines.is_some())
 }
 
 fn has_content(s: &StoredLyrics) -> bool {
@@ -945,6 +1001,47 @@ mod tests {
                 .unwrap();
             assert!(found.own.is_none() && found.other.is_none());
         }
+    }
+
+    #[test]
+    fn lines_are_written_as_they_are_read() {
+        let text = "[00:01.000]v2:<00:01.100>One <00:01.600>two\n[bg:<00:02.100>(ooh)]\n\
+                    [00:03.000] [Chorus] three\n[00:04.000]";
+        let lines = parse_lrc(text);
+        assert_eq!(lines.len(), 4);
+        assert_eq!(lines[2].text, "[Chorus] three");
+        assert_eq!(parse_lrc(&to_lrc(&lines)), lines);
+    }
+
+    #[tokio::test]
+    async fn what_was_fitted_is_kept_unless_the_user_was_faster() {
+        let (_dir, library) = repo();
+        let records: Vec<Record> = serde_json::from_str(MUSIC_VIDEO).unwrap();
+        let song = video("TAM THÁI TỬ", 298);
+        let sources = known(records);
+        load(&sources, &library, &song).await.unwrap();
+        let take = unfitted(&library, "v").unwrap().unwrap();
+        let mut lines = parse_lrc(take.synced.as_deref().unwrap());
+
+        // Not sure: the words stay, and it is not tried again.
+        assert!(!fitted(&library, "v", &take, None).unwrap());
+        assert_eq!(unfitted(&library, "v").unwrap(), None);
+        let shown = load(&sources, &library, &song).await.unwrap();
+        assert_eq!((shown.status, shown.fits), (Status::Plain, false));
+        assert_eq!(shown.other_sec, Some(227));
+
+        library.save_lyrics("v", &StoredLyrics::default()).unwrap();
+        load(&sources, &library, &song).await.unwrap();
+        lines[0].time_ms += 30_000;
+        assert!(fitted(&library, "v", &take, Some(&lines)).unwrap());
+        let shown = load(&sources, &library, &song).await.unwrap();
+        assert_eq!((shown.status, shown.other_sec), (Status::Synced, None));
+        assert!(shown.lines.iter().any(|l| l.time_ms == 53_140));
+
+        import(&library, "v", "[00:02.00]Mine").unwrap();
+        assert!(!fitted(&library, "v", &take, Some(&lines)).unwrap());
+        let mine = load(&sources, &library, &song).await.unwrap();
+        assert_eq!(mine.lines[0].text, "Mine");
     }
 
     #[test]
