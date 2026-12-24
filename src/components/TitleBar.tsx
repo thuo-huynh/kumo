@@ -8,6 +8,7 @@ import CloseIcon from "../assets/icons/close.svg?react";
 import MaximizeIcon from "../assets/icons/maximize.svg?react";
 import MinimizeIcon from "../assets/icons/minimize.svg?react";
 import RestoreIcon from "../assets/icons/restore.svg?react";
+import { useStage } from "../lib/useStage";
 import { useUi } from "../stores/ui";
 import { Logo } from "./Logo";
 
@@ -33,6 +34,9 @@ export function TitleBar() {
   const [maximized, setMaximized] = useState(false);
   // Now Playing reaches up behind the bar: no line between them.
   const joined = useUi((s) => s.nowPlaying && !s.mini);
+  // The Visualizer is dark in every Theme, and so is the bar on top of it.
+  const onStage = useUi((s) => s.visualizer);
+  const stage = useStage();
 
   useEffect(() => {
     if (!isTauri()) return;
@@ -53,6 +57,7 @@ export function TitleBar() {
     <header
       data-tauri-drag-region
       className={`pointer-events-auto relative z-60 flex h-[50px] shrink-0 items-center gap-1 border-b pr-2 pl-[22px] ${joined ? "border-transparent" : "border-hairline-subtle"}`}
+      style={onStage ? stage.variables : undefined}
     >
       {/* pointer-events-none lets drags on the logo reach the drag region. */}
       <div className="pointer-events-none mr-4 flex items-center gap-2.5">

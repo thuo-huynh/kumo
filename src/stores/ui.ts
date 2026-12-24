@@ -22,6 +22,8 @@ export const useUi = create(() => ({
   toasts: [] as Toast[],
   queueOpen: false,
   nowPlaying: false,
+  /** The full-screen Visualizer is open, over Now Playing. */
+  visualizer: false,
   palette: false,
   /** The Jam dialog. */
   jam: false,

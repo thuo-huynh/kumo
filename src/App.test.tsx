@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render, screen, within } from "@testing-librar
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Providers, routes } from "./App";
+import { TitleBar } from "./components/TitleBar";
 import { api, ApiError, DEFAULT_SETTINGS, toApiError, type Settings, type Track } from "./lib/api";
 import { contrast } from "./lib/color";
 import i18n from "./lib/i18n";
@@ -1096,6 +1097,19 @@ describe("Visualizer", () => {
     expect(screen.queryByRole("dialog", { name: "Visualizer" })).not.toBeInTheDocument();
     // Escape closed only the visualizer.
     expect(useUi.getState().nowPlaying).toBe(true);
+  });
+
+  it("lies behind the title bar and lends it the stage's colours", async () => {
+    useSettings.setState({ theme: "light" });
+    const bar = render(<TitleBar />).container.querySelector("header")!;
+    const view = await openVisualizer();
+    // Now Playing underneath must not show at the top of the window.
+    expect(view).toHaveClass("inset-0");
+    const night = view.style.getPropertyValue("--k-fg-primary");
+    expect(night).not.toBe("");
+    expect(bar.style.getPropertyValue("--k-fg-primary")).toBe(night);
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(bar.style.getPropertyValue("--k-fg-primary")).toBe("");
   });
 
   it("stays still for reduced motion", async () => {
