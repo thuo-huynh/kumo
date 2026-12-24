@@ -19,6 +19,8 @@ export interface OwnTheme extends Theme {
 }
 
 export type Glow = "off" | "soft" | "medium" | "strong";
+/** How the glows move while something plays. */
+export type GlowMotion = "clouds" | "lava" | "still";
 export type Corners = "square" | "slight" | "medium" | "round";
 
 export const FONTS = ["", "system-ui", "Segoe UI", "Arial", "Georgia", "Consolas"];
@@ -28,11 +30,12 @@ const GLOW: Record<Theme["base"], Record<Glow, number>> = {
   light: { off: 0, soft: 0.28, medium: 0.5, strong: 0.8 },
 };
 const SECOND = 0.8;
-/**
- * How much of each glow is left where text can first be. The first is centred above the top edge,
- * where only the window buttons are; the second just past the bottom corner.
- */
-const AT_TEXT = [0.8, 0.9];
+
+/** How much of a glow colour the background takes, 0 to 1. */
+export const glowShare = (base: Theme["base"], glow: Glow) => GLOW[base][glow];
+
+/** Where soft blobs lie over each other they are a little stronger than one alone. */
+const OVERLAP = 1.08;
 
 /** A Theme read from a file or the Settings, or null when it cannot be used. Files from before M5 have no glows. */
 export function validTheme(value: unknown): Theme | null {
@@ -69,21 +72,24 @@ export function findTheme(settings: Pick<Settings, "themes">, id: string, base: 
 
 const mix = (a: string, percent: number, b = "transparent") => `color-mix(in srgb, ${a} ${percent}%, ${b})`;
 
-/** Every colour text can lie on: the page where each glow is strongest, and the surfaces. */
+/**
+ * Every colour text can lie on: the page, the surfaces, and the page behind a blob of either glow
+ * or a mixture of both. The blobs travel (ADR-0029), so any text can have one right behind it.
+ */
 export function textBackgrounds({ base, keys }: Pick<Theme, "base" | "keys">, glow: Glow): string[] {
-  const share = GLOW[base][glow];
-  return [
-    keys.background,
-    blend(keys.glow1, share * AT_TEXT[0], keys.background),
-    blend(keys.glow2, share * SECOND * AT_TEXT[1], keys.background),
-    keys.surface,
-  ];
+  const share = GLOW[base][glow] * OVERLAP;
+  const mixtures = [0, 0.25, 0.5, 0.75, 1].map((second) => blend(keys.glow2, second, keys.glow1));
+  return [keys.background, keys.surface, ...mixtures.map((color) => blend(color, share, keys.background))];
 }
+
+/** The Theme's text, paler or darker only where it would not read. */
+export const primaryText = (theme: Pick<Theme, "base" | "keys">, glow: Glow) =>
+  readable(theme.keys.text, textBackgrounds(theme, glow), theme.base === "dark" ? "#ffffff" : "#000000");
 
 /** Secondary text that reads on all of them. */
 export function secondaryText(theme: Pick<Theme, "base" | "keys">, glow: Glow): string {
   const { keys } = theme;
-  return readable(keys.muted ?? blend(keys.text, 0.62, keys.background), textBackgrounds(theme, glow), keys.text);
+  return readable(keys.muted ?? blend(keys.text, 0.62, keys.background), textBackgrounds(theme, glow), primaryText(theme, glow));
 }
 
 const WASH = 0.42;
@@ -93,7 +99,7 @@ const WASH = 0.42;
  * The wash hides the glows under it, so only the background counts. A little is kept back for the way it fades out.
  */
 export function washShare(color: string, theme: Pick<Theme, "base" | "keys">, glow: Glow): number {
-  const texts = [theme.keys.text, secondaryText(theme, glow)];
+  const texts = [primaryText(theme, glow), secondaryText(theme, glow)];
   for (let share = WASH; share > 0; share -= 0.03) {
     if (texts.every((text) => contrast(text, blend(color, share, theme.keys.background)) >= READABLE + 0.1)) return share;
   }
@@ -102,7 +108,7 @@ export function washShare(color: string, theme: Pick<Theme, "base" | "keys">, gl
 
 /** An Accent from a cover or the user, made to read on this Theme. */
 export const fitAccent = (accent: string, theme: Pick<Theme, "base" | "keys">, glow: Glow) =>
-  readable(accent, textBackgrounds(theme, glow), theme.keys.text);
+  readable(accent, textBackgrounds(theme, glow), primaryText(theme, glow));
 
 /** The Accent for bars, knobs and the light at the edge. A light Theme's Accent is dark enough to read as text, which looks black in a thin line. */
 export const lineAccent = (accent: string, theme: Pick<Theme, "base" | "keys">, glow: Glow) =>
@@ -126,7 +132,8 @@ export function accentVariables(accent: string, onAccent = onColor(accent)): Rec
 }
 
 export function themeVariables(theme: Pick<Theme, "base" | "keys">, glow: Glow = "medium"): Record<string, string> {
-  const { background, surface, text, glow1, glow2 } = theme.keys;
+  const { background, surface, glow1, glow2 } = theme.keys;
+  const text = primaryText(theme, glow);
   const accent = fitAccent(theme.keys.accent, theme, glow);
   const onAccent = accent === theme.keys.accent ? theme.keys.onAccent : undefined;
   const muted = secondaryText(theme, glow);
@@ -155,6 +162,8 @@ export function themeVariables(theme: Pick<Theme, "base" | "keys">, glow: Glow =
     "--k-skeleton-shine": mix(text, 14),
     "--k-glow-1": mix(glow1, share),
     "--k-glow-2": mix(glow2, Math.round(share * SECOND)),
+    "--k-blob-1": mix(glow1, share),
+    "--k-blob-2": mix(glow2, share),
     ...accentVariables(accent, onAccent),
     "--k-accent-line": lineAccent(accent, theme, glow),
   };

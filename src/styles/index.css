@@ -79,7 +79,7 @@
 
   body {
     margin: 0;
-    /* Two still glows of the Theme over its background (ADR-0029). */
+    /* Two still glows of the Theme over its background; GlowField covers them with moving ones (ADR-0029). */
     background: var(--glowing);
     color: var(--k-fg-primary);
     font-family: var(--k-font-ui);
@@ -242,27 +242,30 @@ main {
   }
 }
 
+/* One blob of the glow. Fainter than the glow itself, so that several over each other stay about as strong as it. */
+.cloud {
+  --blob: var(--k-blob-1);
+  position: absolute;
+  top: 0;
+  left: 0;
+  background: radial-gradient(
+    closest-side,
+    color-mix(in srgb, var(--blob) 62%, transparent),
+    color-mix(in srgb, var(--blob) 43%, transparent) 30%,
+    color-mix(in srgb, var(--blob) 17%, transparent) 62%,
+    transparent
+  );
+}
+.cloud-2 {
+  --blob: var(--k-blob-2);
+}
+
 /* The light around the window: a bright line on the very edge and a faint glow inside it, its head on the right. */
 .edge-beam {
   background:
     linear-gradient(to left, transparent, color-mix(in srgb, var(--k-accent-line) 95%, transparent) 8%, color-mix(in srgb, var(--k-accent-line) 45%, transparent) 38%, transparent) top / 100% 2px no-repeat,
     linear-gradient(to left, transparent, color-mix(in srgb, var(--k-accent-line) 34%, transparent) 8%, color-mix(in srgb, var(--k-accent-line) 14%, transparent) 38%, transparent) 0 2px / 100% 2px no-repeat,
     linear-gradient(to left, transparent, color-mix(in srgb, var(--k-accent-line) 13%, transparent) 8%, color-mix(in srgb, var(--k-accent-line) 5%, transparent) 38%, transparent) 0 4px / 100% 4px no-repeat;
-}
-
-/* The seek bar's wave flows by one wave length, 26 px. */
-@keyframes flow {
-  from {
-    transform: translateX(-26px);
-  }
-}
-.wave-flow {
-  animation: flow 1.9s linear infinite;
-}
-@media (prefers-reduced-motion: reduce) {
-  .wave-flow {
-    animation: none;
-  }
 }
 
 /* What comes in when the song changes. */

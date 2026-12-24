@@ -6,6 +6,7 @@ import { EdgeLight } from "./components/EdgeLight";
 import { CastBanner } from "./components/Cast";
 import { AddToPlaylistDialog } from "./components/dialogs";
 import { CommandPalette } from "./components/CommandPalette";
+import { GlowField } from "./components/GlowField";
 import { CreditsDialog } from "./components/CreditsDialog";
 import { OfflineNotice } from "./components/Downloads";
 import { PrivateBadge } from "./components/History";
@@ -71,6 +72,7 @@ export function Shell() {
   }, [playbackError]);
   return (
     <div className="relative flex h-full flex-col">
+      <GlowField covered={nowPlaying || mini !== null} />
       {mini && <MiniPlayer size={mini} />}
       {nowPlaying && !mini && <NowPlaying />}
       {/* Covered by Now Playing, so out of the tab order while it is open. */}

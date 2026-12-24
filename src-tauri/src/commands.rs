@@ -23,7 +23,9 @@ use crate::settings::LyricsOrder;
 use crate::settings::Settings;
 use crate::sponsor::{self, Segment};
 use crate::stream::StreamInfo;
+use crate::titles::OnYouTube;
 use crate::upcoming::{self, Upcoming};
+use crate::youtube_lyrics::YouTubeMusic;
 use crate::AppState;
 
 /// A cached page older than this is not shown, even while offline.
@@ -414,7 +416,7 @@ async fn notify_track(
 #[cfg(windows)]
 async fn toast_cover(state: &AppState, url: &str) -> Result<std::path::PathBuf> {
     // Only the sizes in `SIZES` are served.
-    let bytes = crate::playback::cover(&state, url, crate::covers::SIZES[2]).await?;
+    let bytes = crate::playback::cover(state, url, crate::covers::SIZES[2]).await?;
     let path = state.data_dir.join("cache").join("toast.png");
     image::load_from_memory(&bytes)
         .and_then(|image| image.save(&path))
@@ -470,24 +472,38 @@ async fn accent_from_cover(
 fn sources(state: &AppState) -> Vec<Box<dyn LyricsSource>> {
     let lrclib = || Box::new(lyrics::Lrclib(state.lyrics.0.clone())) as Box<dyn LyricsSource>;
     let netease = || Box::new(NetEase(state.lyrics.0.clone())) as Box<dyn LyricsSource>;
+    let youtube = || Box::new(YouTubeMusic(state.lyrics.0.clone())) as Box<dyn LyricsSource>;
     match state.settings.get().lyrics_order {
-        LyricsOrder::Lrclib => vec![lrclib()],
-        LyricsOrder::LrclibNetease => vec![lrclib(), netease()],
-        LyricsOrder::NeteaseLrclib => vec![netease(), lrclib()],
+        LyricsOrder::Lrclib => vec![lrclib(), youtube()],
+        LyricsOrder::YoutubeLrclib => vec![youtube(), lrclib()],
+        LyricsOrder::LrclibOnly => vec![lrclib()],
+        LyricsOrder::LrclibNetease => vec![lrclib(), youtube(), netease()],
+        LyricsOrder::NeteaseLrclib => vec![netease(), lrclib(), youtube()],
     }
 }
 
 #[tauri::command]
 async fn lyrics_get(state: State<'_, AppState>, track: Track) -> Result<Lyrics> {
     required(&track.video_id, "videoId")?;
-    lyrics::load(&sources(&state), &state.library, &track).await
+    lyrics::load(
+        &sources(&state),
+        &OnYouTube(state.lyrics.0.clone()),
+        &state.library,
+        &track,
+    )
+    .await
 }
 
 /// Puts a download's lyrics where they are found without a network.
 pub(crate) async fn keep_lyrics(state: &AppState, track: &Track) -> Result<()> {
-    lyrics::load(&sources(state), &state.library, track)
-        .await
-        .map(drop)
+    lyrics::load(
+        &sources(state),
+        &OnYouTube(state.lyrics.0.clone()),
+        &state.library,
+        track,
+    )
+    .await
+    .map(drop)
 }
 
 /// Lines in Latin letters; reading the dictionary is kept off the async threads.
@@ -518,10 +534,11 @@ async fn lyrics_candidates(state: State<'_, AppState>, track: Track) -> Result<V
 async fn lyrics_choose(state: State<'_, AppState>, video_id: String, id: i64) -> Result<()> {
     let video_id = required(&video_id, "videoId")?;
     let netease = NetEase(state.lyrics.0.clone());
-    let source: &dyn LyricsSource = if NetEase::owns(id) {
-        &netease
-    } else {
-        &state.lyrics
+    let youtube = YouTubeMusic(state.lyrics.0.clone());
+    let source: &dyn LyricsSource = match id {
+        YouTubeMusic::ID => &youtube,
+        id if NetEase::owns(id) => &netease,
+        _ => &state.lyrics,
     };
     lyrics::choose(source, &state.library, video_id, id).await
 }
@@ -840,6 +857,8 @@ pub fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static 
         crate::data_commands::smart_lists_save,
         crate::data_commands::analysis_get,
         crate::data_commands::analysis_run,
+        crate::fit_commands::lyrics_fit,
+        crate::fit_commands::lyrics_fit_stop,
         crate::data_commands::analysis_stop,
         crate::remote::commands::remote_status,
         crate::remote::commands::remote_set_enabled,

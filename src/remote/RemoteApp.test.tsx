@@ -53,6 +53,23 @@ describe("the phone page", () => {
     );
   });
 
+  it("asks for a large cover, and for a smaller one when there is none", () => {
+    const small = "https://i.ytimg.com/vi/FNbT75NoaAI/sddefault.jpg?sqp=x";
+    hear({ type: "state", state: { ...state, track: { title: "Song a", artists: [], thumbnailUrl: small } } });
+    const cover = () => document.querySelector("img")!;
+    expect(cover().src).toBe("https://i.ytimg.com/vi/FNbT75NoaAI/maxresdefault.jpg");
+    fireEvent.error(cover());
+    expect(cover().src).toBe("https://i.ytimg.com/vi/FNbT75NoaAI/hq720.jpg");
+    vi.spyOn(cover(), "naturalWidth", "get").mockReturnValue(120);
+    fireEvent.load(cover());
+    expect(cover().src).toBe(small);
+    fireEvent.error(cover());
+    expect(cover().src).toBe(small);
+    const song = "https://lh3.googleusercontent.com/abc=w120-h120-l90-rj";
+    hear({ type: "state", state: { ...state, track: { title: "Song b", artists: [], thumbnailUrl: song } } });
+    expect(cover().src).toBe("https://lh3.googleusercontent.com/abc=w1080-h1080-l90-rj");
+  });
+
   it("wears the Theme Kumo wears", () => {
     const { base, keys } = PRESETS.paper;
     hear({ type: "state", state: { ...state, theme: { base, keys, glow: "off", corners: "round", accent: "#112233" } } });

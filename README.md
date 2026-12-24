@@ -38,7 +38,7 @@ Danh sách đầy đủ: [`docs/FEATURES.md`](docs/FEATURES.md).
 
 ## Nên biết trước khi dùng
 
-- **Engine âm thanh**: mặc định là WebView2. Equalizer, crossfade, AutoMix, visualizer và WASAPI exclusive cần engine **Native (thử nghiệm)**, bật trong Cài đặt. Nếu không ra tiếng, chọn lại WebView2.
+- **Engine âm thanh**: mặc định là **Native**, cần cho equalizer, crossfade, AutoMix, visualizer và WASAPI exclusive. Nếu nhạc lỗi hoặc không ra tiếng, chọn WebView2 trong Cài đặt. Bản 0.1.0 vẫn mặc định WebView2.
 - **Chưa thử với thiết bị hoặc tài khoản thật**: cast, WASAPI exclusive, 256 kbps bằng tài khoản Premium, nhập file zip của Spotify, hiện bài trên Discord.
 - **YouTube Music**: Kumo dùng API không chính thức, nên có thể hỏng khi YouTube thay đổi. Nếu có `yt-dlp` trong PATH, Kumo dùng nó làm đường dự phòng.
 
@@ -60,14 +60,18 @@ Kumo không có tài khoản riêng và không gửi thống kê sử dụng. Th
 
 ## Tự build
 
-Cần Node.js, Rust 1.89 trở lên và Visual Studio Build Tools (kèm C++ và CMake).
+Cần Node.js LTS, Rust 1.89 trở lên và Visual Studio Build Tools (kèm C++ và CMake).
 
 ```powershell
 npm install
 npm run tauri dev
 ```
 
-Build bộ cài và phát hành: [`docs/RELEASE.md`](docs/RELEASE.md). Kumo viết bằng Rust (Tauri 2) và React; quyết định kiến trúc ở [`docs/adr/`](docs/adr/), thuật ngữ ở [`GLOSSARY.md`](GLOSSARY.md). Báo lỗi ở [Issues](https://github.com/thuo-huynh/kumo/issues).
+Build bộ cài và phát hành: [`docs/RELEASE.md`](docs/RELEASE.md). Kumo viết bằng Rust (Tauri 2) và React; quyết định kiến trúc ở [`docs/adr/`](docs/adr/), thuật ngữ ở [`GLOSSARY.md`](GLOSSARY.md).
+
+## Đóng góp
+
+Báo lỗi, đề xuất tính năng hoặc gửi code: xem [`CONTRIBUTING.md`](CONTRIBUTING.md) (English included). Lỗi bảo mật thì báo riêng tư theo [`SECURITY.md`](SECURITY.md).
 
 ## License
 

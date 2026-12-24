@@ -1,0 +1,147 @@
+{
+  "timed": {
+    "contents": {
+      "elementRenderer": {
+        "newElement": {
+          "type": {
+            "componentType": {
+              "model": {
+                "timedLyricsModel": {
+                  "lyricsData": {
+                    "timedLyricsData": [
+                      {
+                        "lyricLine": "♪",
+                        "cueRange": {
+                          "startTimeMilliseconds": "0",
+                          "endTimeMilliseconds": "16120"
+                        }
+                      },
+                      {
+                        "lyricLine": "Line 2",
+                        "cueRange": {
+                          "startTimeMilliseconds": "16120",
+                          "endTimeMilliseconds": "18180"
+                        }
+                      },
+                      {
+                        "lyricLine": "Line 3",
+                        "cueRange": {
+                          "startTimeMilliseconds": "18180",
+                          "endTimeMilliseconds": "20170"
+                        }
+                      },
+                      {
+                        "lyricLine": "Line 4",
+                        "cueRange": {
+                          "startTimeMilliseconds": "20170",
+                          "endTimeMilliseconds": "22040"
+                        }
+                      },
+                      {
+                        "lyricLine": "[Line 5]",
+                        "cueRange": {
+                          "startTimeMilliseconds": "22040",
+                          "endTimeMilliseconds": "24060"
+                        }
+                      }
+                    ],
+                    "sourceMessage": "Source: Musixmatch"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "untimed": {
+    "contents": {
+      "elementRenderer": {
+        "newElement": {
+          "type": {
+            "componentType": {
+              "model": {
+                "timedLyricsModel": {
+                  "lyricsData": {
+                    "timedLyricsData": [
+                      {
+                        "lyricLine": "Line 1"
+                      },
+                      {
+                        "lyricLine": "Line 2"
+                      },
+                      {
+                        "lyricLine": "Line 3"
+                      }
+                    ],
+                    "sourceMessage": "Source: LyricFind"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "none": {
+    "contents": {
+      "elementRenderer": {
+        "newElement": {
+          "type": {
+            "componentType": {
+              "model": {
+                "musicMessageModel": {
+                  "text": "Lyrics not available at this time."
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "next": {
+    "contents": {
+      "singleColumnMusicWatchNextResultsRenderer": {
+        "tabbedRenderer": {
+          "watchNextTabbedResultsRenderer": {
+            "tabs": [
+              {
+                "tabRenderer": {
+                  "title": "Tiếp theo"
+                }
+              },
+              {
+                "tabRenderer": {
+                  "title": "Lời nhạc",
+                  "endpoint": {
+                    "browseEndpoint": {
+                      "browseId": "MPLYt_page"
+                    }
+                  }
+                }
+              },
+              {
+                "tabRenderer": {
+                  "title": "Bình luận"
+                }
+              },
+              {
+                "tabRenderer": {
+                  "title": "Liên quan",
+                  "endpoint": {
+                    "browseEndpoint": {
+                      "browseId": "MPTRt_page"
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        }
+      }
+    }
+  }
+}

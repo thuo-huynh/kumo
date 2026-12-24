@@ -65,7 +65,7 @@ Còn chưa rõ: một lần trước khi sửa, seek tới 70% thì nhạc đứ
 
 ## Engine native (M3, #61–#64)
 
-**Chưa đổi mặc định: vẫn là WebView2.** Lý do: chưa có số đo nào trên Windows và engine native chưa từng phát ra loa thật (môi trường phát triển là Linux, không có thiết bị âm thanh, `googlevideo.com` bị chặn). Đổi mặc định khi mọi ô dưới đây đã đo / đánh dấu và CPU khi phát không cao hơn WebView2.
+**Native là mặc định từ 24/12/2026**, theo ý người dùng sau khi nghe bằng engine này trên Windows. Bảng và checklist dưới đây vẫn chưa điền, nên WebView2 còn lại trong Cài đặt làm đường lui. Máy đã lưu cài đặt từ trước giữ engine đã lưu.
 
 Đo như phần đầu file (cả cây process, CPU theo % một nhân trong 30 giây, RAM private working set), cùng một bài, chọn engine trong Settings. Tắt tiếng bằng Volume Mixer của Windows: cờ tắt tiếng của trình duyệt không tác động engine native.
 
@@ -110,7 +110,7 @@ Chưa chạy trên Windows. Chọn engine native.
 
 ## Visualizer (#90)
 
-Chưa đo CPU: cần Windows và âm thanh thật. Engine chỉ tính phổ (30 lần một giây, 48 dải) và giao diện chỉ vẽ khi Visualizer đang mở, đang phát, cửa sổ hiện và không bật giảm chuyển động. Đo như phần đầu file, engine native, cả cây process, CPU theo % một nhân trong 30 giây.
+Chưa đo CPU: cần Windows và âm thanh thật. Engine chỉ tính phổ (30 lần một giây, 48 dải) và giao diện chỉ vẽ khi Visualizer đang mở, đang phát, cửa sổ hiện và không bật giảm chuyển động. Từ 24/12/2026 giao diện vẽ theo tần số màn hình thay vì 30 lần một giây, bỏ bớt khung khi cách nhau dưới 8 ms (màn 164 Hz vẽ 82 lần); khi tạm dừng thì vẽ tới lúc hình hạ hết rồi dừng hẳn. Aurora vẽ bằng WebGL: màn sáng ở cỡ rộng tối đa 720 px, cảnh ở cỡ cửa sổ, nên cần đo cả GPU. Đo như phần đầu file, engine native, cả cây process, CPU theo % một nhân trong 30 giây.
 
 | Trạng thái | CPU |
 | --- | --- |
@@ -145,3 +145,44 @@ Chưa đo: cần Windows, bản release. Đo như phần đầu file, theme Volt
 - [ ] Bốn mức âm lượng với engine Native: đổi khi đang phát, Very loud không rè.
 - [ ] Cỡ giao diện 80% và 150%: không mất nút, không cắt chữ.
 - [ ] Đi hết app chỉ bằng bàn phím.
+
+## Ánh màu nền chuyển động (#189)
+
+Đo ngày 24/12/2026 trên Windows, bản release của commit a291ffe (dòng WebGL: 210c0f2), theme và ánh nền mặc định, Trang chủ, cửa sổ 1440×900, vẽ khoảng 130 hình một giây. Cộng mọi tiến trình của Kumo, mỗi ô đo một lần khoảng 30 giây, CPU theo % một nhân.
+
+| Kiểu | Đang phát | 5 giây sau khi pause | Đang phát, thu nhỏ |
+| --- | --- | --- | --- |
+| Mây mềm | CPU 34,9%, GPU 13,5% | CPU 0,3%, GPU gần 0 | CPU 2,1%, GPU gần 0 |
+| Giọt lava, tính bằng JavaScript | CPU 55,2%, GPU 11,1% | CPU 0,1%, GPU gần 0 | CPU 2,8%, GPU gần 0 |
+| Giọt lava, WebGL | CPU 48,9%, GPU 6,8% | CPU 0,4%, GPU gần 0 | CPU 2,6%, GPU gần 0 |
+| Đứng yên | CPU 30,4%, GPU 3,6% | CPU 0,1%, GPU gần 0 | CPU 2,5%, GPU gần 0 |
+
+Trong lần đo của bản WebGL, khi đang phát: Mây mềm 34,2%, Đứng yên 27,3%. Hai lần đo chênh nhau vài phần trăm là dao động.
+
+- Giọt lava nặng hơn hẳn nên được chuyển sang WebGL. CPU giảm từ 55% xuống 49%, vẫn hơn Mây mềm khoảng 15%: phần còn lại là việc vẽ lại canvas mỗi khung.
+- Phần lớn CPU đến từ thanh tua gợn sóng và viền sáng, không phải ánh nền. Cái nào còn chạy thì cả cửa sổ vẫn được ghép lại khoảng 130 lần một giây. Bản 0.1.0 cũng vậy.
+
+| Đứng yên, đang phát | CPU | GPU |
+| --- | --- | --- |
+| Thanh sóng và viền sáng | 27,3% | 3,5% |
+| Tắt viền sáng | 25,4% | 2,0% |
+| Tắt viền sáng, thanh tua thẳng | 3,8% | 0,1% |
+
+- So từng khung hình khi đổi cỡ cửa sổ và khi mở, đóng Now Playing 3 lần: không khung nào chớp hay trống. Mây mềm khựng một lần 113 ms khi đổi cỡ và một lần 99 ms khi mở, đóng Now Playing; Giọt lava lâu nhất 24 ms.
+- [ ] Đổi Windows giữa nền sáng và tối khi chọn Theo Windows: màu đổi theo.
+- [x] Mở, đóng Visualizer và Mini player 3 lần với Giọt lava: không nháy, không trống nền.
+
+## Một nhịp chung cho mọi chuyển động (#191)
+
+Đo ngày 24/12/2026, cùng máy và cách đo như trên, máy để yên, mỗi số một lượt khoảng 30 giây. Trước là 210c0f2, sau là e206c5a.
+
+| Đang phát | CPU trước | CPU sau | GPU trước | GPU sau |
+| --- | --- | --- | --- | --- |
+| Mây mềm | 31,5 / 32,4 / 37,0% | 31,0 / 25,1% | 14–15% | 10% |
+| Đứng yên | 30,0 / 30,2% | 22,8 / 25,1% | 4% | 2% |
+| Giọt lava | 40,2 / 47,3% | 33,0 / 34,3% | 11% | chưa ghi |
+
+- Pause và thu nhỏ không đổi: dưới 1% và 5–6%.
+- Khi có người dùng máy, trang vẽ khoảng 165 khung một giây thay vì 130, và bản trước tốn 74–117% (một lượt, có thể lẫn việc khác). Bản sau chưa đo CPU lúc này; số lần vẽ giảm từ 165 còn 56 một giây.
+- Bản sau: trung bình 18 ms một lần vẽ, 95% dưới 20 ms, 99% dưới 24 ms, lâu nhất 57 ms. Sau 4 phút vẫn 56 lần một giây. Hai cạnh của viền sáng ở góc có lúc lệch nhau tới 3,4 px.
+- [ ] Rời máy vài phút rồi dùng lại: nhịp theo kịp tần số mới, không giật.

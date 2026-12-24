@@ -239,7 +239,7 @@ it("plays spoken words at their own speed, and trims only with the native engine
   const speed = vi.spyOn(SwitchableEngine.prototype, "setSpeed");
   open("/podcasts");
   act(() => {
-    useSettings.setState({ playbackSpeed: 100, spokenSpeed: 150 });
+    useSettings.setState({ audioEngine: "webview", playbackSpeed: 100, spokenSpeed: 150 });
     usePlayer.getState().playQueue([part("podcast", 2).track]);
     useUi.setState({ nowPlaying: true });
   });

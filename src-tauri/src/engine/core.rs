@@ -12,7 +12,7 @@ use super::eq::Equalizer;
 use super::job::Job;
 use super::limiter::Limiter;
 use super::loudness::{Level, Meter};
-use super::media::{Limits, Network};
+use super::media::{Limits, Media, Network};
 use super::sound::{Sound, Transition};
 use super::stream::{Source, Stream};
 use super::stretch::Stretch;
@@ -112,6 +112,8 @@ impl BassSwap {
 pub trait Archive: Send + Sync {
     fn known(&self, url: &str) -> Option<Analysis>;
     fn keep(&self, url: &str, analysis: &Analysis);
+    /// A stream is heard from `url`. Called on the engine thread, so it must not wait.
+    fn opened(&self, _url: &str, _media: &Arc<Media>) {}
 }
 
 /// Something that reads or changes the frames on their way out, on the engine thread.
@@ -169,6 +171,9 @@ fn measure(stream: &mut Stream, needed: bool, archive: Option<&Arc<dyn Archive>>
     let level = &mut stream.level;
     if !level.asked && (needed || archive.is_some()) {
         level.asked = true;
+        if let Some(archive) = archive {
+            archive.opened(&stream.url, &stream.media);
+        }
         // The archive is asked and told on the job's thread: it may wait for the database.
         let kept = archive.map(|a| (a.clone(), stream.url.clone()));
         level.job = Some(Job::start(stream.media.clone(), kept));

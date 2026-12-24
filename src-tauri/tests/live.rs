@@ -1,7 +1,7 @@
 //! Real YouTube requests, run by hand: `cargo test --test live -- --ignored --nocapture`.
 
 use kumo_lib::catalog::{CatalogService, Filter, YtMusicSource};
-use kumo_lib::lyrics::{parse_lrc, pick, Lrclib, LyricsSource};
+use kumo_lib::lyrics::{parse_lrc, pick, Lrclib, LyricsSource, Query};
 use kumo_lib::model::CatalogItem;
 use kumo_lib::stream::{InnertubeResolver, StreamResolver};
 
@@ -161,15 +161,20 @@ async fn discography_and_a_single_video() {
 async fn lyrics_from_lrclib() {
     let source = Lrclib(reqwest::Client::new());
     let found = source
-        .search("Instant Crush", "Daft Punk", 337)
+        .search(Query {
+            video_id: "",
+            title: "Instant Crush",
+            artist: "Daft Punk",
+            seconds: 337,
+        })
         .await
         .expect("search");
     println!("{} records", found.len());
-    let best = pick(found, 338).expect("a match");
+    let best = pick(&found, 338).expect("a match");
     let lines = parse_lrc(best.synced_lyrics.as_deref().expect("synced"));
     println!("id={} lines={}", best.id, lines.len());
     assert!(!lines.is_empty());
-    assert_eq!(source.get(best.id).await.expect("get").id, best.id);
+    assert_eq!(source.get("", best.id).await.expect("get").id, best.id);
 }
 
 #[tokio::test]
@@ -308,12 +313,20 @@ async fn shazam_names_a_recording() {
 async fn words_from_netease() {
     use kumo_lib::netease::NetEase;
     let source = NetEase(reqwest::Client::new());
-    let found = source.search("Hello", "Adele", 295).await.unwrap();
+    let found = source
+        .search(Query {
+            video_id: "",
+            title: "Hello",
+            artist: "Adele",
+            seconds: 295,
+        })
+        .await
+        .unwrap();
     let worded = found.iter().find(|r| r.has_word_sync).expect("words");
     let lines = parse_lrc(worded.synced_lyrics.as_deref().unwrap());
     println!("{} records; {:?}", found.len(), lines[3]);
     assert!(lines.iter().any(|l| l.words.len() > 3));
-    assert!(source.get(worded.id).await.unwrap().has_word_sync);
+    assert!(source.get("", worded.id).await.unwrap().has_word_sync);
 }
 
 #[tokio::test]
@@ -433,4 +446,82 @@ async fn captions_of_a_podcast() {
         .lines
         .windows(2)
         .all(|w| w[0].start_sec <= w[1].start_sec));
+}
+
+/// The check behind ADR-0031: `KUMO_VIDEOS` names videos, `id,id,...`. For each it finds the
+/// lyrics and the song, compares the sound, and says how far each stretch was moved.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "needs network access to YouTube and LRCLIB"]
+async fn lyrics_are_fitted_to_music_videos() {
+    use kumo_lib::engine::http::Http;
+    use kumo_lib::engine::media::{Cancel, Limits, Media};
+    use kumo_lib::fit_commands::{prints, song_of};
+    use kumo_lib::library::LibraryRepo;
+    use std::sync::Arc;
+
+    let videos = std::env::var("KUMO_VIDEOS").unwrap_or_else(|_| "FNbT75NoaAI".into());
+    let catalog = CatalogService::new(YtMusicSource::new().unwrap());
+    let dir = tempfile::tempdir().unwrap();
+    let library = LibraryRepo::open(&dir.path().join("kumo.db")).unwrap();
+    let sources: Vec<Box<dyn LyricsSource>> = vec![Box::new(Lrclib(reqwest::Client::new()))];
+    let own_title = kumo_lib::titles::OnYouTube(reqwest::Client::new());
+    let resolver = <InnertubeResolver>::default();
+    let runtime = tokio::runtime::Handle::current();
+    for id in videos.split(',').map(str::trim) {
+        let mut track = catalog.track(id).await.expect("the video");
+        println!("\n{id} {} · {} s", track.title, track.duration_sec);
+        let shown = kumo_lib::lyrics::load(&sources, &own_title, &library, &track)
+            .await
+            .unwrap();
+        let Some(take) = kumo_lib::lyrics::unfitted(&library, id).unwrap() else {
+            println!("  nothing to fit: {:?}", shown.status);
+            continue;
+        };
+        if let Some(title) = &take.title {
+            println!("  is called {title}");
+            track.title = title.clone();
+        }
+        let Some(song) = song_of(&catalog, &track, take.seconds).await.unwrap() else {
+            println!("  no song of {} s in the Catalog", take.seconds);
+            continue;
+        };
+        println!("  song {} · {} s", song.video_id, song.duration_sec);
+        let mut both = Vec::new();
+        for id in [&song.video_id, &track.video_id] {
+            let url = resolver.resolve(id).await.expect("stream").url;
+            let http = Http::new(Http::client().unwrap(), runtime.clone(), |url| {
+                Box::pin(async move { Ok(url) })
+            });
+            let done = tokio::task::spawn_blocking(move || {
+                let media = Media::open(Arc::new(http), url, Limits::default());
+                prints(&media, &Cancel::default())
+            });
+            both.push(done.await.unwrap().expect("audio"));
+        }
+        let lines = parse_lrc(take.synced.as_deref().unwrap());
+        let started = std::time::Instant::now();
+        let fitted = kumo_lib::fit::fit(&lines, &both[0], &both[1]);
+        println!("  compared in {:?}", started.elapsed());
+        let Some(fitted) = fitted else {
+            println!("  not sure");
+            continue;
+        };
+        println!("  {} of {} lines", fitted.len(), lines.len());
+        let mut last = None;
+        // Lines keep their order, and only a scene cut out drops some.
+        let mut left = lines.iter();
+        for line in &fitted {
+            let Some(from) = left.find(|l| l.text == line.text) else {
+                break;
+            };
+            let later = line.time_ms - from.time_ms;
+            if last != Some(later) {
+                println!(
+                    "  from {:.1} s of the song: {later} ms later",
+                    from.time_ms as f64 / 1000.0
+                );
+                last = Some(later);
+            }
+        }
+    }
 }
