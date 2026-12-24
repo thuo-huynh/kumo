@@ -7,4 +7,5 @@ Kumo dùng WebView2 nên nặng hơn ShadeTube (native Direct2D) về RAM, CPU k
 **Consequences**
 - Mỗi mốc phải đo: RAM private cả cây process, thời gian tới interactive, CPU idle / đang phát / có lyrics; ghi số vào docs.
 - Kỳ vọng: RAM ~100–200 MB (ShadeTube ~80 MB ở Now Playing), idle ~0–0,3%, khởi động ~0,5–1 s.
+- Ngoại lệ của "chỉ animate `transform`/`opacity`": canvas nhỏ của ánh nền kiểu Giọt lava và canvas của Visualizer, chỉ khi đang phát (ADR-0029).
 - Không hack cờ nội bộ WebView2; muốn ngang ShadeTube tuyệt đối phải đổi UI native Rust (đã loại ở ADR-0001).

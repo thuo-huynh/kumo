@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import { listen, Travel } from "../lib/frames";
 import { usePlayer } from "../player/store";
 import { useSettings } from "../stores/settings";
 
@@ -34,35 +35,38 @@ export function EdgeLight() {
   const on = useSettings((s) => !s.edgeLightOff);
   const playing = usePlayer((s) => s.status === "playing");
   const box = useRef<HTMLDivElement>(null);
-  const moves = useRef<Animation[]>([]);
+  const moves = useRef<Travel[]>([]);
   const run = useRef(playing);
   run.current = playing;
+  const begins = useRef<number[]>([]);
+  /** All four from where the first one is. */
+  const go = useRef(() => {
+    const lap = moves.current[0]?.at() ?? 0;
+    moves.current.forEach((move, i) => move.go((lap - begins.current[i] + 1) % 1));
+  });
 
   useEffect(() => {
     const calm = window.matchMedia("(prefers-reduced-motion: reduce)");
     const lay = () => {
-      const done = moves.current[0]?.currentTime;
-      for (const move of moves.current) move.cancel();
+      const done = moves.current[0]?.at() ?? 0;
+      for (const move of moves.current) move.end();
       moves.current = [];
       const strips = [...(box.current?.children ?? [])] as HTMLElement[];
-      if (calm.matches || !strips[0]?.animate) return;
+      if (calm.matches || !strips.length) return;
       const { innerWidth: width, innerHeight: height } = window;
       const { beam, sides } = legs(width, height);
+      begins.current = sides.map((side) => side.begins);
       moves.current = strips.map((strip, i) => {
         const { to, share, begins } = sides[i];
         strip.style.width = `${i % 2 ? height : width}px`;
         const light = strip.firstElementChild as HTMLElement;
         light.style.width = `${beam}px`;
         const x = (head: number) => ({ transform: `translateX(${head - beam}px)` });
-        const move = light.animate([{ ...x(0), offset: 0 }, { ...x(to), offset: share }, { ...x(to), offset: 1 }], {
-          duration: LAP_MS,
-          iterations: Infinity,
-          delay: (begins - 1) * LAP_MS,
-        });
-        if (typeof done === "number") move.currentTime = done;
-        if (!run.current) move.pause();
+        const move = new Travel(light, [{ ...x(0), offset: 0 }, { ...x(to), offset: share }, { ...x(to), offset: 1 }], LAP_MS);
+        move.stand((done - begins + 1) % 1);
         return move;
       });
+      if (run.current) go.current();
     };
     lay();
     window.addEventListener("resize", lay);
@@ -70,18 +74,19 @@ export function EdgeLight() {
     return () => {
       window.removeEventListener("resize", lay);
       calm.removeEventListener("change", lay);
-      for (const move of moves.current) move.cancel();
+      for (const move of moves.current) move.end();
       moves.current = [];
     };
   }, [on]);
 
   useEffect(() => {
     if (playing) {
-      for (const move of moves.current) move.play();
+      listen();
+      go.current();
       return;
     }
     // It fades out first.
-    const rest = setTimeout(() => moves.current.forEach((move) => move.pause()), 500);
+    const rest = setTimeout(() => moves.current.forEach((move) => move.stand()), 500);
     return () => clearTimeout(rest);
   }, [playing, on]);
 

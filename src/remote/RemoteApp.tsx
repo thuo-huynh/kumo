@@ -1,3 +1,4 @@
+import { PhoneCover } from "./PhoneCover";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import PauseIcon from "../assets/icons/pause.svg?react";
@@ -178,11 +179,9 @@ export function RemoteApp({ connect = open }: { connect?: () => Socket }) {
         )}
       </p>
       {track?.thumbnailUrl ? (
-        <img
-          src={track.thumbnailUrl}
-          alt=""
-          referrerPolicy="no-referrer"
-          className="mx-auto aspect-square w-full max-w-[min(100%,46vh)] shrink-0 rounded-surface object-cover shadow-[0_24px_60px_rgba(0,0,0,.35)]"
+        <PhoneCover
+          url={track.thumbnailUrl}
+          className="mx-auto aspect-square w-full max-w-[min(100%,46vh)] shrink-0 rounded-surface shadow-[0_24px_60px_rgba(0,0,0,.35)]"
         />
       ) : (
         <div className="mx-auto aspect-square w-full max-w-[min(100%,46vh)] shrink-0 rounded-surface bg-bg-overlay" />

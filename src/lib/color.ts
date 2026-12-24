@@ -4,7 +4,8 @@ type Rgb = [number, number, number];
 
 export const HEX = /^#[0-9a-f]{6}$/i;
 
-const parse = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)) as Rgb;
+/** Its red, green and blue, 0 to 255. */
+export const parse = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)) as Rgb;
 const format = (rgb: Rgb) => `#${rgb.map((c) => Math.round(c).toString(16).padStart(2, "0")).join("")}`;
 
 /** `share` (0 to 1) of `top` over `bottom`, as `color-mix(in srgb)` gives. */

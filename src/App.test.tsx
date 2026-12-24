@@ -333,6 +333,7 @@ describe("Settings", () => {
     open("/settings/playback");
     const order = await screen.findByLabelText("Lyrics sources");
     expect(order).toHaveValue("lrclib");
+    expect(within(order).getAllByRole("option")).toHaveLength(5);
     fireEvent.change(order, { target: { value: "neteaselrclib" } });
     await vi.waitFor(() => expect(useSettings.getState().lyricsOrder).toBe("neteaselrclib"));
   });
@@ -375,7 +376,7 @@ describe("Settings", () => {
     act(() => usePlayer.setState({ queue: { ...emptyQueue(), items: [{ ...track("a"), thumbnailUrl: "c" }], order: [0] } }));
     fireEvent.click(await screen.findByRole("radio", { name: "From cover art" }));
     const accent = () => document.documentElement.style.getPropertyValue("--k-accent-base");
-    await vi.waitFor(() => expect(accent()).toMatch(/^#f8/));
+    await vi.waitFor(() => expect(accent()).toMatch(/^#f7/)); // Paler than the cover, to read on the glow.
     expect(contrast(accent(), "#0C0B0A")).toBeGreaterThan(4.5);
     fireEvent.click(screen.getByRole("radio", { name: "The Theme's" }));
     expect(accent()).toBe("#DDFF47");
@@ -482,6 +483,48 @@ describe("Now Playing", () => {
     replies.lyrics_get = { status: "none", lines: [], offsetMs: 0 };
     await show();
     expect(await screen.findByText("No lyrics found.")).toBeInTheDocument();
+  });
+
+  it("says whose words they are, and when they are of another recording", async () => {
+    replies.lyrics_get = { status: "plain", lines: [], plain: "One\nTwo", offsetMs: 0, credit: "LyricFind", otherSec: 227 };
+    await show();
+    expect(await screen.findByText(/Words of the 03:47 recording/)).toBeInTheDocument();
+    expect(screen.getByText("Lyrics from LyricFind, by way of YouTube Music")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Karaoke" })).toBeNull();
+  });
+
+  it("fits the times of the song to a music video that is playing", async () => {
+    const plain = { status: "plain", lines: [], plain: "First line", offsetMs: 0, otherSec: 227, fits: true };
+    replies.lyrics_get = plain;
+    replies.lyrics_fit_stop = null;
+    let answer = (_: string) => {};
+    const other = reply();
+    invoke.mockImplementation((command: string) =>
+      command === "lyrics_fit" ? new Promise((done) => (answer = done)) : other(command),
+    );
+    await show();
+    act(() => usePlayer.setState({ status: "playing" }));
+    expect(await screen.findByText(/Kumo is timing the lines/)).toBeInTheDocument();
+    // A pause does not start it over.
+    act(() => usePlayer.setState({ status: "paused" }));
+    act(() => usePlayer.setState({ status: "playing" }));
+    expect(called("lyrics_fit")).toHaveLength(1);
+    replies.lyrics_get = { status: "synced", lines, offsetMs: 0 };
+    act(() => answer("fitted"));
+    expect(await screen.findByRole("button", { name: "Second line" })).toBeInTheDocument();
+  });
+
+  it("says what is needed to time a music video, and leaves it alone when turned off", async () => {
+    replies.lyrics_get = { status: "plain", lines: [], plain: "First line", offsetMs: 0, otherSec: 227, fits: true };
+    replies.lyrics_fit = "unheard";
+    replies.lyrics_fit_stop = null;
+    await show();
+    act(() => usePlayer.setState({ status: "playing" }));
+    expect(await screen.findByText(/choose the Native engine/)).toBeInTheDocument();
+    act(() => useSettings.setState({ lyricsFitOff: true }));
+    expect(screen.getByText(/They cannot follow/)).toBeInTheDocument();
+    expect(called("lyrics_fit_stop")).toEqual([{ videoId: "a" }]);
+    expect(called("lyrics_fit")).toHaveLength(1);
   });
 
   it("shows a lyrics network error with retry", async () => {
@@ -676,8 +719,9 @@ describe("First run, pasted links, backup", () => {
 describe("Audio engine", () => {
   it("plays through the native engine once Settings choose it, and back", async () => {
     open("/settings/sound");
-    const native = await screen.findByRole("radio", { name: "Native (experimental)" });
-    expect(screen.getByRole("radio", { name: "WebView2 (default)" })).toBeChecked();
+    const native = await screen.findByRole("radio", { name: "Native (default)" });
+    expect(native).toBeChecked();
+    act(() => useSettings.setState({ audioEngine: "webview" }));
     fireEvent.click(native);
     await vi.waitFor(() =>
       expect(called("settings_set").at(-1)).toMatchObject({ settings: { audioEngine: "native" } }),
@@ -686,7 +730,7 @@ describe("Audio engine", () => {
     act(() => usePlayer.getState().playQueue([track("a")]));
     await vi.waitFor(() => expect(called("engine_load").at(-1)).toMatchObject({ url: "u" }));
     await vi.waitFor(() => expect(called("engine_play")).not.toHaveLength(0));
-    fireEvent.click(screen.getByRole("radio", { name: "WebView2 (default)" }));
+    fireEvent.click(screen.getByRole("radio", { name: "WebView2" }));
     await vi.waitFor(() => expect(called("engine_pause").length).toBeGreaterThan(0));
   });
 });
@@ -784,6 +828,7 @@ describe("Equalizer", () => {
   beforeEach(() => useSettings.setState({ ...DEFAULT_SETTINGS, welcomed: true, language: "en" }));
 
   it("is not offered for the WebView2 engine", async () => {
+    useSettings.setState({ audioEngine: "webview" });
     open("/settings/sound");
     expect(await screen.findByText(/WebView2 does not support it/)).toBeInTheDocument();
     expect(screen.getByRole("switch", { name: "Turn the Equalizer on" })).toBeDisabled();
@@ -829,7 +874,7 @@ describe("Playback speed", () => {
 
 describe("AutoMix", () => {
   it("is turned on in Settings, for the native engine only", async () => {
-    useSettings.setState({ ...DEFAULT_SETTINGS, welcomed: true, language: "en" });
+    useSettings.setState({ ...DEFAULT_SETTINGS, welcomed: true, language: "en", audioEngine: "webview" });
     open("/settings/playback");
     const toggle = () => screen.getByRole("switch", { name: /AutoMix/ });
     await screen.findByRole("switch", { name: /AutoMix/ });
@@ -947,6 +992,7 @@ describe("Sound output", () => {
   });
 
   it("says the WebView2 engine cannot choose a device", async () => {
+    useSettings.setState({ audioEngine: "webview" });
     open("/settings/sound");
     expect(await screen.findByRole("combobox", { name: "Output device" })).toBeDisabled();
     expect(screen.getAllByText("Needs the native engine.").length).toBeGreaterThan(0);

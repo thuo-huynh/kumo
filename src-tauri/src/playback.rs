@@ -74,7 +74,7 @@ pub fn cache_limit(settings: &Settings) -> u64 {
 }
 
 /// The whole audio of a Track, if it is on this computer.
-fn on_disk(state: &AppState, id: &str, source: &str) -> Result<Option<OnDisk>> {
+pub(crate) fn on_disk(state: &AppState, id: &str, source: &str) -> Result<Option<OnDisk>> {
     if let Some(mut file) = state.library.downloaded(id, source)? {
         if !file.path.is_file() {
             // A portable Kumo moved to another drive takes its downloads along.

@@ -17,7 +17,8 @@ const vi = {
   },
   lyricsOrder: {
     title: "Nguồn lời bài hát", about: "Bản có lời theo từng từ được ưu tiên, sau đó tới thứ tự này. NetEase là dịch vụ ở Trung Quốc; bật lên thì nó thấy tên bài và nghệ sĩ bạn mở lời.",
-    lrclib: "Chỉ LRCLIB", lrclibnetease: "LRCLIB, rồi NetEase", neteaselrclib: "NetEase, rồi LRCLIB",
+    lrclib: "LRCLIB, rồi YouTube Music", youtubelrclib: "YouTube Music, rồi LRCLIB", lrclibonly: "Chỉ LRCLIB",
+    lrclibnetease: "LRCLIB, YouTube Music, rồi NetEase", neteaselrclib: "NetEase, LRCLIB, rồi YouTube Music",
   },
   recognize: {
     open: "Nhận diện bài đang phát", title: "Bài gì đang phát?",
@@ -26,7 +27,13 @@ const vi = {
     none: "Không nhận ra bài này. Thử lại ở đoạn có nhạc rõ hơn.", find: "Tìm trong Catalog",
     failed: "Không ghi âm được. Kiểm tra micro và quyền dùng micro trong Windows.",
   },
-  lyrics: { romanize: "Phiên âm", words: "Theo từng từ" },
+  lyrics: {
+    romanize: "Phiên âm", words: "Theo từng từ", credit: "Lời từ {{name}}, qua YouTube Music",
+    elsewhere: "Lời của bản dài {{time}}.", unfit: "Lời này không chạy theo nhạc được ở bản đang phát.",
+    fitting: "Kumo đang canh lời theo bản này…",
+    unheard: "Để lời tự chạy theo bản này, chọn engine Native hoặc bật giữ lại bài đã nghe trong Cài đặt.",
+    fit: "Tự canh lời cho music video", fitAbout: "Kumo tải thêm bản bài hát để so tiếng, chỉ khi bạn đang mở lời.",
+  },
   timing: {
     open: "Canh thời gian", words: "Lời, mỗi dòng một câu", start: "Bắt đầu canh", mark: "Đánh dấu dòng này", undo: "Lùi một dòng",
     restart: "Làm lại từ đầu", save: "Lưu", time: "Thời gian của “{{line}}”", saved: "Đã lưu lời.",
@@ -71,7 +78,8 @@ const en: typeof vi = {
   },
   lyricsOrder: {
     title: "Lyrics sources", about: "Lyrics timed word by word come first, then this order. NetEase is a service in China; when on, it sees the title and Artist of songs whose lyrics you open.",
-    lrclib: "LRCLIB only", lrclibnetease: "LRCLIB, then NetEase", neteaselrclib: "NetEase, then LRCLIB",
+    lrclib: "LRCLIB, then YouTube Music", youtubelrclib: "YouTube Music, then LRCLIB", lrclibonly: "LRCLIB only",
+    lrclibnetease: "LRCLIB, YouTube Music, then NetEase", neteaselrclib: "NetEase, LRCLIB, then YouTube Music",
   },
   recognize: {
     open: "Recognize what is playing", title: "What song is this?",
@@ -80,7 +88,13 @@ const en: typeof vi = {
     none: "Not recognized. Try again at a clearer part of the song.", find: "Find in the Catalog",
     failed: "Could not record. Check the microphone and its permission in Windows.",
   },
-  lyrics: { romanize: "Romanize", words: "Word by word" },
+  lyrics: {
+    romanize: "Romanize", words: "Word by word", credit: "Lyrics from {{name}}, by way of YouTube Music",
+    elsewhere: "Words of the {{time}} recording.", unfit: "They cannot follow the music of this one.",
+    fitting: "Kumo is timing the lines to this recording…",
+    unheard: "For the lines to follow this recording, choose the Native engine or keep played songs in Settings.",
+    fit: "Time lyrics to music videos", fitAbout: "Kumo also fetches the song itself to compare the sound, only while its lyrics are open.",
+  },
   timing: {
     open: "Time the lines", words: "Lyrics, one line each", start: "Start timing", mark: "Mark this line", undo: "Back one line",
     restart: "Start over", save: "Save", time: "Time of “{{line}}”", saved: "Lyrics saved.",

@@ -1,7 +1,7 @@
 /** The only door to the Rust side. Components never call `invoke` themselves. */
 import { convertFileSrc, invoke, isTauri } from "@tauri-apps/api/core";
 import type { HomeLayout } from "./home";
-import type { Corners, Glow, OwnTheme } from "./theme";
+import type { Corners, Glow, GlowMotion, OwnTheme } from "./theme";
 
 export interface Track {
   videoId: string;
@@ -183,6 +183,9 @@ export interface Settings {
   /** The Themes the user made. */
   themes: OwnTheme[];
   glow: Glow;
+  glowMotion: GlowMotion;
+  /** Seconds the glows take around the window; 0 means 90. */
+  glowLapSec: number;
   corners: Corners;
   /** Empty is Kumo's own. */
   font: string;
@@ -200,7 +203,7 @@ export interface Settings {
   notifyTrackChange: boolean;
   discordPresence: boolean;
   romanizeLyrics: boolean;
-  lyricsOrder: "lrclib" | "lrclibnetease" | "neteaselrclib";
+  lyricsOrder: "lrclib" | "youtubelrclib" | "lrclibonly" | "lrclibnetease" | "neteaselrclib";
   discordAppId: string;
   /** Ctrl+Alt+Space, → and ← while another app has focus. */
   globalHotkeys: boolean;
@@ -248,6 +251,8 @@ export interface Settings {
   crossfeed: boolean;
   /** Stop at the end of the Queue instead of playing similar Tracks. */
   autoplayOff: boolean;
+  /** Leave the lyrics of a music video without times where only its song has them. */
+  lyricsFitOff: boolean;
   /** Premium's 256 kbps audio when signed in to YouTube. */
   maxQuality: boolean;
   /** Where new downloads go; empty is Kumo's own folder. */
@@ -289,6 +294,8 @@ export const DEFAULT_SETTINGS: Settings = {
   lightTheme: "",
   themes: [],
   glow: "medium",
+  glowMotion: "clouds",
+  glowLapSec: 90,
   corners: "slight",
   font: "",
   seekStyle: "wave",
@@ -320,7 +327,7 @@ export const DEFAULT_SETTINGS: Settings = {
   welcomed: false,
   proxy: "",
   skipExplicit: false,
-  audioEngine: "webview",
+  audioEngine: "native",
   eqEnabled: false,
   eqGains: [],
   eqPresets: [],
@@ -336,6 +343,7 @@ export const DEFAULT_SETTINGS: Settings = {
   wasapiExclusive: false,
   crossfeed: false,
   autoplayOff: false,
+  lyricsFitOff: false,
   maxQuality: false,
   downloadDir: "",
   downloadsPaused: false,
@@ -371,7 +379,16 @@ export interface Lyrics {
   plain?: string;
   /** Added to every line's time; positive shows the words later. */
   offsetMs: number;
+  /** Who has to be named beside the words. */
+  credit?: string | null;
+  /** Length of the recording the words were taken from, when it is another one than this. */
+  otherSec?: number | null;
+  /** They have times of that recording, which can still be fitted to this one. */
+  fits?: boolean;
 }
+
+/** `unheard`: only the WebView has the sound of this Track, and Kumo cannot compare it. */
+export type LyricsFit = "fitted" | "unsure" | "unheard";
 
 export interface LyricsCandidate {
   id: number;
@@ -382,6 +399,7 @@ export interface LyricsCandidate {
   synced: boolean;
   /** Timed word by word. */
   words?: boolean;
+  credit?: string | null;
 }
 
 /** What the media flyout shows. */
@@ -517,6 +535,9 @@ export const api = {
   stopRecognizing: () => call<void>("recognize_stop"),
   romanize: (lines: string[]) => call<(string | null)[]>("lyrics_romanize", { lines }),
   chooseLyrics: (videoId: string, id: number) => call<void>("lyrics_choose", { videoId, id }),
+  /** Answers when it is done, up to a minute later. */
+  fitLyrics: (track: Track) => call<LyricsFit>("lyrics_fit", { track }),
+  stopFittingLyrics: (videoId: string) => call<void>("lyrics_fit_stop", { videoId }),
   importLyrics: (videoId: string, text: string) => call<void>("lyrics_import", { videoId, text }),
   setLyricsOffset: (videoId: string, offsetMs: number) => call<void>("lyrics_set_offset", { videoId, offsetMs }),
   setLyricsDisabled: (videoId: string, disabled: boolean) => call<void>("lyrics_set_disabled", { videoId, disabled }),
@@ -603,7 +624,7 @@ export const api = {
     call<Accent>("accent_from_cover", { coverUrl, mode }),
 };
 
-const SIZES = [60, 120, 226, 544];
+const SIZES = [60, 120, 226, 544, 1080];
 
 /** A cover URL served by the disk cache, at the size this placement needs. */
 export function coverUrl(url: string, displayPx: number): string {

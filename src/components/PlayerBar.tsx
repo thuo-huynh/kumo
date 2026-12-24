@@ -1,4 +1,4 @@
-import { useRef, useState, type FunctionComponent, type SVGProps, type WheelEvent } from "react";
+import { useEffect, useRef, useState, type FunctionComponent, type SVGProps, type WheelEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
 import ExpandIcon from "../assets/icons/expand.svg?react";
@@ -15,6 +15,8 @@ import RepeatIcon from "../assets/icons/repeat.svg?react";
 import ShuffleIcon from "../assets/icons/shuffle.svg?react";
 import JamIcon from "../assets/icons/users.svg?react";
 import VolumeIcon from "../assets/icons/volume-2.svg?react";
+import { listen, Travel } from "../lib/frames";
+import { useReducedMotion } from "../lib/motion";
 import { isMusic } from "../lib/origin";
 import { useLiked } from "../lib/queries";
 import { failureText, isStation } from "../lib/stations";
@@ -37,22 +39,41 @@ const WAVE_PX = 26;
 const WAVES = 100;
 const WAVE = `M0 8${`q${WAVE_PX / 4} -6 ${WAVE_PX / 2} 0t${WAVE_PX / 2} 0`.repeat(WAVES)}`;
 
+/** One wave length. */
+const WAVE_MS = 1900;
+
 /** What a slider shows of its value: a wave or a line, then a thin line for the rest. A moving wave lies flat while nothing plays. */
 function Track({ percent, look }: { percent: number; look: "wave" | "still" | "line" }) {
   const playing = usePlayer((s) => s.status === "playing");
   const flat = look === "line" || (look === "wave" && !playing);
+  const wave = useRef<SVGSVGElement>(null);
+  const flow = useRef<Travel>(null);
+  const reduced = useReducedMotion();
+  const flows = look === "wave" && !reduced;
+  useEffect(() => {
+    if (!flows || !wave.current) return;
+    const move = new Travel(wave.current, [{ transform: `translateX(-${WAVE_PX}px)` }, { transform: "translateX(0)" }], WAVE_MS);
+    flow.current = move;
+    return () => move.end();
+  }, [flows]);
+  useEffect(() => {
+    if (!flows) return;
+    listen();
+    if (playing) flow.current?.go();
+    else flow.current?.stand();
+  }, [flows, playing]);
   return (
     <span aria-hidden className="relative h-4 grow">
       <span className="absolute inset-y-0 left-0 overflow-hidden text-accent-line" style={{ width: `${percent}%` }}>
         {look !== "line" && (
           <span data-testid="wave" data-flat={flat} className="absolute inset-0 transition-transform duration-400 data-[flat=true]:scale-y-0 motion-reduce:transition-none">
             <svg
+              ref={wave}
               width={WAVE_PX * WAVES}
               height="16"
               viewBox={`0 0 ${WAVE_PX * WAVES} 16`}
               fill="none"
-              className={`absolute top-0 left-0 max-w-none ${look === "wave" ? "wave-flow" : ""}`}
-              style={flat ? { animationPlayState: "paused" } : undefined}
+              className="absolute top-0 left-0 max-w-none"
             >
               <path d={WAVE} stroke="currentColor" strokeWidth="2.25" />
             </svg>

@@ -422,6 +422,10 @@ const VERSIONS: [&str; 14] = [
     "session",
 ];
 
+pub(crate) fn is_version(word: &str) -> bool {
+    VERSIONS.contains(&word)
+}
+
 fn words(value: &str) -> impl Iterator<Item = String> + '_ {
     value
         .split(|c: char| !c.is_alphanumeric())
@@ -430,7 +434,7 @@ fn words(value: &str) -> impl Iterator<Item = String> + '_ {
 }
 
 /// Without accents: catalogs do not agree on them ("Şımarık", "Simarik").
-fn bare(value: &str) -> String {
+pub(crate) fn bare(value: &str) -> String {
     value
         .nfd()
         .filter(|c| !('\u{300}'..='\u{36f}').contains(c))
@@ -447,7 +451,6 @@ fn bare(value: &str) -> String {
 /// The title without what only names the version, and the words that name it: in brackets,
 /// or after a dash as Spotify writes them ("Song - Radio Edit").
 fn versioned(title: &str) -> (String, Vec<String>) {
-    let is_version = |w: &String| VERSIONS.contains(&w.as_str());
     let (title, note) = match title.rsplit_once(" - ") {
         Some((song, note)) if words(note).any(|w| is_version(&w)) => (song, note),
         _ => (title, ""),
@@ -466,7 +469,7 @@ fn versioned(title: &str) -> (String, Vec<String>) {
         }
         notes.push(' ');
     }
-    let mut version: Vec<String> = words(&notes).filter(is_version).collect();
+    let mut version: Vec<String> = words(&notes).filter(|w| is_version(w)).collect();
     version.sort();
     version.dedup();
     (plain(title), version)

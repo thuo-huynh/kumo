@@ -11,6 +11,7 @@ import PlusIcon from "../assets/icons/plus.svg?react";
 import ShareIcon from "../assets/icons/share.svg?react";
 import SwapIcon from "../assets/icons/swap-match.svg?react";
 import { api, toApiError, type LyricLine, type Lyrics, type Track } from "../lib/api";
+import { formatTime } from "../lib/formatTime";
 import { activeLine } from "../lib/lyrics";
 import i18n from "../lib/i18n";
 import { saveSettings } from "../lib/saveSettings";
@@ -54,6 +55,7 @@ function Candidates({ track, choose }: { track: Track; choose: (id: number) => v
       <span className="truncate">
         {c.title} · {c.artist} · {Math.floor(c.durationSec / 60)}:{String(c.durationSec % 60).padStart(2, "0")}
         {c.words ? ` · ${t("lyrics.words")}` : c.synced ? ` · ${t("lyrics.synced")}` : ""}
+        {c.credit ? ` · YouTube Music (${c.credit})` : ""}
       </span>
     </DropdownMenu.Item>
   ));
@@ -81,6 +83,43 @@ function Words({ words, offsetMs }: { words: NonNullable<LyricLine["words"]>; of
   ));
 }
 
+/** Has the times of the song fitted to this music video, while its lyrics are open and it plays.
+ *  Says how that is going, or `null` when there is nothing to do. */
+function useFitting(track: Track, lyrics: Lyrics | undefined): "fitting" | "unheard" | null {
+  const client = useQueryClient();
+  const off = useSettings((s) => s.lyricsFitOff);
+  const playing = usePlayer((s) => s.status === "playing");
+  // The Track that was heard here: a pause does not end the work.
+  const [heard, setHeard] = useState<string | null>(null);
+  useEffect(() => {
+    if (playing) setHeard(track.videoId);
+  }, [playing, track.videoId]);
+  const [unheard, setUnheard] = useState<string | null>(null);
+  const wanted = !off && !!lyrics?.fits && heard === track.videoId;
+  const latest = useRef(track);
+  latest.current = track;
+  useEffect(() => {
+    if (!wanted) return;
+    const { videoId } = latest.current;
+    let left = false;
+    setUnheard(null);
+    void api.fitLyrics(latest.current).then(
+      (result) => {
+        if (left) return;
+        if (result === "unheard") setUnheard(videoId);
+        else void client.invalidateQueries({ queryKey: ["lyrics", videoId] });
+      },
+      () => {}, // The words are there without times; the next visit tries again.
+    );
+    return () => {
+      left = true;
+      void api.stopFittingLyrics(videoId).catch(() => {});
+    };
+  }, [wanted, track.videoId, client]);
+  if (!wanted) return null;
+  return unheard === track.videoId ? "unheard" : "fitting";
+}
+
 /** How large the lines are: beside the cover, alone on the screen, and in the Mini player. */
 const SIZES = {
   panel: "text-[clamp(22px,2.6vw,38px)] pr-[12%] py-[28vh]",
@@ -93,16 +132,19 @@ function Synced({ lyrics, latin, size }: { lyrics: Lyrics; /** Each line in Lati
   const active = useProgress((s) => activeLine(lyrics.lines, s.positionSec * 1000, lyrics.offsetMs));
   const list = useRef<HTMLOListElement>(null);
   const karaoke = size === "karaoke";
+  const shown = useRef(false);
   useEffect(() => {
     const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     list.current?.children[Math.max(active, 0)]?.scrollIntoView({
       block: "center",
-      behavior: calm ? "auto" : "smooth",
+      // It opens where the song is, without rolling through the lines before.
+      behavior: calm || !shown.current ? "auto" : "smooth",
     });
+    shown.current = true;
   }, [active, size]);
 
   return (
-    <ol ref={list} className={`font-display leading-[1.18] font-extrabold tracking-[-0.03em] ${SIZES[size]}`}>
+    <ol ref={list} className={`appear font-display leading-[1.18] font-extrabold tracking-[-0.03em] ${SIZES[size]}`}>
       {lyrics.lines.map((line, i) => (
         <li key={i} className={karaoke ? "py-3" : ""}>
           <button
@@ -169,6 +211,7 @@ export function LyricsPanel({
   };
 
   const data = lyrics.data;
+  const fitting = useFitting(track, data);
   const synced = data?.status === "synced";
   const lines = synced ? data.lines.map((x) => x.text) : data?.status === "plain" ? (data.plain ?? "").split("\n") : [];
   const foreign = lines.some((line) => OTHER_SCRIPT.test(line));
@@ -220,12 +263,21 @@ export function LyricsPanel({
           {(data?.status === "none" || data?.status === "instrumental" || data?.status === "disabled") && (
             <p className={`text-fg-secondary ${compact ? "" : "font-display text-[19px] font-bold"}`}>{t(`lyrics.${data.status}`)}</p>
           )}
+          {data?.status === "plain" && !!(data.otherSec || fitting) && (
+            <p className={`text-fg-secondary ${compact ? "text-[12px]" : "text-[14px]"}`}>
+              {data.otherSec ? `${t("lyrics.elsewhere", { time: formatTime(data.otherSec) })} ` : ""}
+              {t(`lyrics.${fitting ?? "unfit"}`)}
+            </p>
+          )}
           {data?.status === "plain" && (
             <p className={`py-12 leading-relaxed font-semibold whitespace-pre-line select-text ${compact ? "text-[14px]" : "text-[18px]"}`}>
               {shownLatin ? lines.map((line, i) => (shownLatin[i] ? `${line}\n${shownLatin[i]}` : line)).join("\n") : data.plain}
             </p>
           )}
           {synced && <Synced lyrics={data} latin={shownLatin} size={compact ? "mini" : karaoke ? "karaoke" : "panel"} />}
+          {written.length > 0 && data?.credit && (
+            <p className={`pb-8 text-[12px] text-fg-secondary ${karaoke ? "text-center" : ""}`}>{t("lyrics.credit", { name: data.credit })}</p>
+          )}
         </div>
       </div>
 

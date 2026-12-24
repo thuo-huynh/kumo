@@ -43,6 +43,13 @@ export const image = (url: string) =>
     element.src = url;
   });
 
+/** The middle of a cover, which may be a wide picture of a video, in a square. */
+export function drawCover(context: CanvasRenderingContext2D, cover: HTMLImageElement, x: number, y: number, size: number) {
+  const { naturalWidth: width, naturalHeight: height } = cover;
+  const side = Math.min(width, height);
+  context.drawImage(cover, (width - side) / 2, (height - side) / 2, side, side, x, y, size, size);
+}
+
 export const cardCover = (track: Track) => (track.thumbnailUrl ? image(coverUrl(track.thumbnailUrl, 226)) : Promise.resolve(null));
 
 /** The mark of assets/brand, `height` tall. */
@@ -108,7 +115,7 @@ export function drawCard(
     }
   }
 
-  if (cover) context.drawImage(cover, PAD, PAD, COVER, COVER);
+  if (cover) drawCover(context, cover, PAD, PAD, COVER);
   const left = cover ? PAD + COVER + 32 : PAD;
   context.fillStyle = text;
   context.textBaseline = "middle";
