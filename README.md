@@ -38,7 +38,7 @@ Danh sách đầy đủ: [`docs/FEATURES.md`](docs/FEATURES.md).
 
 ## Nên biết trước khi dùng
 
-- **Engine âm thanh**: mặc định là WebView2. Equalizer, crossfade, AutoMix, visualizer và WASAPI exclusive cần engine **Native (thử nghiệm)**, bật trong Cài đặt. Nếu không ra tiếng, chọn lại WebView2.
+- **Engine âm thanh**: mặc định là **Native**, cần cho equalizer, crossfade, AutoMix, visualizer và WASAPI exclusive. Nếu nhạc lỗi hoặc không ra tiếng, chọn WebView2 trong Cài đặt. Bản 0.1.0 vẫn mặc định WebView2.
 - **Chưa thử với thiết bị hoặc tài khoản thật**: cast, WASAPI exclusive, 256 kbps bằng tài khoản Premium, nhập file zip của Spotify, hiện bài trên Discord.
 - **YouTube Music**: Kumo dùng API không chính thức, nên có thể hỏng khi YouTube thay đổi. Nếu có `yt-dlp` trong PATH, Kumo dùng nó làm đường dự phòng.
 

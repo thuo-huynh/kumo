@@ -2,7 +2,7 @@
 
 Spike của #61 không chạy được trên Windows (môi trường cloud Linux, không có thiết bị âm thanh, `googlevideo.com` bị chặn), nên quyết định dựa trên tài liệu crate và fixtures tạo bằng ffmpeg. Phần phải đo trên Windows nằm ở cuối.
 
-**Status**: accepted (chờ kiểm trên Windows)
+**Status**: accepted. Từ 24/12/2026 là engine mặc định (thay thứ tự của ADR-0003); WebView2 còn lại làm đường lui.
 
 ## Quyết định
 

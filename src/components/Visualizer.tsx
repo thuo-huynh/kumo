@@ -1,17 +1,19 @@
 /** The full-screen visualizer. It asks the engine for a spectrum only while it can be seen. */
 import { isTauri } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
 import { useTranslation } from "react-i18next";
 import CloseIcon from "../assets/icons/close.svg?react";
 import { api } from "../lib/api";
+import { createAurora } from "../lib/aurora";
+import { findTheme, themeVariables } from "../lib/theme";
 import { useNowTrack } from "../lib/useNowTrack";
-import { draw, STYLES, type VisualizerStyle } from "../lib/visualizer";
+import { BANDS, draw, follow, settled, silence, STYLES, type VisualizerStyle } from "../lib/visualizer";
 import { useCast } from "../player/cast";
 import { useRemoteOutput } from "../player/remote";
 import { onSpectrum } from "../player/spectrum";
 import { usePlayer } from "../player/store";
-import { useSettings } from "../stores/settings";
+import { useActiveTheme, useSettings, useShown } from "../stores/settings";
 import { Cover } from "./Cover";
 import { Transport } from "./PlayerBar";
 import { IconButton, Segmented } from "./ui";
@@ -50,6 +52,29 @@ function useFullscreen() {
   }, []);
 }
 
+/** The Visualizer is a dark stage: a light Theme lends it the dark one the user chose. */
+function useStage() {
+  const active = useActiveTheme();
+  const { themes, darkTheme, glow } = useSettings();
+  const shown = useShown((s) => s.accent);
+  return useMemo(() => {
+    const light = active.base === "light";
+    const theme = light ? findTheme({ themes }, darkTheme, "dark") : active;
+    const { background, accent, glow2 } = theme.keys;
+    return {
+      night: background,
+      accent: light ? accent : shown || accent,
+      second: glow2,
+      variables: light ? ({ ...themeVariables(theme, glow), color: "var(--k-fg-primary)", colorScheme: "dark" } as CSSProperties) : undefined,
+    };
+  }, [active, themes, darkTheme, glow, shown]);
+}
+
+/** What stands still for reduced motion. */
+const STILL = Array.from({ length: BANDS }, (_, i) => 0.6 - i * 0.007 + 0.12 * Math.sin(i * 0.9));
+/** Frames closer together than this are left out: a 164 Hz screen gets every second one. */
+const FRAME_MS = 8;
+
 const saved = () => STYLES.find((s) => s === localStorage.getItem("kumo-visualizer")) ?? "spectrum";
 
 export function Visualizer({ onClose }: { onClose: () => void }) {
@@ -65,7 +90,11 @@ export function Visualizer({ onClose }: { onClose: () => void }) {
   const hidden = useHidden();
   const canvas = useRef<HTMLCanvasElement>(null);
   const panel = useRef<HTMLDivElement>(null);
-  const bands = useRef<number[]>([]);
+  const levels = useRef(silence());
+  const clock = useRef(40);
+  const stage = useStage();
+  // A graphics driver that restarts takes the picture with it.
+  const [lost, setLost] = useState(0);
   const moving = native && playing && !away && !reduced && !hidden;
   useFullscreen();
 
@@ -86,26 +115,63 @@ export function Visualizer({ onClose }: { onClose: () => void }) {
     return () => window.removeEventListener("keydown", onKey, true);
   }, [onClose]);
 
-  // One frame per report: nothing runs while nothing arrives.
+  // Draws while music moves it, then until everything has fallen. Nothing runs after that.
   useEffect(() => {
+    const element = canvas.current;
+    if (!element) return;
+    const aurora = style === "aurora" ? createAurora(element) : null;
+    const ctx = aurora ? null : element.getContext("2d");
+    if (!aurora && !ctx) return;
+    let heard: number[] = [];
+    let frame = 0;
+    let last = 0;
+    if (reduced) {
+      levels.current = silence();
+      follow(levels.current, STILL, 10);
+    }
     const paint = () => {
-      const element = canvas.current;
-      const ctx = element?.getContext("2d");
-      if (!element || !ctx) return;
-      const { clientWidth: width, clientHeight: height } = element;
+      const { clientWidth, clientHeight } = element;
+      const scale = Math.min(window.devicePixelRatio || 1, 2);
+      const [width, height] = [Math.round(clientWidth * scale), Math.round(clientHeight * scale)];
+      const time = clock.current;
+      if (aurora) return aurora.draw(levels.current, { width, height, night: stage.night, accent: stage.accent, glow: stage.second, time });
       if (element.width !== width) element.width = width;
       if (element.height !== height) element.height = height;
-      const color = getComputedStyle(element).getPropertyValue("--k-accent-base").trim();
-      // Without motion, a still shape.
-      const shown = reduced ? Array.from({ length: 48 }, (_, i) => 0.45 - i * 0.006) : bands.current;
-      draw(ctx, style, shown, { width, height, color, time: reduced ? 0 : performance.now() / 1000 });
+      draw(ctx!, style, levels.current, { width, height, color: stage.accent, second: stage.second, time });
+    };
+    const tick = (now: number) => {
+      frame = requestAnimationFrame(tick);
+      if (now - last < FRAME_MS) return;
+      const dt = Math.min(0.1, (now - last) / 1000);
+      last = now;
+      follow(levels.current, heard, dt);
+      // The louder, the faster it flows; it comes to rest with the music.
+      const { bass, middle } = levels.current;
+      clock.current += dt * (moving ? 0.6 + bass + middle : Math.min(1, bass * 3));
+      paint();
+      if (!moving && settled(levels.current)) cancelAnimationFrame(frame);
     };
     paint();
-    return onSpectrum((next) => {
-      bands.current = next;
-      paint();
-    });
-  }, [style, reduced]);
+    if (!reduced && !hidden) {
+      last = performance.now();
+      frame = requestAnimationFrame(tick);
+    }
+    const off = onSpectrum((next) => void (heard = next));
+    const resized = new ResizeObserver(paint);
+    resized.observe(element);
+    const onLost = (e: Event) => e.preventDefault();
+    const onRestored = () => setLost((n) => n + 1);
+    element.addEventListener("webglcontextlost", onLost);
+    element.addEventListener("webglcontextrestored", onRestored);
+    return () => {
+      cancelAnimationFrame(frame);
+      off();
+      resized.disconnect();
+      element.removeEventListener("webglcontextlost", onLost);
+      element.removeEventListener("webglcontextrestored", onRestored);
+      aurora?.dispose();
+    };
+  }, [style, reduced, hidden, moving, stage, lost]);
 
   useEffect(() => {
     if (!moving) return;
@@ -121,9 +187,9 @@ export function Visualizer({ onClose }: { onClose: () => void }) {
       aria-label={t("visualizer.title")}
       tabIndex={-1}
       className="fixed inset-x-0 top-[50px] bottom-0 z-40 flex flex-col bg-bg-base px-7 pt-4 pb-6 outline-none"
-      style={{ backgroundImage: "radial-gradient(1000px 760px at 92% -8%, var(--k-glow-1), transparent 74%)" }}
+      style={{ ...stage.variables, backgroundImage: "radial-gradient(1000px 760px at 92% -8%, var(--k-glow-1), transparent 74%)" }}
     >
-      <div className="flex items-center justify-between gap-3">
+      <div className="relative z-10 flex items-center justify-between gap-3">
         <Segmented
           label={t("visualizer.style")}
           value={style}
@@ -137,9 +203,13 @@ export function Visualizer({ onClose }: { onClose: () => void }) {
           <CloseIcon className="size-[18px]" />
         </IconButton>
       </div>
-      {note && <p className="pt-4 text-center text-fg-secondary">{t(`visualizer.${note}`)}</p>}
-      <canvas ref={canvas} aria-hidden className="my-6 min-h-0 w-full flex-1" />
-      <div className="flex items-center gap-5">
+      {note && <p className="relative z-10 pt-4 text-center text-fg-secondary">{t(`visualizer.${note}`)}</p>}
+      {/* The aurora fills the window. A canvas keeps the kind of drawing it began with, so each kind has its own. */}
+      <div className="relative my-6 min-h-0 flex-1">
+        {style !== "aurora" && <canvas key="flat" ref={canvas} aria-hidden className="absolute inset-0 size-full" />}
+      </div>
+      {style === "aurora" && <canvas key="aurora" ref={canvas} aria-hidden className="absolute inset-0 size-full" />}
+      <div className="relative z-10 flex items-center gap-5">
         {track && <Cover url={track.thumbnailUrl} size={84} alt="" />}
         <div className="min-w-0 flex-1">
           <p className="truncate pb-1 font-display text-[clamp(26px,3vw,42px)] leading-tight font-extrabold tracking-[-0.03em]">

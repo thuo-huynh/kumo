@@ -75,9 +75,9 @@ pub enum VolumeStyle {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "lowercase")]
 pub enum AudioEngine {
-    #[default]
     Webview,
     /// The Rust engine (ADR-0006).
+    #[default]
     Native,
 }
 
