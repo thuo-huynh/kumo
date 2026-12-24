@@ -114,6 +114,19 @@ export const fitAccent = (accent: string, theme: Pick<Theme, "base" | "keys">, g
 export const lineAccent = (accent: string, theme: Pick<Theme, "base" | "keys">, glow: Glow) =>
   theme.base === "light" ? vibrant(accent, textBackgrounds(theme, glow)) : accent;
 
+/** How much of the text colour lies under the pointed-at row of a menu. */
+const HOVER = 0.08;
+
+/** The backgrounds of a menu: its own, and the row pointed at. */
+export const menuBackgrounds = (theme: Pick<Theme, "base" | "keys">, glow: Glow) => [
+  theme.keys.surface,
+  blend(primaryText(theme, glow), HOVER, theme.keys.surface),
+];
+
+/** The Accent as text in a menu: the chosen option of a dropdown, also while it is pointed at. */
+export const menuAccent = (accent: string, theme: Pick<Theme, "base" | "keys">, glow: Glow) =>
+  readable(accent, menuBackgrounds(theme, glow), primaryText(theme, glow));
+
 export function accentVariables(accent: string, onAccent = onColor(accent)): Record<string, string> {
   return {
     "--k-accent-base": accent,
@@ -153,7 +166,7 @@ export function themeVariables(theme: Pick<Theme, "base" | "keys">, glow: Glow =
     "--k-hairline-default": mix(text, 14),
     "--k-hairline-strong": mix(text, 24),
     "--k-hairline-control": mix(text, 24),
-    "--k-overlay-hover": mix(text, 8),
+    "--k-overlay-hover": mix(text, HOVER * 100),
     "--k-overlay-pressed": mix(text, 14),
     "--k-overlay-selected": mix(text, 9),
     "--k-overlay-scrim": mix(background, 72),
@@ -166,6 +179,7 @@ export function themeVariables(theme: Pick<Theme, "base" | "keys">, glow: Glow =
     "--k-blob-2": mix(glow2, share),
     ...accentVariables(accent, onAccent),
     "--k-accent-line": lineAccent(accent, theme, glow),
+    "--k-accent-menu": menuAccent(accent, theme, glow),
   };
 }
 

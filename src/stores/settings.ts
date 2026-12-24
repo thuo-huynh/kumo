@@ -9,7 +9,9 @@ import {
   accentVariables,
   applyVariables,
   findTheme,
-  fitAccent, lineAccent,
+  fitAccent,
+  lineAccent,
+  menuAccent,
   migrateSettings,
   shapeVariables,
   themeVariables,
@@ -60,7 +62,11 @@ function paint(settings: Settings) {
   applyVariables({
     ...themeVariables(theme, settings.glow),
     ...shapeVariables(settings),
-    ...(accent && { ...accentVariables(accent), "--k-accent-line": lineAccent(accent, theme, settings.glow) }),
+    ...(accent && {
+      ...accentVariables(accent),
+      "--k-accent-line": lineAccent(accent, theme, settings.glow),
+      "--k-accent-menu": menuAccent(accent, theme, settings.glow),
+    }),
   });
   // index.html painted the background before the stylesheet was there.
   document.documentElement.style.background = "";

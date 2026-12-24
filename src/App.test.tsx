@@ -543,6 +543,14 @@ describe("Now Playing", () => {
     await vi.waitFor(() => expect(called("lyrics_import")).toEqual([{ videoId: "a", text: "[00:01]x" }]));
   });
 
+  it("stays open when Escape closes the list of a dropdown in it", async () => {
+    const view = await show();
+    const list = view.appendChild(document.createElement("select"));
+    fireEvent.keyDown(list.appendChild(document.createElement("option")), { key: "Escape" });
+    expect(screen.getByRole("dialog", { name: "Now Playing" })).toBe(view);
+    list.remove();
+  });
+
   it("switches karaoke and leaves it with Escape before closing", async () => {
     const view = await show();
     fireEvent.click(await button("Karaoke"));
