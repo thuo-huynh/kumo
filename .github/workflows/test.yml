@@ -57,3 +57,21 @@ jobs:
       - run: mkdir ../dist
       - run: cargo clippy --locked --all-targets -- -D warnings
       - run: cargo test --locked --no-fail-fast
+
+  installer:
+    name: Installer (Windows)
+    runs-on: windows-latest
+    timeout-minutes: 20
+    env:
+      RUSTUP_TOOLCHAIN: 1.97.0
+    defaults:
+      run:
+        working-directory: src-tauri/installer/ui
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install 1.97.0 --profile minimal --component clippy,rustfmt --target i686-pc-windows-msvc --no-self-update
+      - run: cargo fmt --check
+      - run: cargo clippy --locked --all-targets --target i686-pc-windows-msvc -- -D warnings
+      - run: cargo test --locked --target i686-pc-windows-msvc

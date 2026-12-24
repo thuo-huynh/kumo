@@ -1,6 +1,7 @@
 {
   "bundle": {
     "targets": ["nsis"],
+    "windows": { "nsis": { "template": "installer/installer.nsi" } },
     "resources": {
       "../LICENSE": "LICENSE.txt",
       "../LICENSES/": "LICENSES/",

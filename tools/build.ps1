@@ -18,6 +18,17 @@ if (-not (Get-Command cmake -ErrorAction SilentlyContinue)) {
 
 npm.cmd ci
 if ($LASTEXITCODE -ne 0) { throw "npm ci failed" }
+
+# The window of the installer: a plugin of NSIS, which is a 32-bit program (ADR-0032).
+rustup target add i686-pc-windows-msvc
+if ($LASTEXITCODE -ne 0) { throw "the 32-bit Rust target is missing, see docs\RELEASE.md" }
+# From its own folder, for the settings in its .cargo.
+Push-Location src-tauri\installer\ui
+try {
+  cargo build --release --locked
+  if ($LASTEXITCODE -ne 0) { throw "the installer's window did not build" }
+} finally { Pop-Location }
+
 npm.cmd run tauri build -- --config src-tauri/tauri.release.conf.json
 if ($LASTEXITCODE -ne 0) { throw "build failed" }
 

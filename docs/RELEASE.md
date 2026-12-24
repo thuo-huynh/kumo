@@ -6,6 +6,16 @@ Ngoài Rust và Node: **cmake** (Visual Studio Build Tools, mục "C++ CMake too
 
 Rust từ 1.89 trở lên (`rustup update`). Lần build đầu tải từ điển tiếng Nhật (khoảng 10 MB) từ GitHub Releases của Lindera; từ điển được nhúng vào chương trình, làm file exe lớn thêm khoảng 45 MB.
 
+Cửa sổ của bộ cài là một plugin 32-bit của NSIS ([ADR-0032](adr/0032-installer-window.md)). `tools/build.ps1` tự thêm target `i686-pc-windows-msvc` và build plugin; Visual Studio Build Tools đã có sẵn trình liên kết 32-bit.
+
+## Khi nâng Tauri
+
+Bộ cài dùng mẫu riêng `src-tauri/installer/installer.nsi`, chép từ tauri-bundler 2.11.1 (tauri-cli 2.13.1). Nâng `@tauri-apps/cli` thì so lại:
+
+1. Xem bản tauri-bundler mà CLI mới dùng, rồi so `installer.nsi` và `includes/` ở `crates/tauri-bundler/src/bundle/windows/nsis/` giữa bản cũ và bản mới.
+2. Đưa những sửa đổi về chép file, registry, WebView2, lối tắt, cờ dòng lệnh và biến `{{…}}` vào mẫu của Kumo. Phần trang của MUI2 bỏ qua.
+3. Sửa số phiên bản ở đầu mẫu và ở mục này, rồi cài thử, cập nhật thử và gỡ thử.
+
 ## Làm một lần: tạo khoá ký
 
 ```powershell
