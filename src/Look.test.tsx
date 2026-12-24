@@ -10,6 +10,7 @@ import { DEFAULT_SETTINGS, type AlbumSummary, type Playlist, type Track } from "
 import { colourless, contrast, lively } from "./lib/color";
 import { calm, vivid } from "./lib/coverField";
 import { Drift } from "./lib/drift";
+import { onFrame } from "./lib/frames";
 import { blobsAt } from "./lib/glow";
 import { pour } from "./lib/lava";
 import i18n from "./lib/i18n";
@@ -193,7 +194,7 @@ describe("the glow behind the window", () => {
     vi.useFakeTimers({ toFake: ["requestAnimationFrame", "cancelAnimationFrame", "performance"] });
     const seen: number[] = [];
     const drift = new Drift();
-    drift.use({ show: (u) => void seen.push(u), remove() {} });
+    drift.use({ fit() {}, show: (u) => void seen.push(u), remove() {} });
     drift.set(true, false);
     vi.advanceTimersByTime(10_000);
     const turning = seen.at(-1)!;
@@ -209,6 +210,50 @@ describe("the glow behind the window", () => {
     expect(seen.at(-1)! - stood).toBeLessThan(0.001);
     drift.set(true, true);
     expect(vi.getTimerCount()).toBe(0);
+    vi.useRealTimers();
+  });
+});
+
+describe("the clock of what moves", () => {
+  /** How many frames of a screen of `hz` lie between two steps. */
+  const gaps = (hz: number) => {
+    let next: FrameRequestCallback | null = null;
+    vi.spyOn(performance, "now").mockReturnValue(0);
+    vi.spyOn(window, "requestAnimationFrame").mockImplementation((frame) => ((next = frame), 1));
+    vi.spyOn(window, "cancelAnimationFrame").mockImplementation(() => void (next = null));
+    let shown = 0;
+    let total = 0;
+    const at: number[] = [];
+    const stops = [onFrame((ms) => (at.push(shown), (total += ms))), onFrame(() => expect(at.at(-1)).toBe(shown))];
+    for (shown = 1; shown <= 600; shown++) {
+      // Screens are never quite even.
+      const now = (shown * 1000) / hz + (shown % 2 ? 0.1 : -0.1);
+      next!(now);
+    }
+    expect(total).toBeGreaterThan((590 * 1000) / hz);
+    stops.forEach((stop) => stop());
+    expect(next).toBeNull();
+    vi.restoreAllMocks();
+    return new Set(at.map((x, i) => x - (at[i - 1] ?? 0)));
+  };
+
+  it("steps evenly on every screen, about 60 times a second, everything in the same frames", () => {
+    expect([60, 75, 120, 144, 164, 165, 240].map((hz) => [...gaps(hz)])).toEqual([[1], [1], [2], [2], [3], [3], [4]]);
+  });
+
+  it("moves the seek bar's wave while music plays", async () => {
+    vi.useFakeTimers({ toFake: ["requestAnimationFrame", "cancelAnimationFrame", "performance"] });
+    open();
+    const wave = (await screen.findAllByTestId("wave"))[0].querySelector("svg")!;
+    act(() => void vi.advanceTimersByTime(200));
+    const before = wave.style.transform;
+    expect(before).toMatch(/^translateX\(-2/);
+    act(() => void vi.advanceTimersByTime(200));
+    expect(wave.style.transform).not.toBe(before);
+    act(() => usePlayer.setState({ status: "paused" }));
+    const stood = wave.style.transform;
+    act(() => void vi.advanceTimersByTime(200));
+    expect(wave.style.transform).toBe(stood);
     vi.useRealTimers();
   });
 });
