@@ -677,6 +677,16 @@ describe("Themes and personalization", () => {
     await vi.waitFor(() => expect(called("library_playlist_add_track")).toEqual([{ id: "p1", track: track("a") }]));
   });
 
+  it("marks the page showing in the collapsed sidebar", async () => {
+    useSettings.setState({ sidebarCollapsed: true });
+    open("/library/playlist/p1");
+    const here = await screen.findByRole("link", { name: "Mix" });
+    const other = screen.getByRole("link", { name: "Home" });
+    expect(here).toHaveClass("justify-center", "bg-overlay-selected");
+    expect(other).toHaveClass("justify-center");
+    expect(other).not.toHaveClass("bg-overlay-selected");
+  });
+
   it("filters and switches the Library view", async () => {
     replies.library_saved_albums_list = [album, { ...album, browseId: "MPRE2", title: "Other" }];
     open("/library?tab=albums");
