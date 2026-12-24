@@ -4,12 +4,15 @@ on:
   pull_request:
   push:
     branches: [main]
+  # release.yml runs these before it publishes.
+  workflow_call:
 
 permissions:
   contents: read
 
 concurrency:
-  group: test-${{ github.ref }}
+  # `github.workflow` is Release when release.yml calls this, so the two never cancel each other.
+  group: test-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
