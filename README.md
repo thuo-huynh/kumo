@@ -67,7 +67,11 @@ npm install
 npm run tauri dev
 ```
 
-Build bộ cài và phát hành: [`docs/RELEASE.md`](docs/RELEASE.md). Kumo viết bằng Rust (Tauri 2) và React; quyết định kiến trúc ở [`docs/adr/`](docs/adr/), thuật ngữ ở [`GLOSSARY.md`](GLOSSARY.md). Báo lỗi ở [Issues](https://github.com/thuo-huynh/kumo/issues).
+Build bộ cài và phát hành: [`docs/RELEASE.md`](docs/RELEASE.md). Kumo viết bằng Rust (Tauri 2) và React; quyết định kiến trúc ở [`docs/adr/`](docs/adr/), thuật ngữ ở [`GLOSSARY.md`](GLOSSARY.md).
+
+## Đóng góp
+
+Báo lỗi, đề xuất tính năng hoặc gửi code: xem [`CONTRIBUTING.md`](CONTRIBUTING.md) (English included). Lỗi bảo mật thì báo riêng tư theo [`SECURITY.md`](SECURITY.md).
 
 ## License
 

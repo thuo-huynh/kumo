@@ -1,0 +1,28 @@
+name: Đề xuất tính năng / Feature request
+description: Một ý tưởng cho Kumo. / An idea for Kumo.
+labels: [enhancement, needs-triage]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Bạn đang vướng điều gì? / What problem do you have?
+      description: Kể lúc nào bạn cần nó. / Tell us when you need it.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: Bạn muốn Kumo làm gì? / What should Kumo do?
+    validations:
+      required: true
+  - type: textarea
+    id: more
+    attributes:
+      label: Thêm / Anything else
+      description: Cách bạn đang làm tạm, ảnh, hoặc app khác có tính năng này. / What you do today, pictures, or another app that has it.
+  - type: checkboxes
+    id: help
+    attributes:
+      label: Đóng góp / Contributing
+      options:
+        - label: Tôi muốn tự làm phần này sau khi thống nhất. / I would like to build it once we agree.
