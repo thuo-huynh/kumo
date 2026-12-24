@@ -34,5 +34,5 @@ Chọn cách 2: `src-tauri/installer/ui` (`kumo_ui.dll`, 32-bit). NSIS vẫn là
 
 ## Cần kiểm trên Windows
 
-- [ ] Windows Defender không báo gì với bộ cài.
+- [x] Windows Defender không báo gì với bộ cài (24/12/2026, bản build chưa ký, máy của chủ repo).
 - [ ] Danh sách ở issue #205.
