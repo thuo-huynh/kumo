@@ -526,6 +526,7 @@ export const api = {
   toggleFollowedArtist: (artist: ArtistSummary) => call<boolean>("library_followed_artist_toggle", { artist }),
   settings: () => call<Settings>("settings_get"),
   saveSettings: (settings: Settings) => call<void>("settings_set", { settings }),
+  hotkeysTaken: () => call<string[]>("hotkeys_taken"),
   lyrics: (track: Track) => call<Lyrics>("lyrics_get", { track }),
   lyricsCandidates: (track: Track) => call<LyricsCandidate[]>("lyrics_candidates", { track }),
   publishLyrics: (track: Track) => call<void>("lyrics_publish", { track }),

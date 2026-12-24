@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Backup } from "../../components/Backup";
 import { CastDialog } from "../../components/Cast";
@@ -17,7 +17,7 @@ import { api } from "../../lib/api";
 import { radioApi } from "../../lib/radio";
 import { ACTIONS, bindings, combo, type Action } from "../../lib/shortcuts";
 import { useFail } from "../../lib/useFail";
-import { useSettings } from "../../stores/settings";
+import { checkHotkeys, useHotkeysTaken, useSettings } from "../../stores/settings";
 import { toast } from "../../stores/ui";
 import { columns, Section, Toggle, useSave } from "./common";
 
@@ -141,10 +141,16 @@ function Shortcuts() {
 export function Keys() {
   const { t } = useTranslation();
   const save = useSave();
+  const taken = useHotkeysTaken((s) => s.keys);
+  useEffect(() => void checkHotkeys(), []);
   return (
     <>
       <Section title={t("settings.global")}>
-        <Toggle name="globalHotkeys" label={t("settings.globalHotkeys")} />
+        <Toggle
+          name="globalHotkeys"
+          label={t("settings.globalHotkeys")}
+          hint={taken.length ? t("settings.hotkeysTaken", { keys: taken.join(", ") }) : undefined}
+        />
       </Section>
       <Section
         title={t("settings.inKumo")}

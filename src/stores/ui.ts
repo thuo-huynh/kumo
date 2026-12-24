@@ -43,7 +43,11 @@ export const useUi = create(() => ({
 
 export function toast(text: string, tone: Toast["tone"] = "info", action?: ToastAction) {
   const id = nextId++;
-  useUi.setState((s) => ({ toasts: [...s.toasts.slice(-2), { id, text, tone, action }] }));
+  useUi.setState((s) => {
+    // The same notice again replaces the one showing. Each action is its own, so those stay.
+    const others = s.toasts.filter((old) => old.action || action || old.text !== text || old.tone !== tone);
+    return { toasts: [...others.slice(-2), { id, text, tone, action }] };
+  });
 }
 
 export const dismissToast = (id: number) => useUi.setState((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) }));
