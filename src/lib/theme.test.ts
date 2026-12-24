@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { DEFAULT_SETTINGS, type Settings } from "./api";
 import { blend, contrast } from "./color";
-import { findTheme, fitAccent, migrateSettings, secondaryText, textBackgrounds, themeVariables, validTheme, washShare, type Glow } from "./theme";
+import { findTheme, fitAccent, lineAccent, migrateSettings, primaryText, secondaryText, textBackgrounds, themeVariables, validTheme, washShare, type Glow } from "./theme";
 import { DEFAULT_THEME, PRESETS } from "./themes";
 
 const old = (more: object): Settings => ({ ...DEFAULT_SETTINGS, ...more }) as Settings;
@@ -26,6 +26,39 @@ describe("contrast of the Themes", () => {
       expect(contrast(shown["--k-accent-base"], background)).toBeGreaterThanOrEqual(4.5);
     }
     expect(contrast(shown["--k-accent-on-accent"], shown["--k-accent-base"])).toBeGreaterThanOrEqual(4.5);
+  });
+
+  /** Share of a glow at its strongest, with the 8% that overlapping blobs can add. */
+  const FULL = {
+    dark: { off: 0, soft: 0.1728, medium: 0.3564, strong: 0.54 },
+    light: { off: 0, soft: 0.3024, medium: 0.54, strong: 0.864 },
+  };
+  /** The page right behind a blob of either glow, or of any mixture of the two. */
+  const underBlobs = ({ base, keys }: (typeof PRESETS)[string], glow: Glow) =>
+    [0, 0.2, 0.4, 0.5, 0.6, 0.8, 1].map((second) => blend(blend(keys.glow2, second, keys.glow1), FULL[base][glow], keys.background));
+
+  it.each(cases)("%s with glow %s reads with a blob right behind the text", (id, glow) => {
+    const theme = PRESETS[id];
+    const shown = themeVariables(theme, glow);
+    for (const under of underBlobs(theme, glow)) {
+      expect(contrast(shown["--k-fg-primary"], under)).toBeGreaterThanOrEqual(4.5);
+      expect(contrast(shown["--k-fg-secondary"], under)).toBeGreaterThanOrEqual(4.5);
+      expect(contrast(shown["--k-accent-base"], under)).toBeGreaterThanOrEqual(4.5);
+      for (const accent of ["#ffd84d", "#6cc8ff", "#7a00ff", "#101010", "#f0f0f0"]) {
+        const fitted = fitAccent(accent, theme, glow);
+        expect(contrast(fitted, under)).toBeGreaterThanOrEqual(4.5);
+        expect(contrast(lineAccent(fitted, theme, glow), under)).toBeGreaterThanOrEqual(3);
+      }
+    }
+  });
+
+  it("changes text, never the glows, of an own Theme that would not read", () => {
+    const theme = { ...PRESETS.volt, keys: { ...PRESETS.volt.keys, text: "#b0b0b0", muted: "#909090" } };
+    const shown = themeVariables(theme, "strong");
+    for (const under of underBlobs(theme, "strong")) expect(contrast(primaryText(theme, "strong"), under)).toBeGreaterThanOrEqual(4.5);
+    expect(shown["--k-fg-primary"]).toBe(primaryText(theme, "strong"));
+    expect(shown["--k-glow-1"]).toBe("color-mix(in srgb, #A9CC1E 50%, transparent)");
+    expect(primaryText(theme, "off")).toBe("#b0b0b0");
   });
 
   it("darkens a pale Accent of the user's until it reads on a light Theme", () => {

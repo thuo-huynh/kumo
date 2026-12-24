@@ -6,9 +6,9 @@
   --k-bg-sunken: color-mix(in srgb, #0C0B0A 90%, black);
   --k-bg-elevated: #1A1815;
   --k-fg-primary: #F3EDE4;
-  --k-fg-secondary: #aaa297;
-  --k-fg-tertiary: color-mix(in srgb, #aaa297 70%, #0C0B0A);
-  --k-fg-disabled: color-mix(in srgb, #aaa297 55%, #0C0B0A);
+  --k-fg-secondary: #c1baaf;
+  --k-fg-tertiary: color-mix(in srgb, #c1baaf 70%, #0C0B0A);
+  --k-fg-disabled: color-mix(in srgb, #c1baaf 55%, #0C0B0A);
   --k-fg-inverse: #0C0B0A;
   --k-hairline-subtle: color-mix(in srgb, #F3EDE4 11%, transparent);
   --k-hairline-default: color-mix(in srgb, #F3EDE4 14%, transparent);
@@ -342,7 +342,7 @@
   --k-accent-tint25: color-mix(in srgb, #4F6300 25%, transparent);
   --k-accent-buffered-rgba: color-mix(in srgb, #4F6300 25%, transparent);
   --k-accent-header-wash: color-mix(in srgb, #4F6300 10%, transparent);
-  --k-accent-line: #6f8b00;
+  --k-accent-line: #688300;
   --k-status-error: #C8321F;
   --k-status-warning: #B5730A;
   --k-status-success: #1E8A55;
