@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FunctionComponent, type SVGProps } from "react";
+import { useEffect, useRef, useState, type FunctionComponent, type ReactNode, type SVGProps } from "react";
 import { useTranslation } from "react-i18next";
 import { NavLink, useLocation, useNavigate } from "react-router";
 import BookIcon from "../assets/icons/book.svg?react";
@@ -28,6 +28,15 @@ import { caps, IconButton, Tip } from "./ui";
 export const SIDEBAR = { min: 200, max: 400, fallback: 240 };
 /** Icons only. */
 const RAIL = 72;
+
+/** The Tip of an icon in the rail. Around a box, not the NavLink itself: a Tip joins class names as text, and a NavLink's is a function. */
+function RailTip({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <Tip label={label}>
+      <div>{children}</div>
+    </Tip>
+  );
+}
 
 type Place = [to: string, name: string, Icon: FunctionComponent<SVGProps<SVGSVGElement>>];
 
@@ -67,7 +76,7 @@ function PlaceLink({ place: [to, name, Icon], rail }: { place: Place; rail: bool
       {!rail && <span className="truncate">{t(name)}</span>}
     </NavLink>
   );
-  return rail ? <Tip label={t(name)}>{link}</Tip> : link;
+  return rail ? <RailTip label={t(name)}>{link}</RailTip> : link;
 }
 
 /** A Library playlist, and a place to drop Tracks on. */
@@ -82,7 +91,7 @@ function PlaylistLink({ playlist, rail }: { playlist: Playlist; rail: boolean })
       to={playlist.isLiked ? "/liked" : `/library/playlist/${playlist.id}`}
       aria-label={name}
       className={({ isActive }) =>
-        `flex h-[31px] shrink-0 items-center gap-3 rounded-full ${rail ? "justify-center" : "px-4"} ${
+        `flex shrink-0 items-center gap-3 rounded-full ${rail ? "h-9 justify-center" : "h-[31px] px-4"} ${
           isActive ? "bg-overlay-selected font-semibold" : "font-medium text-fg-secondary hover:bg-overlay-hover hover:text-fg-primary"
         } ${over ? "outline-2 -outline-offset-2 outline-accent" : ""}`
       }
@@ -98,7 +107,7 @@ function PlaylistLink({ playlist, rail }: { playlist: Playlist; rail: boolean })
       )}
     </NavLink>
   );
-  return rail ? <Tip label={name}>{link}</Tip> : link;
+  return rail ? <RailTip label={name}>{link}</RailTip> : link;
 }
 
 const MORE_KEY = "kumo-sidebar-more";
@@ -132,30 +141,37 @@ export function Sidebar() {
   const playlists = usePlaylists().data ?? [];
   const create = useLibraryMutation(api.createPlaylist, (made) => void navigate(`/library/playlist/${made.id}`));
   const Chevron = more ? UpIcon : DownIcon;
+  const railButton = "!h-9 !w-full";
+  const moreButton = (
+    <button
+      type="button"
+      aria-expanded={more}
+      aria-label={t("sidebar.more")}
+      className={`flex shrink-0 items-center gap-2 rounded-full hover:bg-overlay-hover ${rail ? "h-9 w-full justify-center" : "h-[31px] px-4"}`}
+      onClick={toggleMore}
+    >
+      {!rail && <span className={caps}>{t("sidebar.more")}</span>}
+      <Chevron aria-hidden className={`text-fg-secondary ${rail ? "size-5" : "size-3.5"}`} />
+    </button>
+  );
 
   return (
     <aside ref={aside} style={{ width }} className="relative flex shrink-0 flex-col border-r border-hairline-subtle px-3.5 pt-4 pb-3.5">
-      <div className="-mx-1 flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto px-1 pb-2">
+      {/* In the rail, room for the scrollbar on both sides keeps the icons in the middle. */}
+      <div
+        className={`flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto px-1 pb-2 ${rail ? "-mx-3.5 [scrollbar-gutter:stable_both-edges]" : "-mx-1"}`}
+      >
         <nav aria-label={t("sidebar.main")} className="flex flex-col gap-0.5">
           {MAIN.map((place) => (
             <PlaceLink key={place[0]} place={place} rail={rail} />
           ))}
-          <button
-            type="button"
-            aria-expanded={more}
-            aria-label={t("sidebar.more")}
-            className={`flex h-[31px] shrink-0 items-center gap-2 rounded-full hover:bg-overlay-hover ${rail ? "justify-center" : "px-4"}`}
-            onClick={toggleMore}
-          >
-            {!rail && <span className={caps}>{t("sidebar.more")}</span>}
-            <Chevron aria-hidden className="size-3.5 text-fg-secondary" />
-          </button>
+          {rail ? <RailTip label={t("sidebar.more")}>{moreButton}</RailTip> : moreButton}
           {more && MORE.map((place) => <PlaceLink key={place[0]} place={place} rail={rail} />)}
         </nav>
-        <div className={`flex items-center pt-1 ${rail ? "justify-center" : "justify-between pl-4"}`}>
+        <div className={`flex items-center ${rail ? "" : "justify-between pt-1 pl-4"}`}>
           {!rail && <span className={caps}>{t("sidebar.playlists")}</span>}
-          <IconButton label={t("library.newPlaylist")} className="!size-9" onClick={() => setCreating(true)}>
-            <PlusIcon className="size-[18px]" />
+          <IconButton label={t("library.newPlaylist")} className={rail ? railButton : "!size-9"} onClick={() => setCreating(true)}>
+            <PlusIcon className={rail ? "size-5" : "size-[18px]"} />
           </IconButton>
         </div>
         <nav aria-label={t("tab.playlists")} className="flex flex-col gap-0.5">
@@ -164,12 +180,16 @@ export function Sidebar() {
           ))}
         </nav>
       </div>
-      <div className={`flex items-center gap-1 pt-1 ${rail ? "flex-col" : ""}`}>
+      <div className={`flex items-center pt-1 ${rail ? "flex-col gap-0.5" : "gap-1"}`}>
         <nav aria-label={t("nav.settings")} className={rail ? "w-full" : "min-w-0 flex-1"}>
           <PlaceLink place={SETTINGS} rail={rail} />
         </nav>
-        <IconButton label={t(rail ? "nav.expand" : "nav.collapse")} onClick={() => void updateSettings({ sidebarCollapsed: !rail })}>
-          <SidebarIcon className="size-[18px]" />
+        <IconButton
+          label={t(rail ? "nav.expand" : "nav.collapse")}
+          className={rail ? railButton : ""}
+          onClick={() => void updateSettings({ sidebarCollapsed: !rail })}
+        >
+          <SidebarIcon className={rail ? "size-5" : "size-[18px]"} />
         </IconButton>
       </div>
       <NameDialog

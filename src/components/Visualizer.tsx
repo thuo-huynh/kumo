@@ -1,21 +1,22 @@
 /** The full-screen visualizer. It asks the engine for a spectrum only while it can be seen. */
 import { isTauri } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import CloseIcon from "../assets/icons/close.svg?react";
 import { focusBack } from "../lib/focus";
 import { api } from "../lib/api";
 import { createAurora } from "../lib/aurora";
 import { useHidden, useReducedMotion } from "../lib/motion";
-import { findTheme, themeVariables } from "../lib/theme";
 import { useNowTrack } from "../lib/useNowTrack";
+import { useStage } from "../lib/useStage";
 import { BANDS, draw, follow, settled, silence, STYLES, type VisualizerStyle } from "../lib/visualizer";
 import { useCast } from "../player/cast";
 import { useRemoteOutput } from "../player/remote";
 import { onSpectrum } from "../player/spectrum";
 import { usePlayer } from "../player/store";
-import { useActiveTheme, useSettings, useShown } from "../stores/settings";
+import { useSettings } from "../stores/settings";
+import { useUi } from "../stores/ui";
 import { Cover } from "./Cover";
 import { Transport } from "./PlayerBar";
 import { IconButton, Segmented } from "./ui";
@@ -29,24 +30,6 @@ function useFullscreen() {
     void before.then(() => window.setFullscreen(true)).catch(() => {});
     return () => void before.then((was) => window.setFullscreen(was)).catch(() => {});
   }, []);
-}
-
-/** The Visualizer is a dark stage: a light Theme lends it the dark one the user chose. */
-function useStage() {
-  const active = useActiveTheme();
-  const { themes, darkTheme, glow } = useSettings();
-  const shown = useShown((s) => s.accent);
-  return useMemo(() => {
-    const light = active.base === "light";
-    const theme = light ? findTheme({ themes }, darkTheme, "dark") : active;
-    const { background, accent, glow2 } = theme.keys;
-    return {
-      night: background,
-      accent: light ? accent : shown || accent,
-      second: glow2,
-      variables: light ? ({ ...themeVariables(theme, glow), color: "var(--k-fg-primary)", colorScheme: "dark" } as CSSProperties) : undefined,
-    };
-  }, [active, themes, darkTheme, glow, shown]);
 }
 
 /** What stands still for reduced motion. */
@@ -76,6 +59,12 @@ export function Visualizer({ onClose }: { onClose: () => void }) {
   const [lost, setLost] = useState(0);
   const moving = native && playing && !away && !reduced && !hidden;
   useFullscreen();
+
+  // The title bar stands on the stage meanwhile, and takes its colours.
+  useEffect(() => {
+    useUi.setState({ visualizer: true });
+    return () => useUi.setState({ visualizer: false });
+  }, []);
 
   useEffect(() => {
     panel.current?.focus();
@@ -164,7 +153,8 @@ export function Visualizer({ onClose }: { onClose: () => void }) {
       role="dialog"
       aria-label={t("visualizer.title")}
       tabIndex={-1}
-      className="fixed inset-x-0 top-[50px] bottom-0 z-40 flex flex-col bg-bg-base px-7 pt-4 pb-6 outline-none"
+      // It lies behind the title bar, or Now Playing would show through up there.
+      className="fixed inset-0 z-40 flex flex-col bg-bg-base px-7 pt-[66px] pb-6 outline-none"
       style={{ ...stage.variables, backgroundImage: "radial-gradient(1000px 760px at 92% -8%, var(--k-glow-1), transparent 74%)" }}
     >
       <div className="relative z-10 flex items-center justify-between gap-3">

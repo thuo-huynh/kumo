@@ -128,23 +128,39 @@ Chưa đo CPU: cần Windows và âm thanh thật. Engine chỉ tính phổ (30 
 
 ## Giao diện mới M5 (#171)
 
-Chưa đo: cần Windows, bản release. Đo như phần đầu file, theme Volt, ánh nền mức mặc định, trang Album, cả cây process. Mốc so sánh là bản release ngay trước M5: CPU khi phát không cao hơn, RAM tăng không quá 10%.
+**Chưa đạt mục tiêu** (CPU khi phát không cao hơn trước M5, RAM tăng không quá 10%).
 
-| Trạng thái | Trước M5 | M5 |
-| --- | --- | --- |
-| RAM khi đang phát | | |
-| CPU khi đang phát, sóng chạy và viền sáng | | |
-| CPU khi đang phát, đường thẳng và tắt viền sáng | | |
-| CPU khi đang phát, thanh thẳng | | |
-| CPU khi đang phát, bật Edge light | | |
-| CPU khi đang phát, thu nhỏ | | |
+Đo ngày 24/12/2026 trên Windows, bản release, màn hình khoảng 166 hình một giây, theme Volt, trang Album, cùng một bài, tắt tiếng, League client mở ở nền. Cả cây process, CPU theo % một nhân. Trước M5 là c456057, M5 là f61ca31.
+
+| Trạng thái | Trước M5 (WebView2) | M5 (Native, mặc định) | M5 (WebView2) |
+| --- | --- | --- | --- |
+| CPU khi đang phát | 7,9 / 7,5 / 6,5% | 58,3 / 53,0% | 55,8% |
+| RAM khi đang phát | 174 / 173 / 169 MB | 193 / 197 MB | 200 MB |
+| CPU khi không phát | 0,3% | 0,3% | |
+| RAM khi không phát | 137 MB | 151 MB | |
+
+Những lượt mà trang tụt còn 1 hình một giây đã bị bỏ. Sau đó đo từng hiệu ứng trong một lần mở app, mỗi lượt 20 giây, engine Native, đang phát:
+
+| Cài đặt | CPU |
+| --- | --- |
+| Mặc định, trang Album | 34,7 / 30,4% |
+| Mặc định, Trang chủ | 29,2% |
+| Tắt viền sáng | 31,1% |
+| Tắt viền sáng, thanh tua thẳng | 28,9% |
+| Tắt viền sáng, thanh tua thẳng, ánh nền đứng yên | 5,4% |
+
+- Chưa rõ vì sao cùng cài đặt mặc định mà lần đầu 53–58%, lần sau 30–35%.
+- Một hiệu ứng còn chuyển động là đủ để cả cửa sổ bị ghép lại liên tục; tắt từng cái gần như không giảm, tắt hết mới giảm. Ở mặc định, tiến trình GPU chiếm 17–20% và renderer 10–11%.
 
 - [ ] Icon app màu lime ở taskbar, installer và khay; icon khay một màu đổi theo nền taskbar sáng / tối.
 - [ ] Kéo cửa sổ bằng thanh tiêu đề và bằng bìa của Mini player; đủ ba cỡ.
 - [ ] Đổi Windows sang nền sáng / tối khi chọn "Theo Windows": Kumo đổi theo.
 - [ ] Bốn mức âm lượng với engine Native: đổi khi đang phát, Very loud không rè.
-- [x] Cỡ giao diện 80% và 150%: không mất nút, không cắt chữ (Chromium, 51 màn hình, cửa sổ 1440×900 và 960×600).
-- [x] Đi hết app chỉ bằng bàn phím (Chromium, cùng các màn hình đó): tới được mọi nút, đóng hộp thoại thì về đúng chỗ cũ.
+- [x] Cỡ giao diện 80% và 150%: không mất nút, không cắt chữ. Chỉ thử trong Chromium với dữ liệu mẫu, chưa thử trên Windows.
+- [x] Đi hết app chỉ bằng bàn phím: tới được mọi nút, đóng hộp thoại thì về đúng chỗ cũ. Chỉ thử trong Chromium với dữ liệu mẫu.
+- [x] Thanh bên thu gọn thẳng hàng; thanh tiêu đề cùng màu với Visualizer (kiểu Spectrum, Volt và Giấy).
+- [x] Phím tắt toàn hệ thống khi chương trình khác giữ Ctrl+Alt+Space: công tắc vẫn bật, nêu đúng tổ hợp; Ctrl+Alt+→ và ← đổi bài khi Kumo thu nhỏ; mở lại vẫn vậy.
+- [x] Blend qua file: lưu vào Downloads, mở lại ra kết quả.
 
 ## Ánh màu nền chuyển động (#189)
 
