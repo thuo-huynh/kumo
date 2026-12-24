@@ -44,6 +44,8 @@ cargo clippy --locked --all-targets -- -D warnings
 cargo test --locked
 ```
 
+GitHub chạy phần Rust bằng bản 1.97.0. Bản mới hơn có thể báo thêm cảnh báo Clippy ở chỗ bạn không sửa. Khi đó, cài bản này bằng `rustup toolchain install 1.97.0 --component clippy,rustfmt` rồi chạy `cargo +1.97.0 clippy --locked --all-targets -- -D warnings`.
+
 Test gọi dịch vụ thật (`src-tauri/tests/live.rs`) mặc định bị bỏ qua. Nếu bạn sửa phần lấy dữ liệu từ YouTube hoặc LRCLIB, hãy tự chạy test liên quan: `cargo test --test live -- --ignored --nocapture <tên test>`.
 
 ## Quy ước
@@ -107,6 +109,8 @@ cargo fmt --check
 cargo clippy --locked --all-targets -- -D warnings
 cargo test --locked
 ```
+
+GitHub runs the Rust checks with version 1.97.0. A newer one may show more Clippy warnings in code you did not touch. If so, install this one with `rustup toolchain install 1.97.0 --component clippy,rustfmt` and run `cargo +1.97.0 clippy --locked --all-targets -- -D warnings`.
 
 The tests that call real services (`src-tauri/tests/live.rs`) are skipped by default. If you change how Kumo reads YouTube or LRCLIB, run the test for that part yourself: `cargo test --test live -- --ignored --nocapture <test name>`.
 
