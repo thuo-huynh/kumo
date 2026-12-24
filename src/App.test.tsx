@@ -333,6 +333,7 @@ describe("Settings", () => {
     open("/settings/playback");
     const order = await screen.findByLabelText("Lyrics sources");
     expect(order).toHaveValue("lrclib");
+    expect(within(order).getAllByRole("option")).toHaveLength(5);
     fireEvent.change(order, { target: { value: "neteaselrclib" } });
     await vi.waitFor(() => expect(useSettings.getState().lyricsOrder).toBe("neteaselrclib"));
   });
@@ -375,7 +376,7 @@ describe("Settings", () => {
     act(() => usePlayer.setState({ queue: { ...emptyQueue(), items: [{ ...track("a"), thumbnailUrl: "c" }], order: [0] } }));
     fireEvent.click(await screen.findByRole("radio", { name: "From cover art" }));
     const accent = () => document.documentElement.style.getPropertyValue("--k-accent-base");
-    await vi.waitFor(() => expect(accent()).toMatch(/^#f8/));
+    await vi.waitFor(() => expect(accent()).toMatch(/^#f7/)); // Paler than the cover, to read on the glow.
     expect(contrast(accent(), "#0C0B0A")).toBeGreaterThan(4.5);
     fireEvent.click(screen.getByRole("radio", { name: "The Theme's" }));
     expect(accent()).toBe("#DDFF47");
@@ -482,6 +483,14 @@ describe("Now Playing", () => {
     replies.lyrics_get = { status: "none", lines: [], offsetMs: 0 };
     await show();
     expect(await screen.findByText("No lyrics found.")).toBeInTheDocument();
+  });
+
+  it("says whose words they are, and when they are of another recording", async () => {
+    replies.lyrics_get = { status: "plain", lines: [], plain: "One\nTwo", offsetMs: 0, credit: "LyricFind", otherSec: 227 };
+    await show();
+    expect(await screen.findByText(/Words of the 03:47 recording/)).toBeInTheDocument();
+    expect(screen.getByText("Lyrics from LyricFind, by way of YouTube Music")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Karaoke" })).toBeNull();
   });
 
   it("shows a lyrics network error with retry", async () => {

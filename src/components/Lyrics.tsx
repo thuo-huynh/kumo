@@ -11,6 +11,7 @@ import PlusIcon from "../assets/icons/plus.svg?react";
 import ShareIcon from "../assets/icons/share.svg?react";
 import SwapIcon from "../assets/icons/swap-match.svg?react";
 import { api, toApiError, type LyricLine, type Lyrics, type Track } from "../lib/api";
+import { formatTime } from "../lib/formatTime";
 import { activeLine } from "../lib/lyrics";
 import i18n from "../lib/i18n";
 import { saveSettings } from "../lib/saveSettings";
@@ -54,6 +55,7 @@ function Candidates({ track, choose }: { track: Track; choose: (id: number) => v
       <span className="truncate">
         {c.title} · {c.artist} · {Math.floor(c.durationSec / 60)}:{String(c.durationSec % 60).padStart(2, "0")}
         {c.words ? ` · ${t("lyrics.words")}` : c.synced ? ` · ${t("lyrics.synced")}` : ""}
+        {c.credit ? ` · YouTube Music (${c.credit})` : ""}
       </span>
     </DropdownMenu.Item>
   ));
@@ -220,12 +222,18 @@ export function LyricsPanel({
           {(data?.status === "none" || data?.status === "instrumental" || data?.status === "disabled") && (
             <p className={`text-fg-secondary ${compact ? "" : "font-display text-[19px] font-bold"}`}>{t(`lyrics.${data.status}`)}</p>
           )}
+          {data?.status === "plain" && !!data.otherSec && (
+            <p className={`text-fg-secondary ${compact ? "text-[12px]" : "text-[14px]"}`}>{t("lyrics.elsewhere", { time: formatTime(data.otherSec) })}</p>
+          )}
           {data?.status === "plain" && (
             <p className={`py-12 leading-relaxed font-semibold whitespace-pre-line select-text ${compact ? "text-[14px]" : "text-[18px]"}`}>
               {shownLatin ? lines.map((line, i) => (shownLatin[i] ? `${line}\n${shownLatin[i]}` : line)).join("\n") : data.plain}
             </p>
           )}
           {synced && <Synced lyrics={data} latin={shownLatin} size={compact ? "mini" : karaoke ? "karaoke" : "panel"} />}
+          {written.length > 0 && data?.credit && (
+            <p className={`pb-8 text-[12px] text-fg-secondary ${karaoke ? "text-center" : ""}`}>{t("lyrics.credit", { name: data.credit })}</p>
+          )}
         </div>
       </div>
 

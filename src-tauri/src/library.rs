@@ -5,7 +5,7 @@ use std::sync::Mutex;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use rusqlite::{params, Connection, OptionalExtension, Row};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use crate::error::{AppError, Code, Result};
 use crate::model::{AlbumRef, AlbumSummary, ArtistSummary, Track};
@@ -41,6 +41,18 @@ pub struct Block {
     pub until: Option<i64>,
 }
 
+/// Lyrics timed on another recording of the song, such as the song itself for its music video.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct OtherTake {
+    /// How long that recording is.
+    pub seconds: f64,
+    /// Its own times, as `.lrc`.
+    pub synced: Option<String>,
+    /// Fitting them to this video was tried, and is not sure enough to show.
+    #[serde(default)]
+    pub tried: bool,
+}
+
 /// What is remembered about one video's lyrics.
 #[derive(Debug, Clone, Default)]
 pub struct StoredLyrics {
@@ -49,6 +61,9 @@ pub struct StoredLyrics {
     pub instrumental: bool,
     pub offset_ms: i64,
     pub disabled: bool,
+    /// Whose words these are, where the source wants it said.
+    pub credit: Option<String>,
+    pub other: Option<OtherTake>,
 }
 
 pub struct LibraryRepo {
@@ -261,6 +276,8 @@ const MIGRATIONS: &[&str] = &[
     crate::spotify::COVERS,
     crate::history::SEARCHES,
     crate::spoken::CAPTIONS,
+    "ALTER TABLE lyrics ADD COLUMN credit TEXT;
+     ALTER TABLE lyrics ADD COLUMN other_json TEXT;",
 ];
 
 /// A database as an older Kumo left it, with only the first `steps` of the schema.
@@ -532,7 +549,7 @@ impl LibraryRepo {
         Ok(self
             .db()
             .query_row(
-                "SELECT synced, plain, instrumental, offset_ms, disabled
+                "SELECT synced, plain, instrumental, offset_ms, disabled, credit, other_json
                  FROM lyrics WHERE video_id = ?1",
                 [video_id],
                 |r| {
@@ -542,6 +559,10 @@ impl LibraryRepo {
                         instrumental: r.get(2)?,
                         offset_ms: r.get(3)?,
                         disabled: r.get(4)?,
+                        credit: r.get(5)?,
+                        other: r
+                            .get::<_, Option<String>>(6)?
+                            .and_then(|json| serde_json::from_str(&json).ok()),
                     })
                 },
             )
@@ -549,15 +570,23 @@ impl LibraryRepo {
     }
 
     pub fn save_lyrics(&self, video_id: &str, l: &StoredLyrics) -> Result<()> {
+        let other = l
+            .other
+            .as_ref()
+            .and_then(|other| serde_json::to_string(other).ok());
         self.db().execute(
-            "INSERT OR REPLACE INTO lyrics VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+            "INSERT OR REPLACE INTO lyrics
+             (video_id, synced, plain, instrumental, offset_ms, disabled, credit, other_json)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
             params![
                 video_id,
                 l.synced,
                 l.plain,
                 l.instrumental,
                 l.offset_ms,
-                l.disabled
+                l.disabled,
+                l.credit,
+                other
             ],
         )?;
         Ok(())

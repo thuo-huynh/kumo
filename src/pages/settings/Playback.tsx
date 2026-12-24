@@ -8,7 +8,7 @@ import { SPEEDS, speedOf } from "../../lib/speed";
 import { useSettings } from "../../stores/settings";
 import { columns, Section, Toggle, useSave } from "./common";
 
-const ORDERS = ["lrclib", "lrclibnetease", "neteaselrclib"] as const;
+const ORDERS = ["lrclib", "youtubelrclib", "lrclibonly", "lrclibnetease", "neteaselrclib"] as const;
 
 export function Playback() {
   const { t } = useTranslation();

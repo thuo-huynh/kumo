@@ -5,7 +5,7 @@ use async_trait::async_trait;
 use serde::{de::DeserializeOwned, Deserialize};
 
 use crate::error::{AppError, Code, Result};
-use crate::lyrics::{bare_title, LyricsSource, Record, MAX_DRIFT_SEC};
+use crate::lyrics::{bare_title, stamp, LyricsSource, Query, Record, MAX_DRIFT_SEC};
 
 /// Lyrics are fetched one song at a time; this many at most for a search.
 const MOST: usize = 3;
@@ -54,15 +54,11 @@ struct Text {
 
 /// `[1000,900](1000,400,0)One (1400,500,0)two` as an enhanced `.lrc` line.
 fn enhanced(yrc: &str) -> Option<String> {
-    let time = |ms: i64| {
-        let ms = ms.max(0);
-        format!("{:02}:{:02}.{:03}", ms / 60_000, ms / 1000 % 60, ms % 1000)
-    };
     // The credits above the words are JSON; they have no such head.
     let line = |raw: &str| -> Option<String> {
         let (head, mut rest) = raw.trim().strip_prefix('[')?.split_once(']')?;
         let start: i64 = head.split(',').next()?.parse().ok()?;
-        let mut out = format!("[{}]", time(start));
+        let mut out = format!("[{}]", stamp(start));
         while let Some((at, after)) = tag(rest) {
             // Words can hold brackets of their own, so look for the next real tag.
             let end = after
@@ -70,7 +66,7 @@ fn enhanced(yrc: &str) -> Option<String> {
                 .map(|(i, _)| i)
                 .find(|&i| tag(&after[i..]).is_some())
                 .unwrap_or(after.len());
-            out.push_str(&format!("<{}>{}", time(at), &after[..end]));
+            out.push_str(&format!("<{}>{}", stamp(at), &after[..end]));
             rest = &after[end..];
         }
         Some(out)
@@ -128,6 +124,7 @@ fn record(song: Song, answer: Answer) -> Option<Record> {
         synced_lyrics,
         lyricsfile: None,
         has_word_sync,
+        credit: None,
     })
 }
 
@@ -171,7 +168,13 @@ impl NetEase {
 
 #[async_trait]
 impl LyricsSource for NetEase {
-    async fn search(&self, title: &str, artist: &str, seconds: u32) -> Result<Vec<Record>> {
+    async fn search(&self, query: Query<'_>) -> Result<Vec<Record>> {
+        let Query {
+            title,
+            artist,
+            seconds,
+            ..
+        } = query;
         let query = [
             ("type", "1".to_string()),
             ("limit", "10".to_string()),
@@ -188,7 +191,7 @@ impl LyricsSource for NetEase {
     }
 
     /// Only the words: the song itself was chosen from a list that named it.
-    async fn get(&self, id: i64) -> Result<Record> {
+    async fn get(&self, _: &str, id: i64) -> Result<Record> {
         let song = Song {
             id: -id,
             name: String::new(),

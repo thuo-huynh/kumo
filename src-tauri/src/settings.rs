@@ -91,13 +91,19 @@ pub enum AudioEngine {
     Native,
 }
 
-/// Where lyrics are looked for, in order. NetEase only when asked for: it learns the titles.
+/// Where lyrics are looked for, in order. YouTube Music learns nothing new by it, so it is asked
+/// unless turned off. NetEase only when asked for: it learns the titles.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "lowercase")]
 pub enum LyricsOrder {
+    /// LRCLIB, then YouTube Music.
     #[default]
     Lrclib,
+    YoutubeLrclib,
+    LrclibOnly,
+    /// LRCLIB, YouTube Music, then NetEase.
     LrclibNetease,
+    /// NetEase, LRCLIB, then YouTube Music.
     NeteaseLrclib,
 }
 

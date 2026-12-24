@@ -59,11 +59,13 @@ pub mod stations;
 pub mod stats;
 pub mod stream;
 mod system_media;
+pub mod titles;
 pub mod upcoming;
 mod update;
 pub mod videos;
 #[cfg(windows)]
 mod win;
+pub mod youtube_lyrics;
 
 use std::time::Duration;
 

@@ -24,6 +24,7 @@ use crate::settings::Settings;
 use crate::sponsor::{self, Segment};
 use crate::stream::StreamInfo;
 use crate::upcoming::{self, Upcoming};
+use crate::youtube_lyrics::YouTubeMusic;
 use crate::AppState;
 
 /// A cached page older than this is not shown, even while offline.
@@ -470,10 +471,13 @@ async fn accent_from_cover(
 fn sources(state: &AppState) -> Vec<Box<dyn LyricsSource>> {
     let lrclib = || Box::new(lyrics::Lrclib(state.lyrics.0.clone())) as Box<dyn LyricsSource>;
     let netease = || Box::new(NetEase(state.lyrics.0.clone())) as Box<dyn LyricsSource>;
+    let youtube = || Box::new(YouTubeMusic(state.lyrics.0.clone())) as Box<dyn LyricsSource>;
     match state.settings.get().lyrics_order {
-        LyricsOrder::Lrclib => vec![lrclib()],
-        LyricsOrder::LrclibNetease => vec![lrclib(), netease()],
-        LyricsOrder::NeteaseLrclib => vec![netease(), lrclib()],
+        LyricsOrder::Lrclib => vec![lrclib(), youtube()],
+        LyricsOrder::YoutubeLrclib => vec![youtube(), lrclib()],
+        LyricsOrder::LrclibOnly => vec![lrclib()],
+        LyricsOrder::LrclibNetease => vec![lrclib(), youtube(), netease()],
+        LyricsOrder::NeteaseLrclib => vec![netease(), lrclib(), youtube()],
     }
 }
 
@@ -518,10 +522,11 @@ async fn lyrics_candidates(state: State<'_, AppState>, track: Track) -> Result<V
 async fn lyrics_choose(state: State<'_, AppState>, video_id: String, id: i64) -> Result<()> {
     let video_id = required(&video_id, "videoId")?;
     let netease = NetEase(state.lyrics.0.clone());
-    let source: &dyn LyricsSource = if NetEase::owns(id) {
-        &netease
-    } else {
-        &state.lyrics
+    let youtube = YouTubeMusic(state.lyrics.0.clone());
+    let source: &dyn LyricsSource = match id {
+        YouTubeMusic::ID => &youtube,
+        id if NetEase::owns(id) => &netease,
+        _ => &state.lyrics,
     };
     lyrics::choose(source, &state.library, video_id, id).await
 }

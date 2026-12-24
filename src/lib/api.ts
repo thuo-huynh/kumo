@@ -201,7 +201,7 @@ export interface Settings {
   notifyTrackChange: boolean;
   discordPresence: boolean;
   romanizeLyrics: boolean;
-  lyricsOrder: "lrclib" | "lrclibnetease" | "neteaselrclib";
+  lyricsOrder: "lrclib" | "youtubelrclib" | "lrclibonly" | "lrclibnetease" | "neteaselrclib";
   discordAppId: string;
   /** Ctrl+Alt+Space, → and ← while another app has focus. */
   globalHotkeys: boolean;
@@ -373,6 +373,10 @@ export interface Lyrics {
   plain?: string;
   /** Added to every line's time; positive shows the words later. */
   offsetMs: number;
+  /** Who has to be named beside the words. */
+  credit?: string | null;
+  /** Length of the recording the words were taken from, when it is another one than this. */
+  otherSec?: number | null;
 }
 
 export interface LyricsCandidate {
@@ -384,6 +388,7 @@ export interface LyricsCandidate {
   synced: boolean;
   /** Timed word by word. */
   words?: boolean;
+  credit?: string | null;
 }
 
 /** What the media flyout shows. */

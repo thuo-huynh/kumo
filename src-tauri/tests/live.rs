@@ -1,7 +1,7 @@
 //! Real YouTube requests, run by hand: `cargo test --test live -- --ignored --nocapture`.
 
 use kumo_lib::catalog::{CatalogService, Filter, YtMusicSource};
-use kumo_lib::lyrics::{parse_lrc, pick, Lrclib, LyricsSource};
+use kumo_lib::lyrics::{parse_lrc, pick, Lrclib, LyricsSource, Query};
 use kumo_lib::model::CatalogItem;
 use kumo_lib::stream::{InnertubeResolver, StreamResolver};
 
@@ -161,15 +161,20 @@ async fn discography_and_a_single_video() {
 async fn lyrics_from_lrclib() {
     let source = Lrclib(reqwest::Client::new());
     let found = source
-        .search("Instant Crush", "Daft Punk", 337)
+        .search(Query {
+            video_id: "",
+            title: "Instant Crush",
+            artist: "Daft Punk",
+            seconds: 337,
+        })
         .await
         .expect("search");
     println!("{} records", found.len());
-    let best = pick(found, 338).expect("a match");
+    let best = pick(&found, 338).expect("a match");
     let lines = parse_lrc(best.synced_lyrics.as_deref().expect("synced"));
     println!("id={} lines={}", best.id, lines.len());
     assert!(!lines.is_empty());
-    assert_eq!(source.get(best.id).await.expect("get").id, best.id);
+    assert_eq!(source.get("", best.id).await.expect("get").id, best.id);
 }
 
 #[tokio::test]
@@ -308,12 +313,20 @@ async fn shazam_names_a_recording() {
 async fn words_from_netease() {
     use kumo_lib::netease::NetEase;
     let source = NetEase(reqwest::Client::new());
-    let found = source.search("Hello", "Adele", 295).await.unwrap();
+    let found = source
+        .search(Query {
+            video_id: "",
+            title: "Hello",
+            artist: "Adele",
+            seconds: 295,
+        })
+        .await
+        .unwrap();
     let worded = found.iter().find(|r| r.has_word_sync).expect("words");
     let lines = parse_lrc(worded.synced_lyrics.as_deref().unwrap());
     println!("{} records; {:?}", found.len(), lines[3]);
     assert!(lines.iter().any(|l| l.words.len() > 3));
-    assert!(source.get(worded.id).await.unwrap().has_word_sync);
+    assert!(source.get("", worded.id).await.unwrap().has_word_sync);
 }
 
 #[tokio::test]

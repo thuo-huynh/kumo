@@ -75,6 +75,8 @@ Cột **Kumo** ghi mốc dự kiến:
 | Lyrics picker (chọn kết quả khác, tải file, tắt cho bài đó) | **M2** | |
 | Share card (vài dòng lyrics + bìa) | **M2** | |
 | Word-by-word lyrics (Apple Music, KuGou, NetEase, LRCLIB; duet, bè; thứ tự nguồn) | **M4** | |
+| Lyrics từ YouTube Music khi LRCLIB không có lời đồng bộ | **M5** | |
+| Lyrics của bài hát cho music video của nó, tự canh theo tiếng | **M5** | |
 | Romanization (Nhật, Hàn, Cyrillic) | **M4** | |
 | Lyrics tools: tự canh thời gian bằng cách gõ nhịp, gửi LRCLIB, tìm bài từ câu hát | **M4** | |
 
