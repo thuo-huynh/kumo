@@ -153,6 +153,39 @@ describe("the glow behind the window", () => {
     expect(glow()).toHaveAttribute("data-moving", "false");
   });
 
+  it("takes as long around the window as chosen in Settings, and stands still where that means nothing", async () => {
+    open("/settings/appearance");
+    const slider = await screen.findByRole("slider", { name: "One lap of the background glow" });
+    expect(slider).toHaveAttribute("aria-valuenow", "90");
+    expect(slider).toHaveAttribute("aria-valuemin", "30");
+    expect(slider).toHaveAttribute("aria-valuemax", "180");
+    fireEvent.keyDown(slider, { key: "Home" });
+    expect(slider).toHaveAttribute("aria-valuenow", "30");
+    expect(glow()).toHaveAttribute("data-moving", "true");
+    await vi.waitFor(() => expect(invoke.mock.calls.at(-1)).toMatchObject(["settings_set", { settings: { glowLapSec: 30 } }]));
+    // Settings from before it could be chosen.
+    act(() => useSettings.setState({ glowLapSec: 0 }));
+    expect(slider).toHaveAttribute("aria-valuenow", "90");
+    act(() => useSettings.setState({ glowMotion: "still" }));
+    expect(slider).toHaveAttribute("data-disabled");
+  });
+
+  it("changes pace without a jump", () => {
+    vi.useFakeTimers({ toFake: ["requestAnimationFrame", "cancelAnimationFrame", "performance"] });
+    const seen: number[] = [];
+    const drift = new Drift();
+    drift.use({ show: (u) => void seen.push(u), remove() {} });
+    drift.set(true, false);
+    vi.advanceTimersByTime(10_000);
+    const before = seen.at(-1)!;
+    drift.pace(30_000);
+    expect(seen.at(-1)).toBe(before);
+    vi.advanceTimersByTime(3000);
+    expect(seen.at(-1)! - before).toBeCloseTo(0.1, 2);
+    drift.use(null);
+    vi.useRealTimers();
+  });
+
   it("joins drops that come near, and is nowhere stronger than the glow chosen", () => {
     const drop = (x: number, second = false) => ({ x, y: 50, size: 1, swell: 1, second });
     const poured = (blobs: ReturnType<typeof drop>[]) => {

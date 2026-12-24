@@ -4,7 +4,7 @@ import i18n from "./i18n";
 const vi = {
   settings: {
     tabs: "Các phần của Cài đặt", sound: "Âm thanh", devices: "Thiết bị", accounts: "Tài khoản", keys: "Phím tắt",
-    mode: "Sáng hay tối", own: "Tự chọn", glow: "Ánh màu nền", glowMotion: "Chuyển động của ánh màu nền", corners: "Bo góc", font: "Phông chữ", seekStyle: "Thanh thời gian", volumeStyle: "Kiểu âm lượng",
+    mode: "Sáng hay tối", own: "Tự chọn", glow: "Ánh màu nền", glowMotion: "Chuyển động của ánh màu nền", glowLap: "Ánh màu nền đi một vòng", corners: "Bo góc", font: "Phông chữ", seekStyle: "Thanh thời gian", volumeStyle: "Kiểu âm lượng",
     wave: "Sóng chạy", still: "Sóng đứng yên", line: "Đường thẳng", knob: "Núm tròn", bar: "Thanh thẳng",
     edgeLight: "Viền sáng chạy quanh cửa sổ khi phát nhạc", themeFile: "File theme",
     changing: "Chuyển bài", queue: "Hàng đợi", lyrics: "Lời bài hát", output: "Đầu ra", headphones: "Tai nghe",
@@ -83,7 +83,7 @@ const vi = {
 const en: typeof vi = {
   settings: {
     tabs: "Parts of Settings", sound: "Sound", devices: "Devices", accounts: "Accounts", keys: "Shortcuts",
-    mode: "Light or dark", own: "Your own", glow: "Background glow", glowMotion: "Background glow motion", corners: "Corners", font: "Font", seekStyle: "Seek bar", volumeStyle: "Volume control",
+    mode: "Light or dark", own: "Your own", glow: "Background glow", glowMotion: "Background glow motion", glowLap: "One lap of the background glow", corners: "Corners", font: "Font", seekStyle: "Seek bar", volumeStyle: "Volume control",
     wave: "Moving wave", still: "Still wave", line: "Straight line", knob: "Knob", bar: "Straight bar",
     edgeLight: "A light around the window's edge while playing", themeFile: "Theme file",
     changing: "Between Tracks", queue: "Queue", lyrics: "Lyrics", output: "Output", headphones: "Headphones",

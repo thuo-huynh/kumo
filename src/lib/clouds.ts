@@ -1,6 +1,6 @@
 import type { Painter } from "./drift";
 import { Travel } from "./frames";
-import { blobsAt, LAP_MS, type Blob } from "./glow";
+import { blobsAt, LAP, type Blob } from "./glow";
 
 /** Places looked up along a lap; between two of them the browser goes straight. */
 const STOPS = 96;
@@ -13,12 +13,14 @@ const place = ({ x, y, swell }: Blob, across: number) =>
 /** Large, soft gradients moved by the browser: only `transform` changes (ADR-0004). */
 export function clouds(box: HTMLElement): Painter {
   let moves: Travel[] = [];
+  let lap = LAP.normal * 1000;
   const clear = () => {
     for (const move of moves) move.end();
     moves = [];
     box.replaceChildren();
   };
   return {
+    pace: (ms) => void (lap = ms),
     show(u) {
       clear();
       const { clientWidth: width, clientHeight: height } = box;
@@ -34,7 +36,7 @@ export function clouds(box: HTMLElement): Painter {
         const move = new Travel(
           cloud,
           stops.map((blobs) => ({ transform: place(blobs[i], across) })),
-          LAP_MS,
+          lap,
         );
         move.stand(u);
         moves.push(move);

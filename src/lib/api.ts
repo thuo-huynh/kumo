@@ -184,6 +184,8 @@ export interface Settings {
   themes: OwnTheme[];
   glow: Glow;
   glowMotion: GlowMotion;
+  /** Seconds the glows take around the window; 0 means 90. */
+  glowLapSec: number;
   corners: Corners;
   /** Empty is Kumo's own. */
   font: string;
@@ -293,6 +295,7 @@ export const DEFAULT_SETTINGS: Settings = {
   themes: [],
   glow: "medium",
   glowMotion: "clouds",
+  glowLapSec: 90,
   corners: "slight",
   font: "",
   seekStyle: "wave",

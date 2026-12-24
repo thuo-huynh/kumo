@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { clouds } from "../lib/clouds";
 import { parse } from "../lib/color";
 import { Drift } from "../lib/drift";
+import { lapSeconds } from "../lib/glow";
 import { lava, type LavaLook } from "../lib/lava";
 import { useHidden, useReducedMotion } from "../lib/motion";
 import { glowShare } from "../lib/theme";
@@ -15,6 +16,7 @@ import { useActiveTheme, useSettings } from "../stores/settings";
 export function GlowField({ covered }: { covered: boolean }) {
   const style = useSettings((s) => (s.glow === "off" ? "still" : s.glowMotion));
   const glow = useSettings((s) => s.glow);
+  const lap = useSettings((s) => lapSeconds(s.glowLapSec));
   const { base, keys } = useActiveTheme();
   const playing = usePlayer((s) => s.status === "playing");
   const hidden = useHidden();
@@ -41,6 +43,8 @@ export function GlowField({ covered }: { covered: boolean }) {
   useEffect(() => {
     if (style === "lava") drift.again();
   }, [drift, style, base, glow, keys.glow1, keys.glow2]);
+
+  useEffect(() => drift.pace(lap * 1000), [drift, lap]);
 
   useEffect(() => drift.set(playing, held), [drift, playing, held]);
 

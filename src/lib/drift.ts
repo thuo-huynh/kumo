@@ -1,8 +1,10 @@
 import { listen, turn } from "./frames";
-import { coast, LAP_MS } from "./glow";
+import { coast, LAP } from "./glow";
 
 /** One way of drawing the blobs. */
 export interface Painter {
+  /** How long a lap is, in ms, from the next `show` on. For what the browser moves by itself. */
+  pace?(lap: number): void;
   /** Draws them at this part of a lap. */
   show(u: number): void;
   /** For what the browser moves by itself: go on at this speed, 0 being a stand. Without it, `show` is called every frame. */
@@ -15,6 +17,7 @@ export interface Painter {
 /** The clock of the blobs. It asks for frames only while something changes that the browser cannot do alone. */
 export class Drift {
   private u = 0;
+  private lap = LAP.normal * 1000;
   private rate = 0;
   private playing = false;
   private held = true;
@@ -28,6 +31,7 @@ export class Drift {
     this.settle();
     this.painter?.remove();
     this.painter = painter;
+    painter?.pace?.(this.lap);
     painter?.show(this.u);
     this.wake();
   }
@@ -42,6 +46,14 @@ export class Drift {
       this.painter?.run?.(0);
     }
     this.wake();
+  }
+
+  /** Another length of a lap, in ms; they go on from where they are. */
+  pace(lap: number) {
+    if (lap === this.lap) return;
+    this.lap = lap;
+    this.painter?.pace?.(lap);
+    this.again();
   }
 
   /** Lays the blobs out again, as after a new window size. */
@@ -79,7 +91,7 @@ export class Drift {
       this.rate = coast(this.rate, this.playing, ms);
       if (this.painter?.run) this.painter.run(this.rate);
       else {
-        this.u = (this.u + (ms * this.rate) / LAP_MS) % 1;
+        this.u = (this.u + (ms * this.rate) / this.lap) % 1;
         this.painter?.show(this.u);
       }
     }
