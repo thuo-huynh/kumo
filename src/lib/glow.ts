@@ -1,7 +1,8 @@
 /** Where the blobs of the background glow are. Both ways of drawing them share this and one clock. */
 
-/** One lap of the window. */
-export const LAP_MS = 90_000;
+/** One lap of the window, in seconds, as Settings offers it. */
+export const LAP = { least: 30, most: 180, step: 10, usual: 90 };
+export const clampLap = (seconds: number) => Math.min(LAP.most, Math.max(LAP.least, seconds || LAP.usual));
 /** From full speed to a stand. */
 export const COAST_MS = 1600;
 

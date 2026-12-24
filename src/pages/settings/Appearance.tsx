@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ThemeFileRow, ThemeGrid } from "../../components/ThemeStudio";
 import { Row, SectionTitle, Segmented, select, Slider, SwitchRow } from "../../components/ui";
+import { clampLap, LAP } from "../../lib/glow";
 import { FONTS } from "../../lib/theme";
 import { clampScale, useSettings } from "../../stores/settings";
 import { columns, Toggle, useSave } from "./common";
@@ -76,6 +77,8 @@ export function Appearance() {
   const { t } = useTranslation();
   const s = useSettings();
   const save = useSave();
+  const lapSec = clampLap(s.glowLapSec);
+  const glowStill = s.glow === "off" || s.glowMotion === "still";
   const pick = <T extends string>(keys: readonly T[], name: (key: T) => string) => keys.map((key) => [key, name(key)] as const);
   return (
     <>
@@ -111,6 +114,21 @@ export function Appearance() {
             options={pick(["clouds", "lava", "still"] as const, (x) => t(`glowMotion.${x}`))}
             onChange={(glowMotion) => save({ glowMotion })}
           />
+        </Row>
+        <Row title={t("settings.glowLap")} disabled={glowStill}>
+          <div className="flex items-center gap-4">
+            <Slider
+              label={t("settings.glowLap")}
+              min={LAP.least}
+              max={LAP.most}
+              step={LAP.step}
+              disabled={glowStill}
+              value={lapSec}
+              text={t("settings.seconds", { count: lapSec })}
+              onChange={(glowLapSec) => save({ glowLapSec })}
+            />
+            <span className="w-16 text-right font-mono text-[12px] text-fg-secondary">{t("settings.seconds", { count: lapSec })}</span>
+          </div>
         </Row>
         <Row title={t("settings.corners")}>
           <Segmented

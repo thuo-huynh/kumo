@@ -170,6 +170,40 @@ describe("the glow behind the window", () => {
     for (let x = 0; x < 100; x++) expect(heap(x)[3]).toBeLessThanOrEqual(128);
   });
 
+  it("takes as long for a lap as Settings say, and goes on from where it was", async () => {
+    vi.useFakeTimers({ toFake: ["requestAnimationFrame", "cancelAnimationFrame", "performance"] });
+    const seen: number[] = [];
+    let lap = 90_000;
+    const drift = new Drift(() => lap);
+    drift.use({ show: (u) => void seen.push(u), remove() {} });
+    drift.set(true, false);
+    vi.advanceTimersByTime(10_000);
+    const before = seen.at(-1)!;
+    lap = 30_000;
+    drift.again();
+    expect(seen.at(-1)).toBe(before);
+    vi.advanceTimersByTime(3000);
+    expect(seen.at(-1)! - before).toBeCloseTo(0.1, 2);
+    vi.useRealTimers();
+  });
+
+  it("has its lap set in Settings, from 30 to 180 seconds, while it moves", async () => {
+    replies.settings_get = { language: "en", welcomed: true, glowLapSec: 0 };
+    await loadSettings();
+    open("/settings/appearance");
+    const slider = await screen.findByRole("slider", { name: "Time for one lap of the glow" });
+    expect(slider).toHaveAttribute("aria-valuetext", "90 s");
+    fireEvent.keyDown(slider, { key: "ArrowRight" });
+    await vi.waitFor(() => expect(invoke.mock.calls.at(-1)).toMatchObject(["settings_set", { settings: { glowLapSec: 100 } }]));
+    fireEvent.keyDown(slider, { key: "Home" });
+    expect(slider).toHaveAttribute("aria-valuetext", "30 s");
+    fireEvent.keyDown(slider, { key: "End" });
+    expect(slider).toHaveAttribute("aria-valuetext", "180 s");
+    expect(glow()!.children).toHaveLength(7);
+    act(() => useSettings.setState({ glowMotion: "still" }));
+    expect(slider).toHaveAttribute("data-disabled");
+  });
+
   it("is soft clouds for Settings from before there was a choice", async () => {
     replies.settings_get = { language: "en", welcomed: true, glow: "strong", edgeLightOff: true };
     await loadSettings();
@@ -193,7 +227,7 @@ describe("the glow behind the window", () => {
   it("eases to a stand in about 1.6 s, asks for no frames then, and goes on from there", () => {
     vi.useFakeTimers({ toFake: ["requestAnimationFrame", "cancelAnimationFrame", "performance"] });
     const seen: number[] = [];
-    const drift = new Drift();
+    const drift = new Drift(() => 90_000);
     drift.use({ show: (u) => void seen.push(u), remove() {} });
     drift.set(true, false);
     vi.advanceTimersByTime(10_000);

@@ -1,5 +1,5 @@
 import { listen, turn } from "./frames";
-import { coast, LAP_MS } from "./glow";
+import { coast } from "./glow";
 
 /** One way of drawing the blobs. */
 export interface Painter {
@@ -23,6 +23,9 @@ export class Drift {
   private last = 0;
   private turned = 0;
 
+  /** `lap` is how long one takes now, in ms. */
+  constructor(private lap: () => number) {}
+
   /** Another painter goes on from where the last one was. */
   use(painter: Painter | null) {
     this.settle();
@@ -44,7 +47,7 @@ export class Drift {
     this.wake();
   }
 
-  /** Lays the blobs out again, as after a new window size. */
+  /** Lays the blobs out again, as after a new window size or another length of the lap. */
   again() {
     this.settle();
     this.painter?.show(this.u);
@@ -79,7 +82,7 @@ export class Drift {
       this.rate = coast(this.rate, this.playing, ms);
       if (this.painter?.run) this.painter.run(this.rate);
       else {
-        this.u = (this.u + (ms * this.rate) / LAP_MS) % 1;
+        this.u = (this.u + (ms * this.rate) / this.lap()) % 1;
         this.painter?.show(this.u);
       }
     }

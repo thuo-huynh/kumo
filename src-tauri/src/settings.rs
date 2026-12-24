@@ -138,6 +138,8 @@ pub struct Settings {
     pub themes: Vec<Value>,
     pub glow: Glow,
     pub glow_motion: GlowMotion,
+    /// Seconds the moving glows take around the window; 0 means 90.
+    pub glow_lap_sec: u16,
     pub corners: Corners,
     /// Empty is Kumo's own font.
     pub font: String,
