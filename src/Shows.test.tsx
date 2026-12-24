@@ -39,6 +39,7 @@ const part = (kind: ShowKind, n: number): Part => ({
 let replies: Record<string, unknown>;
 const called = (command: string) => invoke.mock.calls.filter(([c]) => c === command).map(([, args]) => args);
 const button = (name: string | RegExp) => screen.findByRole("button", { name });
+const openTab = async (name: string) => fireEvent.mouseDown(await screen.findByRole("tab", { name }), { button: 0 });
 const playing = () => currentTrack(usePlayer.getState().queue)?.videoId;
 const shelf = (kind: ShowKind) => ({ shows: [show(kind, true)], unfinished: [part(kind, 2)], latest: [] });
 
@@ -73,7 +74,7 @@ beforeEach(async () => {
   vi.spyOn(SwitchableEngine.prototype, "play").mockResolvedValue();
   usePlayer.setState({ queue: emptyQueue(), status: "idle", error: null, stream: null });
   useHeard.setState({}, true);
-  useUi.setState({ toasts: [], nowPlaying: false, palette: false, mini: null, queueOpen: false });
+  useUi.setState({ toasts: [], nowPlaying: false, nowTab: "lyrics", palette: false, mini: null, queueOpen: false });
   useSettings.setState({ ...DEFAULT_SETTINGS, language: "en", welcomed: true });
   await i18n.changeLanguage("en");
 });
@@ -160,7 +161,7 @@ it("shows chapters, transcript and notes in place of lyrics", async () => {
     useProgress.setState({ positionSec: 95, durationSec: 600 });
     useUi.setState({ nowPlaying: true });
   });
-  const panel = within(await screen.findByRole("region", { name: "Notes" }));
+  const panel = within(await screen.findByRole("region", { name: "Content" }));
   const chapter = await panel.findByRole("button", { name: /The long story/ });
   expect(chapter.getAttribute("aria-current")).toBe("true");
   const seek = vi.fn();
@@ -168,9 +169,9 @@ it("shows chapters, transcript and notes in place of lyrics", async () => {
   act(() => usePlayer.setState({ seek }));
   fireEvent.click(panel.getByRole("button", { name: /Opening/ }));
   expect(seek).toHaveBeenLastCalledWith(0);
-  fireEvent.click(panel.getByRole("button", { name: "Transcript" }));
+  await openTab("Transcript");
   expect(panel.getByText("Bo")).toBeTruthy();
-  fireEvent.click(panel.getByRole("button", { name: "Notes" }));
+  await openTab("Notes");
   fireEvent.click(panel.getByRole("button", { name: "1:05" }));
   expect(seek).toHaveBeenLastCalledWith(65);
   fireEvent.click(panel.getByRole("button", { name: "the site" }));
@@ -202,6 +203,8 @@ it("takes the transcript from YouTube when the podcast has none", async () => {
   const line = await button(/Tonight we talk of clocks/);
   expect(line.getAttribute("aria-current")).toBe("true");
   expect(called("spoken_captions")).toEqual([{ id: "pod:2" }]);
+  // The list moves by itself, and must not take where the words come from out of view.
+  expect((await button("Captions from YouTube")).closest(".overflow-y-auto")).toBeNull();
   fireEvent.click(await button("Captions from YouTube"));
   expect(called("open_link")).toEqual([{ url: "https://www.youtube.com/watch?v=video" }]);
 });
@@ -213,7 +216,7 @@ it("says that there is no transcript, or that it could not be fetched", async ()
     return replies[command];
   });
   listen("podcast");
-  const panel = within(await screen.findByRole("region", { name: "Notes" }));
+  const panel = within(await screen.findByRole("region", { name: "Content" }));
   expect(await panel.findByText(/could not be fetched from YouTube/)).toBeTruthy();
   replies.spoken_captions = { transcript: [], captionsOf: null };
   fireEvent.click(panel.getByRole("button", { name: "Retry" }));
@@ -223,11 +226,12 @@ it("says that there is no transcript, or that it could not be fetched", async ()
 it("looks for captions only when the transcript is opened, and never for a book", async () => {
   Object.assign(replies.spoken_details as object, { transcript: [] });
   listen("podcast");
-  await button("Transcript");
+  await screen.findByRole("tab", { name: "Chapters" });
+  screen.getByRole("tab", { name: "Transcript" });
   expect(called("spoken_captions")).toEqual([]);
   act(() => usePlayer.getState().playQueue([part("book", 2).track]));
   await button(/Opening/);
-  await waitFor(() => expect(screen.queryByRole("button", { name: "Transcript" })).toBeNull());
+  await waitFor(() => expect(screen.queryByRole("tab", { name: "Transcript" })).toBeNull());
   expect(called("spoken_captions")).toEqual([]);
 });
 
