@@ -34,11 +34,27 @@ Với mỗi dòng có chữ, so 4 giây kể từ đầu dòng tại vị trí m
 
 So một bài gần 3 phút mất 0,47 giây, tính dấu mất 0,12 giây. Sai số ở đây là của việc so tiếng; bản lời gốc canh lệch bao nhiêu thì vẫn lệch bấy nhiêu.
 
-Trên music video thật, đo ngày 2026-12-24 bằng máy Windows của người dùng: 50 video, 11 video tìm được bản bài hát để so. 9 video được canh, dòng lời khớp 441/442. So lại bằng tương quan chéo dạng sóng ở 76 chỗ: lệch trung vị 8 ms, lớn nhất 17 ms. 6 video có dạo đầu hoặc cảnh chèn từ 9 đến 122 giây. Hai video không chắc: "Thriller" (dựng lại nhạc cho phim ngắn) và `FNbT75NoaAI` (dưới đây). 23 video đã có lời có thời gian đúng thời lượng nên không phải so, 9 video không có lời trên LRCLIB, 7 video không có bản bài hát đúng thời lượng trong Catalog.
+Trên music video thật, đo ngày 2026-12-24 bằng máy Windows của người dùng: 50 video, 11 video tìm được bản bài hát để so, 10 video được canh (493/494 dòng). So lại bằng tương quan chéo dạng sóng ở 82 chỗ (đầu mỗi đoạn dời và vài chỗ bên trong): lệch trung vị khoảng 8 ms, lớn nhất 17 ms. Đây là sai số của việc so tiếng; lời gốc canh theo giọng hát chuẩn tới đâu thì không đo.
+
+| Video | Dài | Bản bài hát | Dòng được canh | Lệch nhiều nhất |
+| --- | --- | --- | --- | --- |
+| 3fi7uwBU-CE | 341 s | 293 s | 41/41 | 8 ms |
+| CL13X-8o4h0 | 259 s | 246 s | 62/62 | 5 ms |
+| V1ah6tmNUz8 | 279 s | 223 s | 70/70 | 8 ms |
+| rIXhXaQ8tiM | 340 s | 209 s | 34/34 | 8 ms |
+| 0yHtYPeK2Jg | 251 s | 206 s | 41/42 | 17 ms |
+| neCmEbI2VWg | 269 s | 232 s | 46/46 | 8 ms |
+| t0WFOnwp3MM | 304 s | 250 s | 65/65 | 4 ms |
+| tMOQ_lII7Ao | 295 s | 234 s | 44/44 | 7 ms |
+| wHF3Jv6Gk2o | 288 s | 235 s | 39/39 | 1 ms |
+| FNbT75NoaAI | 298 s | 210 s | 51/51 | 8 ms |
+| sOnqjkJTMaA (Thriller, bản phim) | 822 s | 358 s | không chắc |  |
+
+Trong 39 video còn lại, 23 video đã có lời có thời gian đúng thời lượng nên không phải so, 9 video không có lời trên LRCLIB, 7 video không có bản bài hát đúng thời lượng trong Catalog.
 
 ## Tên bài sai trong Catalog
 
-YouTube Music đặt tên `FNbT75NoaAI` là "TAM THÁI TỬ", nhưng video là "HOA TRONG ĐÁ" cùng Album. So tiếng từ chối đúng, nhưng lời không thời gian vẫn là của bài khác. Vì vậy trước khi mượn lời của bản thu khác, Kumo hỏi tên video do chính người đăng đặt (`oembed` của YouTube). Tên đó chỉ rõ một bài khác thì Kumo tìm lại theo tên đó, và không có lời thì để trống chứ không mượn. Tên không rõ là bài nào thì tin Catalog.
+YouTube Music đặt tên `FNbT75NoaAI` là "TAM THÁI TỬ", nhưng video là "HOA TRONG ĐÁ" cùng Album. So tiếng với bài mang tên đó bị từ chối đúng, nhưng lời không thời gian mượn từ LRCLIB vẫn là của bài khác. Vì vậy trước khi mượn lời của bản thu khác, Kumo hỏi tên video do chính người đăng đặt (`oembed` của YouTube). Tên đó chỉ rõ một bài khác thì Kumo tìm lại theo tên đó, và không có lời thì để trống chứ không mượn. Tên không rõ là bài nào thì tin Catalog. Với cách này `FNbT75NoaAI` được so với đúng bài và canh được, dời cả bài 28,99 giây.
 
 ## Lấy tiếng từ đâu
 
