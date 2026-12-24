@@ -605,7 +605,7 @@ export const api = {
     call<Accent>("accent_from_cover", { coverUrl, mode }),
 };
 
-const SIZES = [60, 120, 226, 544];
+const SIZES = [60, 120, 226, 544, 1080];
 
 /** A cover URL served by the disk cache, at the size this placement needs. */
 export function coverUrl(url: string, displayPx: number): string {

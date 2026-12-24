@@ -1,5 +1,5 @@
 /** A year of listening as one square picture, in the current Accent. */
-import { image, png } from "./shareCard";
+import { drawCover, image, png } from "./shareCard";
 import { coverUrl } from "./api";
 import type { Stats } from "./data";
 
@@ -46,7 +46,7 @@ export async function yearCard(stats: Stats, labels: CardLabels): Promise<Uint8A
 
   const top = stats.tracks[0]?.track;
   const cover = top?.thumbnailUrl ? await image(coverUrl(top.thumbnailUrl, 226)) : null;
-  if (cover) context.drawImage(cover, SIZE - PAD - 120, PAD - 20, 120, 120);
+  if (cover) drawCover(context, cover, SIZE - PAD - 120, PAD - 20, 120);
 
   const list = (title: string, names: string[], y: number) => {
     text(title, PAD, y, 34, 700, accent);

@@ -282,7 +282,11 @@ mod tests {
         assert!(!path.with_extension("json.tmp").exists());
         std::fs::write(&path, "{ nope").unwrap();
         assert_eq!(repo.get(), Settings::default());
-        std::fs::write(&path, r#"{"language":"fr","theme":"light","glow":"strong","gone":1}"#).unwrap();
+        std::fs::write(
+            &path,
+            r#"{"language":"fr","theme":"light","glow":"strong","gone":1}"#,
+        )
+        .unwrap();
         // A file from before the glows moved gets the default motion.
         let kept = Settings {
             theme: Theme::Light,
