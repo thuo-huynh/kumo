@@ -522,7 +522,7 @@ fn show(stored: &StoredLyrics) -> Lyrics {
         plain: stored.plain.clone().filter(|_| !stored.disabled),
         offset_ms: stored.offset_ms,
         credit: stored.credit.clone().filter(|_| !stored.disabled),
-        other_sec: other.map(|o| o.seconds as u32),
+        other_sec: other.filter(|o| o.lent).map(|o| o.seconds as u32),
         fits: other.is_some_and(|o| filled(&o.synced) && !o.tried),
     }
 }
@@ -555,6 +555,7 @@ fn settle(stored: &mut StoredLyrics, best: Best) {
         let take = OtherTake {
             seconds: record.duration.unwrap_or_default(),
             synced: times(&record).filter(|lrc| !parse_lrc(lrc).is_empty()),
+            lent: false,
             tried: false,
         };
         (record, take)
@@ -570,7 +571,7 @@ fn settle(stored: &mut StoredLyrics, best: Best) {
         (None, Some((record, take))) => {
             stored.plain = untimed(&record);
             stored.credit = record.credit;
-            stored.other = Some(take);
+            stored.other = Some(OtherTake { lent: true, ..take });
         }
         (None, None) => {}
     }
@@ -1081,7 +1082,7 @@ mod tests {
         let song = video("TAM THÁI TỬ", 298);
         let shown = load(&sources, &library, &song).await.unwrap();
         assert_eq!(shown.plain.as_deref(), Some("Own words"));
-        assert_eq!((shown.other_sec, shown.fits), (Some(227), true));
+        assert_eq!((shown.other_sec, shown.fits), (None, true));
         // What the user puts in its place is theirs, with nothing left to fit.
         import(&library, "v", "[00:02.00]Mine").unwrap();
         assert_eq!(library.lyrics("v").unwrap().unwrap().other, None);

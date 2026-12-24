@@ -48,6 +48,9 @@ pub struct OtherTake {
     pub seconds: f64,
     /// Its own times, as `.lrc`.
     pub synced: Option<String>,
+    /// Whether the words shown are from it too.
+    #[serde(default)]
+    pub lent: bool,
     /// Fitting them to this video was tried, and is not sure enough to show.
     #[serde(default)]
     pub tried: bool,

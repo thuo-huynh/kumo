@@ -504,7 +504,7 @@ describe("Now Playing", () => {
     );
     await show();
     act(() => usePlayer.setState({ status: "playing" }));
-    expect(await screen.findByText(/Kumo is timing them/)).toBeInTheDocument();
+    expect(await screen.findByText(/Kumo is timing the lines/)).toBeInTheDocument();
     // A pause does not start it over.
     act(() => usePlayer.setState({ status: "paused" }));
     act(() => usePlayer.setState({ status: "playing" }));

@@ -263,9 +263,10 @@ export function LyricsPanel({
           {(data?.status === "none" || data?.status === "instrumental" || data?.status === "disabled") && (
             <p className={`text-fg-secondary ${compact ? "" : "font-display text-[19px] font-bold"}`}>{t(`lyrics.${data.status}`)}</p>
           )}
-          {data?.status === "plain" && !!data.otherSec && (
+          {data?.status === "plain" && !!(data.otherSec || fitting) && (
             <p className={`text-fg-secondary ${compact ? "text-[12px]" : "text-[14px]"}`}>
-              {t(`lyrics.${fitting ?? "elsewhere"}`, { time: formatTime(data.otherSec) })}
+              {data.otherSec ? `${t("lyrics.elsewhere", { time: formatTime(data.otherSec) })} ` : ""}
+              {t(`lyrics.${fitting ?? "unfit"}`)}
             </p>
           )}
           {data?.status === "plain" && (
