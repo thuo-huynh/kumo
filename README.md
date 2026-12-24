@@ -60,7 +60,7 @@ Kumo không có tài khoản riêng và không gửi thống kê sử dụng. Th
 
 ## Tự build
 
-Cần Node.js, Rust 1.89 trở lên và Visual Studio Build Tools (kèm C++ và CMake).
+Cần Node.js LTS, Rust 1.89 trở lên và Visual Studio Build Tools (kèm C++ và CMake).
 
 ```powershell
 npm install

@@ -44,7 +44,7 @@ cargo clippy --locked --all-targets -- -D warnings
 cargo test --locked
 ```
 
-Test gọi dịch vụ thật (`src-tauri/tests/live.rs`) mặc định bị bỏ qua. Nếu bạn sửa phần lấy dữ liệu từ YouTube hoặc LRCLIB, hãy tự chạy: `cargo test --test live -- --ignored --nocapture`.
+Test gọi dịch vụ thật (`src-tauri/tests/live.rs`) mặc định bị bỏ qua. Nếu bạn sửa phần lấy dữ liệu từ YouTube hoặc LRCLIB, hãy tự chạy test liên quan: `cargo test --test live -- --ignored --nocapture <tên test>`.
 
 ## Quy ước
 
@@ -108,7 +108,7 @@ cargo clippy --locked --all-targets -- -D warnings
 cargo test --locked
 ```
 
-The tests that call real services (`src-tauri/tests/live.rs`) are skipped by default. If you change how Kumo reads YouTube or LRCLIB, run them yourself: `cargo test --test live -- --ignored --nocapture`.
+The tests that call real services (`src-tauri/tests/live.rs`) are skipped by default. If you change how Kumo reads YouTube or LRCLIB, run the test for that part yourself: `cargo test --test live -- --ignored --nocapture <test name>`.
 
 ## Conventions
 
