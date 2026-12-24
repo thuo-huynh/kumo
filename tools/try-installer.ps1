@@ -33,6 +33,9 @@ function Seed {
 function Gone($path) { -not (Test-Path -LiteralPath $path) }
 function RunKumo { Start-Process "$data\kumo.exe" "-n 300 127.0.0.1" -WindowStyle Hidden -PassThru }
 
+$shortcuts = "$([Environment]::GetFolderPath('Desktop'))\Kumo.lnk", "$([Environment]::GetFolderPath('Programs'))\Kumo.lnk"
+function Shortcuts { @($shortcuts | Where-Object { Test-Path $_ }).Count }
+
 Add-Type -AssemblyName System.Drawing, System.Windows.Forms
 New-Item -ItemType Directory -Force installer-pictures | Out-Null
 function Picture($name) {
@@ -49,6 +52,7 @@ function Press($keys) { [System.Windows.Forms.SendKeys]::SendWait($keys) }
 # Without a window.
 Check "installs with /S" ((Quietly $setup "/S") -eq 0)
 Check "Kumo is there" (Test-Path "$data\kumo.exe")
+Check "with both shortcuts" ((Shortcuts) -eq 2)
 Check "Windows lists it" ((Get-ItemProperty $key).DisplayName -eq "Kumo")
 Seed
 $kumo = RunKumo
@@ -62,6 +66,7 @@ Check "installs again" ((Quietly $setup "/S") -eq 0)
 Copy-Item "$data\uninstall.exe" "$env:TEMP\kumo-uninstall.exe"
 Quietly "$env:TEMP\kumo-uninstall.exe" "/S _?=$data" | Out-Null
 Check "uninstalling keeps the data" ((Test-Path "$data\kumo.db") -and (Gone "$data\kumo.exe") -and (Gone $key))
+Check "and takes the shortcuts away" ((Shortcuts) -eq 0)
 
 # As someone at the screen.
 Start-Process $setup
@@ -96,3 +101,4 @@ Picture "8-uninstalled"
 Press "{ENTER}"
 Check "the data is deleted" ((Gone "$data\kumo.db") -and (Gone "$data\settings.json") -and (Gone "$data\cache") -and (Gone "$data\downloads\A - B [abc123].webm") -and (Gone $webview))
 Check "files of other people are not" ((Test-Path "$data\mine.txt") -and (Test-Path "$data\downloads\own.mp3"))
+Check "no shortcut is left" ((Shortcuts) -eq 0)
