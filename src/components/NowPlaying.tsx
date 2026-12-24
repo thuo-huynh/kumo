@@ -8,7 +8,6 @@ import VisualizerIcon from "../assets/icons/visualizer.svg?react";
 import type { Track } from "../lib/api";
 import { isMusic } from "../lib/origin";
 import { useLiked } from "../lib/queries";
-import { isSpoken } from "../lib/shows";
 import { useCoverWash } from "../lib/useCoverColor";
 import { useNowTrack } from "../lib/useNowTrack";
 import { canWatch, useVideo } from "../lib/video";
@@ -20,19 +19,23 @@ import { CoverField } from "./CoverField";
 import { LyricsPanel } from "./Lyrics";
 import { PlayPause, Progress, Transport } from "./PlayerBar";
 import { AutoplaySwitch, QueueActions, QueueList, QueueTabs } from "./QueueList";
-import { SpokenPanel } from "./Spoken";
+import { SpokenPanel, useSpokenTabs, type SpokenTab } from "./Spoken";
 import { LikeButton } from "./TrackList";
 import { TrackMenu } from "./TrackMenu";
 import { IconButton, tabItem } from "./ui";
 import { AudioOnly, Watch } from "./Video";
 import { Visualizer } from "./Visualizer";
 
+/** The cover, and beside it what the tabs show; the tabs stand over the second column. */
+const columns =
+  "mx-auto grid w-full max-w-[1560px] grid-cols-[minmax(0,5fr)_minmax(0,7fr)] gap-x-[clamp(32px,6vw,84px)] px-[clamp(28px,7vw,108px)]";
+
 const close = () => useUi.setState({ nowPlaying: false });
 
 function choose(tab: string, track: Track) {
   if (tab === "video") return useVideo.setState({ on: true, askedFor: track.videoId });
   useVideo.setState({ on: false });
-  useUi.setState({ nowTab: tab as "lyrics" | "queue" });
+  useUi.setState({ nowTab: tab as "lyrics" | "queue" | SpokenTab });
 }
 
 function Names({ track, large }: { track: Track; large?: boolean }) {
@@ -84,10 +87,10 @@ export function NowPlaying() {
     return () => window.removeEventListener("keydown", onKey);
   }, [karaoke]);
 
-  const spoken = !!track && isSpoken(track.videoId);
+  const spoken = useSpokenTabs(track?.videoId);
   const music = !!track && isMusic(track.videoId);
   const tabs = [
-    ...(music ? [["lyrics", t("lyrics.title")] as const] : spoken ? [["lyrics", t("shows.content")] as const] : []),
+    ...(music ? [["lyrics", t("lyrics.title")] as const] : spoken.map((name) => [name, t(`shows.${name}`)] as const)),
     ["queue", t("player.queue")] as const,
     ...(track && canWatch(track) ? [["video", t("video.title")] as const] : []),
   ];
@@ -130,18 +133,20 @@ export function NowPlaying() {
           </>
         ) : (
           <>
-            <header className="grid h-16 shrink-0 grid-cols-[1fr_auto_1fr] items-center px-6">
-              <IconButton label={t("nowPlaying.close")} onClick={close}>
+            <header className="relative flex h-16 shrink-0 items-center">
+              <IconButton label={t("nowPlaying.close")} className="absolute left-6 z-10" onClick={close}>
                 <ChevronIcon className="size-5" />
               </IconButton>
-              <Tabs.List aria-label={t("nowPlaying.tabs")} className="flex h-full gap-[30px]">
-                {tabs.map(([name, text]) => (
-                  <Tabs.Trigger key={name} value={name} className={`!h-full -outline-offset-2 ${tabItem}`}>
-                    {text}
-                  </Tabs.Trigger>
-                ))}
-              </Tabs.List>
-              <div className="flex justify-end">
+              <div className={columns}>
+                <Tabs.List aria-label={t("nowPlaying.tabs")} className="col-start-2 flex gap-[clamp(18px,2.1vw,30px)]">
+                  {tabs.map(([name, text]) => (
+                    <Tabs.Trigger key={name} value={name} className={`-outline-offset-2 ${tabItem}`}>
+                      {text}
+                    </Tabs.Trigger>
+                  ))}
+                </Tabs.List>
+              </div>
+              <div className="absolute right-6 flex">
                 {track && (
                   <IconButton label={t("visualizer.title")} onClick={() => setVisualizer(true)}>
                     <VisualizerIcon className="size-[18px]" />
@@ -172,7 +177,7 @@ export function NowPlaying() {
                 </div>
               </Tabs.Content>
             ) : (
-              <div className="mx-auto grid min-h-0 w-full max-w-[1560px] flex-1 grid-cols-[minmax(0,5fr)_minmax(0,7fr)] gap-[clamp(32px,6vw,84px)] px-[clamp(28px,7vw,108px)] pb-9">
+              <div className={`min-h-0 flex-1 pb-9 ${columns}`}>
                 <div className="flex min-h-0 flex-col justify-center gap-4">
                   <div className="w-full max-w-[max(150px,calc(100vh-400px))] self-start [@media(max-height:499px)]:hidden shadow-[0_24px_60px_rgba(0,0,0,.35)]">{cover}</div>
                   <div className="flex items-center gap-1">
@@ -197,8 +202,8 @@ export function NowPlaying() {
                       </div>
                       <AutoplaySwitch />
                     </div>
-                  ) : spoken ? (
-                    <SpokenPanel key={track.videoId} track={track} />
+                  ) : track && spoken.length > 0 ? (
+                    <SpokenPanel key={track.videoId} track={track} tab={tab as SpokenTab} />
                   ) : (
                     track && music && <LyricsPanel key={track.videoId} track={track} onKaraoke={setKaraoke} />
                   )}

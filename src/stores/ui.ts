@@ -25,8 +25,8 @@ export const useUi = create(() => ({
   palette: false,
   /** The Jam dialog. */
   jam: false,
-  /** What Now Playing shows beside the cover. */
-  nowTab: "lyrics" as "lyrics" | "queue" | "video",
+  /** What Now Playing shows beside the cover. "lyrics" is also the first tab of what is spoken. */
+  nowTab: "lyrics" as "lyrics" | "queue" | "video" | "chapters" | "transcript" | "notes",
   /** The Track whose menu is open at the pointer. */
   trackMenu: null as { track: Track; x: number; y: number } | null,
   mini: null as MiniSize | null,

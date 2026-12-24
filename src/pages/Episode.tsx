@@ -90,7 +90,7 @@ function Page({ part }: { part: PartDetails }) {
             </div>
           )}
           {tab === "transcript" ? (
-            <div className="-mx-3 max-h-[70vh] overflow-y-auto">
+            <div className="-mx-3 flex max-h-[70vh] flex-col">
               <TranscriptLines id={id} details={part} live={live} seek={seek} />
             </div>
           ) : (

@@ -1,6 +1,6 @@
 /** Parts shared by podcasts and audiobooks: rows, notes, and what Now Playing shows. */
 import { useQuery } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
 import CheckIcon from "../assets/icons/check.svg?react";
@@ -9,7 +9,7 @@ import type { Track } from "../lib/api";
 import { needsNetwork, useDownloads } from "../lib/downloads";
 import { originOf } from "../lib/origin";
 import { currentTrack } from "../lib/queue";
-import { setHeard, showsApi, useHeard, type NotePiece, type Part, type PartDetails, type Transcript } from "../lib/shows";
+import { isSpoken, setHeard, showsApi, useHeard, type NotePiece, type Part, type PartDetails, type Transcript } from "../lib/shows";
 import { SPEEDS, speedOf } from "../lib/speed";
 import { usePlayer, useProgress } from "../player/store";
 import { updateSettings, useSettings } from "../stores/settings";
@@ -134,7 +134,26 @@ export function Notes({ lines, seek }: { lines: NotePiece[][]; seek?: (sec: numb
   );
 }
 
-const TABS = ["chapters", "transcript", "notes"] as const;
+const PARTS = ["chapters", "transcript", "notes"] as const;
+export type SpokenTab = (typeof PARTS)[number];
+
+const useDetails = (id: string, enabled = true) =>
+  useQuery({
+    queryKey: ["shows", "details", id],
+    queryFn: () => showsApi.details(id),
+    enabled,
+    staleTime: Infinity,
+    retry: false,
+  }).data;
+
+/** What there is to show of a part, for the tabs of Now Playing; none for what is not spoken. */
+export function useSpokenTabs(id: string | undefined): SpokenTab[] {
+  const spoken = !!id && isSpoken(id);
+  const data = useDetails(id ?? "", spoken);
+  if (!spoken) return [];
+  const has = { chapters: !!data?.chapters.length, transcript: mayHaveTranscript(data ?? { transcript: [] }, id), notes: true };
+  return PARTS.filter((name) => has[name]);
+}
 
 /** Moves with what is heard; the line being heard is kept in view. */
 export function Timed({
@@ -187,7 +206,7 @@ export function Timed({
 export const mayHaveTranscript = (part: Pick<PartDetails, "transcript">, id: string) =>
   part.transcript.length > 0 || originOf(id) === "podcast";
 
-/** What is said, from the feed or else from YouTube; looked for only once this is shown. */
+/** What is said, from the feed or else from YouTube; looked for only once this is shown. Fills a column of limited height, and scrolls in it. */
 export function TranscriptLines({
   id,
   details,
@@ -212,16 +231,19 @@ export function TranscriptLines({
   if (transcript.length)
     return (
       <>
+        {/* Outside the list, which moves with what is heard and would carry it off. */}
         {captionsOf && (
           <button
             type="button"
-            className="mb-2 px-3 text-[12px] text-fg-secondary hover:text-fg-primary hover:underline"
+            className="mb-2 shrink-0 self-start px-3 text-[12px] text-fg-secondary hover:text-fg-primary hover:underline"
             onClick={() => void showsApi.openLink(`https://www.youtube.com/watch?v=${captionsOf}`)}
           >
             {t("shows.fromYouTube")}
           </button>
         )}
-        <Timed live={live} seek={seek} lines={transcript.map((s) => ({ startSec: s.startSec, head: s.speaker, text: s.text }))} />
+        <div data-scroll className="min-h-0 flex-1 overflow-y-auto">
+          <Timed live={live} seek={seek} lines={transcript.map((s) => ({ startSec: s.startSec, head: s.speaker, text: s.text }))} />
+        </div>
       </>
     );
   return (
@@ -296,53 +318,34 @@ function Controls() {
 }
 
 /** Beside the cover, where a song has its lyrics. */
-export function SpokenPanel({ track }: { track: Track }) {
+export function SpokenPanel({ track, tab }: { track: Track; tab: SpokenTab }) {
   const { t } = useTranslation();
-  const [chosen, setChosen] = useState<(typeof TABS)[number]>();
-  const { data } = useQuery({
-    queryKey: ["shows", "details", track.videoId],
-    queryFn: () => showsApi.details(track.videoId),
-    staleTime: Infinity,
-    retry: false,
-  });
-  const has = { chapters: !!data?.chapters.length, transcript: !!data && mayHaveTranscript(data, track.videoId), notes: true };
-  const tab = chosen ?? TABS.find((name) => has[name])!;
+  const data = useDetails(track.videoId);
   const seek = (sec: number) => usePlayer.getState().seek(sec);
   return (
-    <section aria-label={t("shows.notes")} className="flex min-h-0 w-full flex-1 flex-col">
-      <div className="mb-4 flex flex-wrap gap-2">
-        {TABS.filter((name) => has[name]).map((name) => (
-          <button
-            key={name}
-            type="button"
-            aria-pressed={tab === name}
-            className={chip}
-            onClick={() => setChosen(name)}
-          >
-            {t(`shows.${name}`)}
-          </button>
-        ))}
-      </div>
-      <div data-scroll className="min-h-0 flex-1 overflow-y-auto">
-        {data && tab === "chapters" && (
-          <Timed seek={seek} lines={data.chapters.map((c) => ({ startSec: c.startSec, text: c.title }))} />
-        )}
-        {data && tab === "transcript" && (
-          <TranscriptLines id={track.videoId} details={data} seek={seek} />
-        )}
-        {data && tab === "notes" && (
-          <>
-            {data.people.length > 0 && (
-              <p className="mb-3 text-[13px] text-fg-secondary">
-                {t("shows.people", { names: data.people.join(", ") })}
-              </p>
-            )}
-            {data.notes.length ? (
-              <Notes lines={data.notes} seek={seek} />
+    <section aria-label={t("shows.content")} className="flex min-h-0 w-full flex-1 flex-col pt-3">
+      {/* The rows reach out a little, so that their words stand under the tabs. */}
+      <div className="-mx-3 flex min-h-0 flex-1 flex-col">
+        {data && tab === "transcript" && <TranscriptLines id={track.videoId} details={data} seek={seek} />}
+        {data && tab !== "transcript" && (
+          <div key={tab} data-scroll className="min-h-0 flex-1 overflow-y-auto">
+            {tab === "chapters" ? (
+              <Timed seek={seek} lines={data.chapters.map((c) => ({ startSec: c.startSec, text: c.title }))} />
             ) : (
-              <p className="text-fg-secondary">{t("shows.noNotes")}</p>
+              <div className="px-3">
+                {data.people.length > 0 && (
+                  <p className="mb-3 text-[13px] text-fg-secondary">
+                    {t("shows.people", { names: data.people.join(", ") })}
+                  </p>
+                )}
+                {data.notes.length ? (
+                  <Notes lines={data.notes} seek={seek} />
+                ) : (
+                  <p className="text-fg-secondary">{t("shows.noNotes")}</p>
+                )}
+              </div>
             )}
-          </>
+          </div>
         )}
       </div>
       <Controls />
