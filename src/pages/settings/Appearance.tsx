@@ -108,7 +108,7 @@ export function Appearance() {
             label={t("settings.glowMotion")}
             value={s.glowMotion}
             disabled={s.glow === "off"}
-            options={pick(["clouds", "still"] as const, (x) => t(`glowMotion.${x}`))}
+            options={pick(["clouds", "lava", "still"] as const, (x) => t(`glowMotion.${x}`))}
             onChange={(glowMotion) => save({ glowMotion })}
           />
         </Row>

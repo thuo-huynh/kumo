@@ -11,6 +11,7 @@ import { colourless, contrast, lively } from "./lib/color";
 import { calm, vivid } from "./lib/coverField";
 import { Drift } from "./lib/drift";
 import { blobsAt } from "./lib/glow";
+import { pour } from "./lib/lava";
 import i18n from "./lib/i18n";
 import { playNow } from "./lib/queue";
 import { secondaryText } from "./lib/theme";
@@ -134,6 +135,38 @@ describe("the glow behind the window", () => {
     fireEvent.click(within(screen.getByRole("radiogroup", { name: "Background glow" })).getByRole("radio", { name: "Off" }));
     expect(glow()).toBeNull();
     expect(choice.getByRole("radio", { name: "Soft clouds" })).toBeDisabled();
+  });
+
+  it("changes to lava drops at once, without touching the music", async () => {
+    open("/settings/appearance");
+    const choice = within(await screen.findByRole("radiogroup", { name: "Background glow motion" }));
+    expect(choice.getAllByRole("radio").map((x) => x.textContent)).toEqual(["Soft clouds", "Lava drops", "Still"]);
+    fireEvent.click(choice.getByRole("radio", { name: "Lava drops" }));
+    expect(glow()).toHaveAttribute("data-style", "lava");
+    expect(glow()).toHaveAttribute("data-moving", "true");
+    expect(glow()!.querySelectorAll("canvas")).toHaveLength(1);
+    expect(glow()!.children).toHaveLength(1);
+    expect(usePlayer.getState().status).toBe("playing");
+    await vi.waitFor(() => expect(invoke.mock.calls.at(-1)).toMatchObject(["settings_set", { settings: { glowMotion: "lava" } }]));
+    act(() => usePlayer.setState({ status: "paused" }));
+    expect(glow()).toHaveAttribute("data-moving", "false");
+  });
+
+  it("joins drops that come near, and is nowhere stronger than the glow chosen", () => {
+    const drop = (x: number, second = false) => ({ x, y: 50, size: 1, swell: 1, second });
+    const poured = (blobs: ReturnType<typeof drop>[]) => {
+      const out = new Uint8ClampedArray(100 * 100 * 4);
+      pour(out, 100, 100, blobs, { colors: [[200, 0, 0], [0, 0, 200]], share: 0.5 });
+      return (x: number) => [...out.slice((50 * 100 + x) * 4, (50 * 100 + x) * 4 + 4)];
+    };
+    const near = poured([drop(35), drop(65, true)]);
+    const apart = poured([drop(10), drop(90, true)]);
+    expect(near(50)[3]).toBeGreaterThan(100);
+    expect(apart(50)[3]).toBeLessThan(50);
+    // Half of each colour where they meet.
+    expect(near(50).slice(0, 3)).toEqual([100, 0, 100]);
+    const heap = poured(Array.from({ length: 7 }, () => drop(50)));
+    for (let x = 0; x < 100; x++) expect(heap(x)[3]).toBeLessThanOrEqual(128);
   });
 
   it("is soft clouds for Settings from before there was a choice", async () => {
