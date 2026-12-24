@@ -2,7 +2,7 @@
 
 Kumo tái sử dụng các thành phần thiết kế và fixtures kiểm thử từ dự án ShadeTube (https://github.com/shadesofdeath/ShadeTube), giấy phép BSD-4-Clause:
 
-- `assets/tokens/*.json`, `assets/themes/*.json`, `assets/icons/**`, `assets/fonts/**`, `assets/placeholders/**` (khi được thêm vào repo)
+- `assets/tokens/*.json`, `assets/themes/*.json`, `assets/icons/**`, `assets/fonts/**`, `assets/placeholders/**`
 - fixtures kiểm thử trong `src-tauri/tests/fixtures/` (chép từ `tests/` của ShadeTube)
 - cách đọc file dữ liệu tài khoản của Spotify (`src-tauri/src/spotify.rs`, viết lại bằng Rust theo `SpotifyExport.cpp` của ShadeTube)
 - cách đăng nhập và đọc thư viện Spotify (`src-tauri/src/spotify/`, viết lại bằng Rust theo `src/spotify` của ShadeTube 0.17)
@@ -12,7 +12,7 @@ This product includes software developed by shadesofdeath.
 
 Giấy phép đầy đủ: [LICENSES/ShadeTube-BSD-4-Clause.txt](LICENSES/ShadeTube-BSD-4-Clause.txt).
 
-Fonts Bricolage Grotesque và JetBrains Mono: SIL Open Font License 1.1 (xem `assets/fonts/OFL.txt` khi được thêm vào).
+Fonts Bricolage Grotesque và JetBrains Mono: SIL Open Font License 1.1 (xem `assets/fonts/OFL.txt`, trong bản cài là `LICENSES/Fonts-OFL-1.1.txt`).
 
 Engine audio native (ADR-0006):
 
