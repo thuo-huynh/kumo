@@ -269,3 +269,19 @@ describe("Changing the audio of a Track", () => {
     expect(called("catalog_track")).toEqual([{ videoId: "z" }]);
   });
 });
+
+describe("the keyboard's place", () => {
+  it("comes back to where it was when a dialog closes, and a dialog asking for text starts in it", async () => {
+    open("/blend");
+    const opener = await screen.findByRole("button", { name: "Save my taste file" });
+    act(() => opener.focus());
+    fireEvent.click(opener);
+    expect(await screen.findByRole("textbox", { name: "The name your friend sees" })).toHaveFocus();
+    fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+    await vi.waitFor(() => expect(opener).toHaveFocus());
+    act(() => useUi.setState({ palette: true }));
+    expect(await screen.findByRole("combobox", { name: "Command palette" })).toHaveFocus();
+    act(() => useUi.setState({ palette: false }));
+    await vi.waitFor(() => expect(opener).toHaveFocus());
+  });
+});

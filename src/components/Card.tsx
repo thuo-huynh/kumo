@@ -75,7 +75,7 @@ function Lifted({ url, round, children }: { url?: string | null; round: boolean;
           style={{ "--light": color ? `color-mix(in srgb, ${color} 55%, transparent)` : "transparent" } as CSSProperties}
         />
       </span>
-      <span className="relative block [&>*]:block">{children}</span>
+      <span className="relative block [&>img]:block">{children}</span>
       <span aria-hidden className={`border border-hairline-strong ${shape} ${fade} ${onHover}`} />
     </span>
   );

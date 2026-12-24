@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import CloseIcon from "../assets/icons/close.svg?react";
 import PlayIcon from "../assets/icons/play.svg?react";
+import { returnFocus } from "../lib/focus";
 import { api, type Track } from "../lib/api";
 import { lrcTime, parseTime } from "../lib/lyrics";
 import { useFail } from "../lib/useFail";
@@ -278,7 +279,7 @@ export function PublishDialog({ track, open, onClose }: { track: Track; open: bo
     <AlertDialog.Root open={open} onOpenChange={(o) => !o && !sending && onClose()}>
       <AlertDialog.Portal>
         <AlertDialog.Overlay className={dialogOverlay} />
-        <AlertDialog.Content className={dialogContent}>
+        <AlertDialog.Content className={dialogContent} onCloseAutoFocus={returnFocus}>
           <AlertDialog.Title className={dialogTitle}>{t("timing.publish")}</AlertDialog.Title>
           <AlertDialog.Description className="mt-2 text-fg-secondary">
             {t("timing.confirm", { title: track.title })}

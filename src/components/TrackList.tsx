@@ -241,7 +241,7 @@ export function TrackList({
                     )}
                   </div>
                 )}
-                {from && <div className="track-from truncate font-mono text-[12px] text-fg-secondary">{from[index]}</div>}
+                {from && <div className="track-from truncate first-letter:uppercase font-mono text-[12px] text-fg-secondary">{from[index]}</div>}
                 {/* Clicks on row controls must not also start playback. */}
                 <div className="flex items-center justify-end" onClick={(e) => e.stopPropagation()}>
                   {onMove && (

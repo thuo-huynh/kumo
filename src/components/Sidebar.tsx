@@ -44,10 +44,14 @@ const MORE: Place[] = [
   ["/stations", "stations.title", StationIcon],
   ["/stats", "stats.title", StatsIcon],
 ];
+/** Pages that are reached from another one, and light its place up. */
+const PARENTS: Record<string, string> = { "/home": "/", "/history": "/stats", "/blend": "/stats" };
+const placeOf = (pathname: string) => PARENTS[pathname] ?? pathname;
 const SETTINGS: Place = ["/settings", "nav.settings", SettingsIcon];
 
 function PlaceLink({ place: [to, name, Icon], rail }: { place: Place; rail: boolean }) {
   const { t } = useTranslation();
+  const parent = PARENTS[useLocation().pathname] === to;
   const link = (
     <NavLink
       to={to}
@@ -55,7 +59,7 @@ function PlaceLink({ place: [to, name, Icon], rail }: { place: Place; rail: bool
       aria-label={t(name)}
       className={({ isActive }) =>
         `flex h-9 shrink-0 items-center gap-4 rounded-full text-[14px] font-semibold ${rail ? "justify-center" : "px-4"} ${
-          isActive ? "bg-overlay-selected [&>svg]:text-accent" : "text-fg-secondary hover:bg-overlay-hover hover:text-fg-primary"
+          isActive || parent ? "bg-overlay-selected [&>svg]:text-accent" : "text-fg-secondary hover:bg-overlay-hover hover:text-fg-primary"
         }`
       }
     >
@@ -103,7 +107,7 @@ const MORE_KEY = "kumo-sidebar-more";
 function useMore() {
   const { pathname } = useLocation();
   const [open, setOpen] = useState(() => localStorage.getItem(MORE_KEY) === "1");
-  const inside = MORE.some(([to]) => pathname === to || pathname.startsWith(`${to}/`));
+  const inside = MORE.some(([to]) => placeOf(pathname) === to || pathname.startsWith(`${to}/`));
   useEffect(() => {
     if (inside) setOpen(true);
   }, [inside]);

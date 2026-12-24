@@ -7,6 +7,7 @@ import PlusIcon from "../assets/icons/plus.svg?react";
 import ShareIcon from "../assets/icons/share.svg?react";
 import UsersIcon from "../assets/icons/users.svg?react";
 import { CardBody, cardGrid } from "../components/Card";
+import { Wash } from "../components/CollectionHeader";
 import { PlayButtons, TrackList } from "../components/TrackList";
 import { caps, IconButton, input, Modal, PageTitle, panel, primaryButton, secondaryButton, SectionTitle } from "../components/ui";
 import { toApiError } from "../lib/api";
@@ -108,6 +109,7 @@ function Result({ blend, files, onShare }: { blend: Made; files: ReturnType<type
   const from = { both: t("blendPage.both"), first: a, second: b };
   return (
     <>
+      <Wash url={blend.tracks[0]?.thumbnailUrl} height={460} />
       <header className="flex flex-wrap items-center gap-x-8 gap-y-5">
         <div aria-hidden className="flex">
           {blend.names.map((person, i) => (

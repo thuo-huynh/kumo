@@ -4,6 +4,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { useTranslation } from "react-i18next";
 import CloseIcon from "../assets/icons/close.svg?react";
+import { focusBack } from "../lib/focus";
 import { api } from "../lib/api";
 import { createAurora } from "../lib/aurora";
 import { useHidden, useReducedMotion } from "../lib/motion";
@@ -77,9 +78,8 @@ export function Visualizer({ onClose }: { onClose: () => void }) {
   useFullscreen();
 
   useEffect(() => {
-    const before = document.activeElement as HTMLElement | null;
     panel.current?.focus();
-    return () => before?.focus();
+    return () => void focusBack();
   }, []);
 
   useEffect(() => {
