@@ -106,17 +106,27 @@ export async function loadSettings() {
   dark()?.addEventListener("change", repaint);
 }
 
+/** The global hotkeys another program holds; the others work. */
+export const useHotkeysTaken = create(() => ({ keys: [] as string[] }));
+
+export async function checkHotkeys() {
+  const keys = await api.hotkeysTaken().catch(() => null);
+  useHotkeysTaken.setState({ keys: keys ?? [] });
+}
+
 export async function updateSettings(change: Partial<Settings>) {
   const settings = { ...useSettings.getState(), ...change };
   settings.windowColor = activeTheme(settings).keys.background;
   apply(settings);
   try {
     await api.saveSettings(settings);
+    if ("globalHotkeys" in change) await checkHotkeys();
   } catch (error) {
     const { code, message } = toApiError(error);
     if (code !== "hotkey_taken") throw error;
     // Everything else was saved; the hotkeys were turned off again.
     apply({ ...useSettings.getState(), globalHotkeys: false });
+    useHotkeysTaken.setState({ keys: [] });
     toast(i18n.t("error.hotkey_taken", { keys: message }), "error");
   }
 }

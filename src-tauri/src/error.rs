@@ -9,7 +9,7 @@ pub enum Code {
     Db,
     Stream,
     InvalidInput,
-    /// The message lists the global hotkeys that could not be registered.
+    /// No global hotkey could be registered; the message lists them.
     HotkeyTaken,
     /// The service ended the session: only signing in again helps.
     SignedOut,

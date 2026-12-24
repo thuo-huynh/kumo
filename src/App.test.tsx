@@ -368,6 +368,23 @@ describe("Settings", () => {
     fireEvent.click(toggle);
     await vi.waitFor(() => expect(useUi.getState().toasts.at(-1)?.text).toContain("Ctrl+Alt+Space"));
     expect(toggle).not.toBeChecked();
+    // Trying again does not pile up the same notice.
+    fireEvent.click(toggle);
+    await vi.waitFor(() => expect(called("settings_set")).toHaveLength(2));
+    await vi.waitFor(() => expect(toggle).not.toBeChecked());
+    expect(useUi.getState().toasts).toHaveLength(1);
+  });
+
+  it("keeps global hotkeys on and names the one another program holds", async () => {
+    replies.hotkeys_taken = () => (useSettings.getState().globalHotkeys ? ["Ctrl+Alt+Space"] : []);
+    open("/settings/keys");
+    const toggle = await screen.findByRole("switch", { name: /Global hotkeys/ });
+    expect(screen.queryByText(/Another program is using/)).toBeNull();
+    fireEvent.click(toggle);
+    expect(await screen.findByText(/Another program is using Ctrl\+Alt\+Space/)).toBeInTheDocument();
+    expect(toggle).toBeChecked();
+    fireEvent.click(toggle);
+    await vi.waitFor(() => expect(screen.queryByText(/Another program is using/)).toBeNull());
   });
 
   it("derives the Accent from the cover and returns to the Theme's", async () => {
