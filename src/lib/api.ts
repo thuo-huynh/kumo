@@ -1,7 +1,7 @@
 /** The only door to the Rust side. Components never call `invoke` themselves. */
 import { convertFileSrc, invoke, isTauri } from "@tauri-apps/api/core";
 import type { HomeLayout } from "./home";
-import type { Corners, Glow, OwnTheme } from "./theme";
+import type { Corners, Glow, GlowMotion, OwnTheme } from "./theme";
 
 export interface Track {
   videoId: string;
@@ -183,6 +183,7 @@ export interface Settings {
   /** The Themes the user made. */
   themes: OwnTheme[];
   glow: Glow;
+  glowMotion: GlowMotion;
   corners: Corners;
   /** Empty is Kumo's own. */
   font: string;
@@ -289,6 +290,7 @@ export const DEFAULT_SETTINGS: Settings = {
   lightTheme: "",
   themes: [],
   glow: "medium",
+  glowMotion: "clouds",
   corners: "slight",
   font: "",
   seekStyle: "wave",

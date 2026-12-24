@@ -19,6 +19,8 @@ export interface OwnTheme extends Theme {
 }
 
 export type Glow = "off" | "soft" | "medium" | "strong";
+/** How the glows move while something plays. */
+export type GlowMotion = "clouds" | "lava" | "still";
 export type Corners = "square" | "slight" | "medium" | "round";
 
 export const FONTS = ["", "system-ui", "Segoe UI", "Arial", "Georgia", "Consolas"];
@@ -28,6 +30,10 @@ const GLOW: Record<Theme["base"], Record<Glow, number>> = {
   light: { off: 0, soft: 0.28, medium: 0.5, strong: 0.8 },
 };
 const SECOND = 0.8;
+
+/** How much of a glow colour the background takes, 0 to 1. */
+export const glowShare = (base: Theme["base"], glow: Glow) => GLOW[base][glow];
+
 /** Where soft blobs lie over each other they are a little stronger than one alone. */
 const OVERLAP = 1.08;
 
@@ -156,6 +162,8 @@ export function themeVariables(theme: Pick<Theme, "base" | "keys">, glow: Glow =
     "--k-skeleton-shine": mix(text, 14),
     "--k-glow-1": mix(glow1, share),
     "--k-glow-2": mix(glow2, Math.round(share * SECOND)),
+    "--k-blob-1": mix(glow1, share),
+    "--k-blob-2": mix(glow2, share),
     ...accentVariables(accent, onAccent),
     "--k-accent-line": lineAccent(accent, theme, glow),
   };

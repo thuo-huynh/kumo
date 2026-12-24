@@ -46,6 +46,8 @@
   --k-chrome-close-hover-fg: #FFFFFF;
   --k-glow-1: color-mix(in srgb, #A9CC1E 33%, transparent);
   --k-glow-2: color-mix(in srgb, #3E6B2A 26%, transparent);
+  --k-blob-1: color-mix(in srgb, #A9CC1E 33%, transparent);
+  --k-blob-2: color-mix(in srgb, #3E6B2A 33%, transparent);
   --k-font-display: "Bricolage Grotesque", system-ui, sans-serif;
   --k-font-ui: "Bricolage Grotesque", system-ui, sans-serif;
   --k-font-mono: "JetBrains Mono", system-ui, sans-serif;
@@ -357,5 +359,7 @@
   --k-chrome-close-hover-fg: #FFFFFF;
   --k-glow-1: color-mix(in srgb, #CDE25A 50%, transparent);
   --k-glow-2: color-mix(in srgb, #F2C08A 40%, transparent);
+  --k-blob-1: color-mix(in srgb, #CDE25A 50%, transparent);
+  --k-blob-2: color-mix(in srgb, #F2C08A 50%, transparent);
   color-scheme: light;
 }

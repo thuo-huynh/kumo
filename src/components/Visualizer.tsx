@@ -1,10 +1,11 @@
 /** The full-screen visualizer. It asks the engine for a spectrum only while it can be seen. */
 import { isTauri } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import CloseIcon from "../assets/icons/close.svg?react";
 import { api } from "../lib/api";
+import { useHidden, useReducedMotion } from "../lib/motion";
 import { useNowTrack } from "../lib/useNowTrack";
 import { draw, STYLES, type VisualizerStyle } from "../lib/visualizer";
 import { useCast } from "../player/cast";
@@ -15,29 +16,6 @@ import { useSettings } from "../stores/settings";
 import { Cover } from "./Cover";
 import { Transport } from "./PlayerBar";
 import { IconButton, Segmented } from "./ui";
-
-const calm = () => window.matchMedia("(prefers-reduced-motion: reduce)");
-
-function useReducedMotion() {
-  return useSyncExternalStore(
-    (changed) => {
-      const query = calm();
-      query.addEventListener("change", changed);
-      return () => query.removeEventListener("change", changed);
-    },
-    () => calm().matches,
-  );
-}
-
-function useHidden() {
-  return useSyncExternalStore(
-    (changed) => {
-      document.addEventListener("visibilitychange", changed);
-      return () => document.removeEventListener("visibilitychange", changed);
-    },
-    () => document.hidden,
-  );
-}
 
 /** Fills the screen while open, and puts the window back as it was. */
 function useFullscreen() {

@@ -4,7 +4,7 @@ import i18n from "./i18n";
 const vi = {
   settings: {
     tabs: "Các phần của Cài đặt", sound: "Âm thanh", devices: "Thiết bị", accounts: "Tài khoản", keys: "Phím tắt",
-    mode: "Sáng hay tối", own: "Tự chọn", glow: "Ánh màu nền", corners: "Bo góc", font: "Phông chữ", seekStyle: "Thanh thời gian", volumeStyle: "Kiểu âm lượng",
+    mode: "Sáng hay tối", own: "Tự chọn", glow: "Ánh màu nền", glowMotion: "Chuyển động của ánh màu nền", corners: "Bo góc", font: "Phông chữ", seekStyle: "Thanh thời gian", volumeStyle: "Kiểu âm lượng",
     wave: "Sóng chạy", still: "Sóng đứng yên", line: "Đường thẳng", knob: "Núm tròn", bar: "Thanh thẳng",
     edgeLight: "Viền sáng chạy quanh cửa sổ khi phát nhạc", themeFile: "File theme",
     changing: "Chuyển bài", queue: "Hàng đợi", lyrics: "Lời bài hát", output: "Đầu ra", headphones: "Tai nghe",
@@ -65,6 +65,7 @@ const vi = {
   welcomePage: { title: "Nhạc của bạn, trời của bạn", body: "Nghe được ngay, không cần tài khoản", local: "Thư viện và lịch sử nghe nằm trên máy của bạn.", bring: "Mang thư viện cũ sang", start: "Bắt đầu nghe" },
   palettePage: { songs: "Bài hát", goTo: "Đi tới", commands: "Lệnh", themes: "Theme", theme: "Đổi sang theme {{name}}", privateOn: "Bật Private session", privateOff: "Tắt Private session", keys: "↑↓ chọn   ↵ mở   Ctrl ↵ thêm vào Queue" },
   phonePage: { there: "Phát trên máy tính", here: "Phát trên điện thoại này" },
+  glowMotion: { clouds: "Mây mềm", lava: "Giọt lava", still: "Đứng yên" },
   glow: { off: "Tắt", soft: "Nhẹ", medium: "Vừa", strong: "Đậm" },
   corners: { square: "Vuông", slight: "Nhẹ", medium: "Vừa", round: "Tròn" },
   loudness: { off: "Tắt", quiet: "Nhỏ", normal: "Vừa", loud: "To", veryLoud: "Rất to" },
@@ -82,7 +83,7 @@ const vi = {
 const en: typeof vi = {
   settings: {
     tabs: "Parts of Settings", sound: "Sound", devices: "Devices", accounts: "Accounts", keys: "Shortcuts",
-    mode: "Light or dark", own: "Your own", glow: "Background glow", corners: "Corners", font: "Font", seekStyle: "Seek bar", volumeStyle: "Volume control",
+    mode: "Light or dark", own: "Your own", glow: "Background glow", glowMotion: "Background glow motion", corners: "Corners", font: "Font", seekStyle: "Seek bar", volumeStyle: "Volume control",
     wave: "Moving wave", still: "Still wave", line: "Straight line", knob: "Knob", bar: "Straight bar",
     edgeLight: "A light around the window's edge while playing", themeFile: "Theme file",
     changing: "Between Tracks", queue: "Queue", lyrics: "Lyrics", output: "Output", headphones: "Headphones",
@@ -143,6 +144,7 @@ const en: typeof vi = {
   welcomePage: { title: "Your music, your sky", body: "Listen right away, without an account", local: "Your Library and listening history stay on your computer.", bring: "Bring your old library", start: "Start listening" },
   palettePage: { songs: "Songs", goTo: "Go to", commands: "Commands", themes: "Themes", theme: "Change to the theme {{name}}", privateOn: "Start a Private session", privateOff: "End the Private session", keys: "↑↓ choose   ↵ open   Ctrl ↵ add to the Queue" },
   phonePage: { there: "Playing on the computer", here: "Playing on this phone" },
+  glowMotion: { clouds: "Soft clouds", lava: "Lava drops", still: "Still" },
   glow: { off: "Off", soft: "Soft", medium: "Medium", strong: "Strong" },
   corners: { square: "Square", slight: "Slight", medium: "Medium", round: "Round" },
   loudness: { off: "Off", quiet: "Quiet", normal: "Normal", loud: "Loud", veryLoud: "Very loud" },

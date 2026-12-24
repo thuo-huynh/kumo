@@ -177,7 +177,7 @@ Một bộ màu có tên cho cả giao diện, thuộc loại tối hoặc sáng
 _Avoid_: Chế độ tối, skin, palette
 
 **Glow** (Ánh màu nền):
-Hai mảng màu mờ của Theme pha vào nền; người dùng chỉnh được độ đậm hoặc tắt.
+Hai màu ánh của Theme pha vào nền thành những mảng mờ, trôi chậm quanh cửa sổ khi đang phát; người dùng chỉnh được độ đậm, chọn kiểu chuyển động (Mây mềm, Giọt lava, Đứng yên) hoặc tắt.
 _Avoid_: Edge light (viền sáng quanh cửa sổ khi đang phát), blur
 
 ### Đài, podcast và sách nói

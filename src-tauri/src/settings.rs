@@ -45,6 +45,16 @@ pub enum Glow {
     Strong,
 }
 
+/// How the glows move while something plays.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum GlowMotion {
+    #[default]
+    Clouds,
+    Lava,
+    Still,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "lowercase")]
 pub enum Corners {
@@ -121,6 +131,7 @@ pub struct Settings {
     /// The Themes the user made; the frontend validates them.
     pub themes: Vec<Value>,
     pub glow: Glow,
+    pub glow_motion: GlowMotion,
     pub corners: Corners,
     /// Empty is Kumo's own font.
     pub font: String,
@@ -271,9 +282,12 @@ mod tests {
         assert!(!path.with_extension("json.tmp").exists());
         std::fs::write(&path, "{ nope").unwrap();
         assert_eq!(repo.get(), Settings::default());
-        std::fs::write(&path, r#"{"language":"fr","theme":"light","gone":1}"#).unwrap();
+        std::fs::write(&path, r#"{"language":"fr","theme":"light","glow":"strong","gone":1}"#).unwrap();
+        // A file from before the glows moved gets the default motion.
         let kept = Settings {
             theme: Theme::Light,
+            glow: Glow::Strong,
+            glow_motion: GlowMotion::Clouds,
             ..Settings::default()
         };
         assert_eq!(repo.get(), kept);
