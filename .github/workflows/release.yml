@@ -1,0 +1,98 @@
+name: Release
+
+# Publishes a version once its number reaches main. A pull request that changes how Kumo is
+# built only tries the build: it gets no signing key and publishes nothing.
+on:
+  push:
+    branches: [main]
+  pull_request:
+    paths:
+      - .github/workflows/release.yml
+      - tools/build.ps1
+      - tools/release.ps1
+      - src-tauri/tauri.release.conf.json
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publish-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  version:
+    name: Is this a new version?
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      new: ${{ steps.compare.outputs.new }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - id: compare
+        shell: bash
+        run: bash tools/new-version.sh
+
+  test:
+    name: Test
+    needs: version
+    if: github.event_name == 'push' && needs.version.outputs.new == 'true'
+    uses: ./.github/workflows/test.yml
+
+  build:
+    name: Build (Windows)
+    needs: version
+    if: github.event_name == 'pull_request' || needs.version.outputs.new == 'true'
+    runs-on: windows-latest
+    timeout-minutes: 90
+    env:
+      # The one that test.yml checks with.
+      RUSTUP_TOOLCHAIN: 1.97.0
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - run: rustup toolchain install 1.97.0 --profile minimal --no-self-update
+      # No build cache: what people install is compiled from scratch.
+      - run: tools\build.ps1
+        shell: powershell
+      - uses: actions/upload-artifact@v7
+        with:
+          name: publish
+          path: src-tauri/target/release/publish
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    name: Sign and publish
+    needs: [version, test, build]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.version.outputs.new == 'true'
+    runs-on: windows-latest
+    timeout-minutes: 20
+    # Holds the signing key, and lets only main have it. See docs/RELEASE.md.
+    environment: release
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      # Only for the Tauri signer. No package may run its own scripts beside the key.
+      - run: npm ci --ignore-scripts
+      - uses: actions/download-artifact@v8
+        with:
+          name: publish
+          path: src-tauri/target/release/publish
+      - run: tools\release.ps1
+        shell: powershell
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
