@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useCoverWash } from "../lib/useCoverColor";
+import { useShown } from "../stores/settings";
 import { Cover } from "./Cover";
 import { caps } from "./ui";
 
@@ -19,8 +20,8 @@ function useScrolledPast() {
 }
 
 /** The cover's colour, fading down from the top of the page. */
-export function Wash({ url, height = 520 }: { url?: string | null; height?: number }) {
-  const wash = useCoverWash(url);
+export function Wash({ url, own, height = 520 }: { url?: string | null; own?: string; height?: number }) {
+  const wash = useCoverWash(url, own);
   if (!wash) return null;
   return (
     <div
@@ -64,6 +65,7 @@ export function CollectionHeader({
   title,
   cover,
   art,
+  accented,
   over,
   meta,
   about,
@@ -74,6 +76,8 @@ export function CollectionHeader({
   cover?: string;
   /** In place of the cover, at the size given. */
   art?: (size: number) => ReactNode;
+  /** The art is in the Accent, so the page takes that too. */
+  accented?: boolean;
   /** The small line over the title. */
   over?: ReactNode;
   meta?: ReactNode;
@@ -81,11 +85,12 @@ export function CollectionHeader({
   children: ReactNode;
 }) {
   const [ref, past] = useScrolledPast();
+  const accent = useShown((s) => s.accent);
   // Artists have photos, which make a page of their own; without one they look like the rest.
   const photo = kind === "artist" && !!cover;
   return (
     <>
-      {!photo && <Wash url={cover} />}
+      {!photo && <Wash url={cover} own={accented ? accent : undefined} />}
       <header ref={ref} className={`relative flex flex-col gap-7 ${photo ? "min-h-[clamp(290px,27vw,390px)] justify-end" : ""}`}>
         {photo && <Backdrop url={cover} />}
         <div className="flex items-end gap-8 max-[1199px]:gap-6">

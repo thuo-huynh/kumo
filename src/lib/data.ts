@@ -1,6 +1,7 @@
 /** The IPC for the user's own listening data; the rest of the door is in `api.ts`. */
 import type { Tone } from "./reorder";
 import { call, type Playlist, type Track } from "./api";
+import type { Blend } from "../player/jamState";
 import type { Play } from "../player/listen";
 import type { QueueState } from "./queue";
 
@@ -91,6 +92,10 @@ export const dataApi = {
   historyPage: (asked: { before: [number, string] | null; query: string; source: HistorySource | null }) =>
     call<Heard[]>("history_page", { asked }).then((page) => page ?? []),
   exportHistory: (from: number | null, to: number | null) => call<string>("stats_export", { from, to }),
+  /** Writes this side's taste for a friend to blend with. */
+  exportTaste: (name: string) => call<string>("blend_export", { name }),
+  /** Null when no file was picked. `name` is this side's on the Blend. */
+  importTaste: (name: string) => call<Blend | null>("blend_import", { name }),
   searches: () => call<string[]>("searches_list").then((found) => found ?? []),
   addSearch: (query: string) => call<void>("searches_add", { query }),
   /** Without a query, all of them. */

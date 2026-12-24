@@ -1,8 +1,10 @@
 //! Blend: a shared playlist and a taste-match score from two listeners' taste. Only a
 //! `Summary` ever leaves a computer: top Artists and Tracks with relative weights, and
-//! nothing about when or how often they were played.
+//! nothing about when or how often they were played. It goes through a Jam's room, or in a
+//! file one gives to the other. See docs/adr/0015-blend.md.
 
 use std::collections::{HashMap, HashSet};
+use std::io::Read;
 
 use serde::{Deserialize, Serialize};
 
@@ -36,6 +38,15 @@ pub struct Summary {
     pub tracks: Vec<Favourite>,
 }
 
+/// Whose taste a Track of a Blend is from, in the order of its names.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Side {
+    Both,
+    First,
+    Second,
+}
+
 /// What both people see.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Blend {
@@ -43,6 +54,54 @@ pub struct Blend {
     pub score: u8,
     pub names: [String; 2],
     pub tracks: Vec<Track>,
+    /// One for each Track; empty from a Kumo before 0.2.1.
+    #[serde(default)]
+    pub sides: Vec<Side>,
+    /// Artists both play, the most played first; empty from a Kumo before 0.2.1.
+    #[serde(default)]
+    pub shared: Vec<String>,
+}
+
+/// Marks a file as a taste summary, and how it is laid out.
+const TASTE: &str = "kumo-taste";
+const VERSION: u32 = 1;
+/// A full summary is about 30 KB.
+const MAX_FILE: u64 = 1024 * 1024;
+
+/// A summary to give to a friend, with the name they see on the Blend.
+#[derive(Debug, Serialize, Deserialize)]
+struct TasteFile {
+    format: String,
+    version: u32,
+    name: String,
+    summary: Summary,
+}
+
+pub fn to_file(name: &str, summary: Summary) -> Result<String> {
+    serde_json::to_string_pretty(&TasteFile {
+        format: TASTE.into(),
+        version: VERSION,
+        name: crate::jam::clean_name(name),
+        summary,
+    })
+    .map_err(|e| AppError::new(Code::Internal, e.to_string()))
+}
+
+/// The friend's name and taste. The file is a stranger's data, so it is cleaned like what
+/// comes through a Jam.
+pub fn from_file(source: impl Read) -> Result<(String, Summary)> {
+    let wrong = || AppError::new(Code::Parse, "This is not a taste file from Kumo");
+    let mut bytes = Vec::new();
+    source.take(MAX_FILE + 1).read_to_end(&mut bytes)?;
+    if bytes.len() as u64 > MAX_FILE {
+        return Err(wrong());
+    }
+    let file: TasteFile = serde_json::from_slice(&bytes).map_err(|_| wrong())?;
+    let summary = crate::jam::clean_summary(file.summary);
+    if file.format != TASTE || file.version != VERSION || summary.tracks.is_empty() {
+        return Err(wrong());
+    }
+    Ok((crate::jam::clean_name(&file.name), summary))
 }
 
 /// Heaviest first and then by key, so the same history gives the same summary.
@@ -132,8 +191,16 @@ pub fn blend(names: [String; 2], a: &Summary, b: &Summary) -> Blend {
     let ids = |s: &Summary| -> HashSet<String> { tracks(s).map(|t| t.0.to_string()).collect() };
     let names_of =
         |s: &Summary| -> HashSet<String> { artists(s).map(|a| a.0.to_lowercase()).collect() };
-    let both = ids(b);
-    let shared = a.tracks.iter().filter(|t| both.contains(&t.track.video_id));
+    let (ours, theirs) = (ids(a), ids(b));
+    let known = names_of(b);
+    let shared_artists = artists(a)
+        .filter(|x| known.contains(&x.0.to_lowercase()))
+        .map(|x| x.0.to_string())
+        .collect();
+    let shared = a
+        .tracks
+        .iter()
+        .filter(|t| theirs.contains(&t.track.video_id));
     let by_known = |from: &'_ Summary, other: HashSet<String>| -> Vec<Track> {
         from.tracks
             .iter()
@@ -153,10 +220,22 @@ pub fn blend(names: [String; 2], a: &Summary, b: &Summary) -> Blend {
     picked.retain(|t| seen.insert(t.video_id.clone()));
     picked.truncate(BLEND_TRACKS);
 
+    let sides = picked
+        .iter()
+        .map(
+            |t| match (ours.contains(&t.video_id), theirs.contains(&t.video_id)) {
+                (true, true) => Side::Both,
+                (true, false) => Side::First,
+                _ => Side::Second,
+            },
+        )
+        .collect();
     Blend {
         score: score.round().clamp(0.0, 100.0) as u8,
         names,
         tracks: picked,
+        sides,
+        shared: shared_artists,
     }
 }
 
@@ -227,9 +306,40 @@ mod tests {
         let made = blend(names(), &an, &bo);
         let ids: Vec<_> = made.tracks.iter().map(|t| t.video_id.as_str()).collect();
         assert_eq!(ids, ["shared", "an1", "bo1", "an2", "bo2"]);
+        use Side::{Both, First, Second};
+        assert_eq!(made.sides, [Both, First, Second, First, Second]);
+        assert_eq!(made.shared, ["Both"]);
         assert!((50..90).contains(&made.score), "{}", made.score);
         assert_eq!(blend(names(), &an, &an).score, 100);
         let stranger = side(&[("z", "Nobody")]);
         assert_eq!(blend(names(), &an, &stranger).score, 0);
+    }
+
+    #[test]
+    fn a_taste_file_goes_from_one_computer_to_the_other() {
+        let mine = side(&[("a", "X"), ("b", "Y")]);
+        let file = to_file(" Thảo ", mine.clone()).unwrap();
+        assert_eq!(
+            from_file(file.as_bytes()).unwrap(),
+            ("Thảo".to_string(), mine)
+        );
+    }
+
+    #[test]
+    fn a_file_that_is_not_a_taste_file_is_refused() {
+        let good = to_file("Bo", side(&[("a", "X")])).unwrap();
+        let too_large = " ".repeat(MAX_FILE as usize + 1);
+        for bad in [
+            "",
+            "hello",
+            "{}",
+            &good.replace(TASTE, "other"),
+            &good.replace("\"version\": 1", "\"version\": 2"),
+            // An id that no video has leaves nothing to blend.
+            &good.replace("\"a\"", "\"../a\""),
+            &too_large,
+        ] {
+            assert_eq!(from_file(bad.as_bytes()).unwrap_err().code, Code::Parse);
+        }
     }
 }

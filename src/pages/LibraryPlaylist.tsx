@@ -92,6 +92,7 @@ function Collection({
         title={name}
         cover={playlist.isLiked ? undefined : (playlist.thumbnailUrl ?? undefined)}
         art={(size) => <PlaylistArt playlist={playlist} size={size} />}
+        accented={playlist.isLiked}
         over={t(playlist.isLiked ? "kind.playlist" : "collection.yours")}
         meta={<span className={caps}>{lengthOf(tracks, t)}</span>}
       >

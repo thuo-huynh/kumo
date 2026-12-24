@@ -143,8 +143,8 @@ Chưa đo: cần Windows, bản release. Đo như phần đầu file, theme Volt
 - [ ] Kéo cửa sổ bằng thanh tiêu đề và bằng bìa của Mini player; đủ ba cỡ.
 - [ ] Đổi Windows sang nền sáng / tối khi chọn "Theo Windows": Kumo đổi theo.
 - [ ] Bốn mức âm lượng với engine Native: đổi khi đang phát, Very loud không rè.
-- [ ] Cỡ giao diện 80% và 150%: không mất nút, không cắt chữ.
-- [ ] Đi hết app chỉ bằng bàn phím.
+- [x] Cỡ giao diện 80% và 150%: không mất nút, không cắt chữ (Chromium, 51 màn hình, cửa sổ 1440×900 và 960×600).
+- [x] Đi hết app chỉ bằng bàn phím (Chromium, cùng các màn hình đó): tới được mọi nút, đóng hộp thoại thì về đúng chỗ cũ.
 
 ## Ánh màu nền chuyển động (#189)
 

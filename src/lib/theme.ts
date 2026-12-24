@@ -101,7 +101,7 @@ const WASH = 0.42;
 export function washShare(color: string, theme: Pick<Theme, "base" | "keys">, glow: Glow): number {
   const texts = [primaryText(theme, glow), secondaryText(theme, glow)];
   for (let share = WASH; share > 0; share -= 0.03) {
-    if (texts.every((text) => contrast(text, blend(color, share, theme.keys.background)) >= READABLE + 0.1)) return share;
+    if (texts.every((text) => contrast(text, blend(color, share, theme.keys.background)) >= READABLE + 0.35)) return share;
   }
   return 0;
 }

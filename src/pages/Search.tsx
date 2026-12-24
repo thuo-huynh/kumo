@@ -172,7 +172,7 @@ function Tile({ category, index }: { category: Category; index: number }) {
         backgroundImage: `linear-gradient(135deg, color-mix(in srgb, ${colour} 22%, transparent), transparent)`,
       }}
     >
-      <span aria-hidden className="font-mono text-[11px] text-fg-secondary">
+      <span aria-hidden className="font-mono text-[11px]">
         {String(index + 1).padStart(2, "0")}
       </span>
       <span className="truncate font-display text-[16px] font-bold">{category.title}</span>

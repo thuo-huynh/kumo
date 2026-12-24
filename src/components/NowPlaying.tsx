@@ -5,6 +5,7 @@ import { Link } from "react-router";
 import ChevronIcon from "../assets/icons/chevron-down.svg?react";
 import CloseIcon from "../assets/icons/close.svg?react";
 import VisualizerIcon from "../assets/icons/visualizer.svg?react";
+import { focusBack } from "../lib/focus";
 import type { Track } from "../lib/api";
 import { isMusic } from "../lib/origin";
 import { useLiked } from "../lib/queries";
@@ -71,9 +72,8 @@ export function NowPlaying() {
   const panel = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    const before = document.activeElement as HTMLElement | null;
     panel.current?.focus();
-    return () => before?.focus();
+    return () => void focusBack();
   }, []);
 
   useEffect(() => {

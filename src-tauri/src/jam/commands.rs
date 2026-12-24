@@ -74,12 +74,7 @@ pub async fn jam_publish(jam: State<'_, Jam>, playback: Playback) -> Result<()> 
 /// Consent to a Blend. The taste summary is made here, so the WebView never holds it.
 #[tauri::command]
 pub async fn jam_blend(app: tauri::State<'_, crate::AppState>, jam: State<'_, Jam>) -> Result<()> {
-    let filter = crate::smart_lists::Filter {
-        blocks: app.library.blocks()?,
-        skip_explicit: app.settings.get().skip_explicit,
-    };
-    let summary = crate::blend::summarize(&app.library, &filter)?;
-    jam.blend(summary).await
+    jam.blend(crate::data_commands::taste(&app)?).await
 }
 
 #[tauri::command]

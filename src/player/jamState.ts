@@ -21,9 +21,13 @@ export const useJam = create(() => ({ ...OUT }));
 export interface Blend {
   /** Taste match, 0 to 100. */
   score: number;
-  /** Host, then guest. */
+  /** Host then guest in a Jam; this side then the friend from a file. */
   names: [string, string];
   tracks: Track[];
+  /** Whose taste each Track is from, by the order of `names`. Empty from an older Kumo. */
+  sides?: ("both" | "first" | "second")[];
+  /** Artists both play. */
+  shared?: string[];
 }
 
 /** Kept when the room is left, so the Blend can still be saved. */
