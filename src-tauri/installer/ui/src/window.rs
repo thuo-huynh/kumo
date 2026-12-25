@@ -75,6 +75,8 @@ const TEXT: usize = 303;
 const TICK: usize = 1;
 /// Sent to the cover from whichever thread NSIS runs in; the screen is in `SHOW`.
 const APPLY: u32 = WM_APP + 1;
+/// To a window of NSIS that it has just shown.
+const HIDE: u32 = WM_APP + 2;
 /// NSIS's own, to the page with the progress bar: the work is over (exehead/Main.h).
 const NSIS_DONE: u32 = WM_USER + 4;
 
@@ -422,6 +424,16 @@ unsafe fn dress(parent: HWND, look: &Look) {
 unsafe fn hide(window: HWND) {
     SetWindowSubclass(window, Some(hidden_proc), 1, 0);
     ShowWindow(window, SW_HIDE);
+    // `hidden_proc` says where to.
+    SetWindowPos(
+        window,
+        std::ptr::null_mut(),
+        0,
+        0,
+        0,
+        0,
+        SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE,
+    );
 }
 
 /// Keeps NSIS from showing what the cover replaces, and hears when its work is over.
@@ -433,9 +445,21 @@ unsafe extern "system" fn hidden_proc(
     _: usize,
     _: usize,
 ) -> LRESULT {
+    // Out of sight as well as hidden: an update from Kumo begins on the page that installs, before
+    // NSIS shows its dialog, and what is shown inside a hidden dialog never asks about its place.
     if message == WM_WINDOWPOSCHANGING {
         let position = &mut *(l as *mut WINDOWPOS);
-        position.flags = (position.flags & !SWP_SHOWWINDOW) | SWP_NOZORDER;
+        position.flags =
+            (position.flags & !(SWP_SHOWWINDOW | SWP_NOMOVE)) | SWP_NOZORDER | SWP_NOCOPYBITS;
+        (position.x, position.y) = (-32000, -32000);
+        return 0;
+    }
+    // And hidden again, for the Tab key not to land there.
+    if message == WM_SHOWWINDOW && w != 0 {
+        PostMessageW(window, HIDE, 0, 0);
+    }
+    if message == HIDE {
+        ShowWindow(window, SW_HIDE);
         return 0;
     }
     let result = DefSubclassProc(window, message, w, l);
