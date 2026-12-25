@@ -12,11 +12,16 @@ if (Test-Path "$release\kumo.exe") { throw "$release\kumo.exe is there already: 
 New-Item -ItemType Directory -Force $release, dist | Out-Null
 # Any program that keeps running for a while when it is told to.
 Copy-Item "$env:SystemRoot\System32\PING.EXE" "$release\kumo.exe"
+# With something to unpack, so that the screen with the bar stays long enough to be looked at.
+$filler = New-Object byte[] 30MB
+(New-Object Random).NextBytes($filler)
+$end = [IO.File]::Open("$release\kumo.exe", "Append")
+$end.Write($filler, 0, $filler.Length); $end.Close()
 npx.cmd tauri bundle --bundles nsis --config src-tauri/tauri.release.conf.json
 if ($LASTEXITCODE -ne 0) { throw "the installer did not build" }
 $setup = (Get-Item "$release\bundle\nsis\Kumo_*_x64-setup.exe").FullName
 Remove-Item "$release\kumo.exe"
-Write-Host ("Installer without Kumo in it: {0:N0} KB" -f ((Get-Item $setup).Length / 1KB))
+Write-Host ("Installer without Kumo in it: {0:N0} KB" -f (((Get-Item $setup).Length - $filler.Length) / 1KB))
 
 function Check($what, $holds) { if (-not $holds) { throw "WRONG: $what" }; Write-Host "ok: $what" }
 function Quietly($program, $arguments) {
@@ -38,14 +43,51 @@ function Shortcuts { @($shortcuts | Where-Object { Test-Path $_ }).Count }
 
 Add-Type -AssemblyName System.Drawing, System.Windows.Forms
 New-Item -ItemType Directory -Force installer-pictures | Out-Null
-function Picture($name) {
-  Start-Sleep -Milliseconds 1500
+function Picture($name, $wait = 1500) {
+  Start-Sleep -Milliseconds $wait
   $screen = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
   $bitmap = New-Object System.Drawing.Bitmap $screen.Width, $screen.Height
   $graphics = [System.Drawing.Graphics]::FromImage($bitmap)
   $graphics.CopyFromScreen($screen.Location, [System.Drawing.Point]::Empty, $screen.Size)
   $bitmap.Save("$PWD\installer-pictures\$name.png")
   $graphics.Dispose(); $bitmap.Dispose()
+}
+Add-Type @"
+using System; using System.Collections.Generic; using System.Runtime.InteropServices; using System.Text;
+public static class Look {
+  public struct Rect { public int Left, Top, Right, Bottom; }
+  [DllImport("user32.dll")] static extern IntPtr GetWindow(IntPtr window, uint which);
+  [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr window);
+  [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr window, out Rect rect);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassNameW(IntPtr window, StringBuilder name, int size);
+  // What of NSIS shows in the window beside the one the plugin draws.
+  public static string[] Beside(IntPtr window) {
+    var found = new List<string>(); Rect whole; GetWindowRect(window, out whole);
+    for (var child = GetWindow(window, 5); child != IntPtr.Zero; child = GetWindow(child, 2)) {
+      var name = new StringBuilder(64); GetClassNameW(child, name, 64);
+      Rect r; GetWindowRect(child, out r);
+      bool inside = r.Left < whole.Right && r.Right > whole.Left && r.Top < whole.Bottom && r.Bottom > whole.Top;
+      if (name.ToString() != "KumoSetup" && inside && IsWindowVisible(child)) found.Add(name.ToString());
+    }
+    return found.ToArray();
+  }
+}
+"@
+# Runs it to its end, looking at its window all the while. Leaves its exit code and what showed.
+function Watch($program, $arguments, $picture) {
+  $process = Start-Process $program $arguments -PassThru
+  $null = $process.Handle # or its exit code is lost
+  $looks = 0; $beside = @(); $until = (Get-Date).AddSeconds(60)
+  while (-not $process.HasExited) {
+    if ((Get-Date) -gt $until) { $process.Kill(); throw "$program $arguments did not end" }
+    $process.Refresh()
+    if ($process.MainWindowHandle -ne [IntPtr]::Zero) {
+      $beside += [Look]::Beside($process.MainWindowHandle)
+      if (++$looks -eq 5) { Picture $picture 0 }
+    }
+    Start-Sleep -Milliseconds 20
+  }
+  @{ code = $process.ExitCode; looks = $looks; beside = @($beside | Select-Object -Unique) }
 }
 function Press($keys) { [System.Windows.Forms.SendKeys]::SendWait($keys) }
 
@@ -57,7 +99,10 @@ Check "Windows lists it" ((Get-ItemProperty $key).DisplayName -eq "Kumo")
 Seed
 $kumo = RunKumo
 Start-Sleep 1
-Check "updates with /P /UPDATE" ((Quietly $setup "/P /UPDATE") -eq 0)
+$update = Watch $setup "/P /UPDATE" "0-update" # as Kumo itself starts it
+Check "updates with /P /UPDATE" ($update.code -eq 0)
+Check "its window was looked at ($($update.looks) times)" ($update.looks -ge 5)
+Check "with nothing of NSIS in it: $($update.beside)" ($update.beside.Count -eq 0)
 Check "and closed the running Kumo for it" $kumo.HasExited
 Copy-Item "$data\uninstall.exe" "$env:TEMP\kumo-uninstall.exe"
 Quietly "$env:TEMP\kumo-uninstall.exe" "/S /UPDATE /DELETEAPPDATA _?=$data" | Out-Null
@@ -73,7 +118,7 @@ Start-Process $setup
 Start-Sleep 3
 Picture "1-start"
 Press "{ENTER}"
-Start-Sleep 4
+Start-Sleep 8
 Picture "2-done"
 Press "{TAB}"; Press "{ESC}"
 Start-Sleep 1
@@ -86,7 +131,7 @@ Press "{ENTER}"
 Picture "4-kumo-is-open"
 Check "asks before it closes Kumo" (-not $kumo.HasExited)
 Press "{ENTER}"
-Start-Sleep 4
+Start-Sleep 8
 Check "closes Kumo then" $kumo.HasExited
 Picture "5-done-again"
 Press "{ESC}"
