@@ -26,12 +26,15 @@ export function connectDiscord(
       return;
     }
     const startedAt = now() - Math.round(useProgress.getState().positionSec * 1000);
-    const key = `${track.videoId} ${useSettings.getState().discordAppId}`;
+    const key = `${track.videoId} ${useSettings.getState().language}`;
     if (shown?.key === key && Math.abs(shown.startedAt - startedAt) < DRIFT_MS) return;
     shown = { key, startedAt };
     void send({
+      videoId: track.videoId,
       title: track.title,
       artists: track.artists.join(", "),
+      album: track.album?.title,
+      coverUrl: track.thumbnailUrl,
       startedAt,
       durationSec: track.durationSec,
     }).catch(() => {});

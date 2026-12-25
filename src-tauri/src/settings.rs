@@ -213,8 +213,6 @@ pub struct Settings {
     pub lyrics_fit_off: bool,
     /// Show what is playing on the user's Discord status.
     pub discord_presence: bool,
-    /// The Discord application that status is shown under.
-    pub discord_app_id: String,
     /// Where new downloads go; empty is Kumo's own folder.
     pub download_dir: String,
     pub downloads_paused: bool,

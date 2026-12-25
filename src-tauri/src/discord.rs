@@ -1,6 +1,6 @@
 //! "Listening to" on the user's Discord status, over Discord's local pipe. Off unless the
-//! user turns it on and names their Discord application. With no Discord running, nothing
-//! happens.
+//! user turns it on. Discord knows whose status it is, so nobody signs in to anything
+//! (ADR-0033). With no Discord running, nothing happens.
 
 use std::io::{Read, Write};
 use std::sync::mpsc::{channel, Receiver, Sender};
@@ -9,10 +9,25 @@ use std::time::Duration;
 use serde::Deserialize;
 use serde_json::{json, Value};
 
+use crate::settings::Language;
+use crate::{covers, origin};
+
+/// Kumo's own application on Discord. Its name there is what follows "Listening to", and
+/// the number is no secret.
+pub const APP_ID: &str = "1585935676224839692";
+
 /// Discord takes about five updates in twenty seconds.
 const PACE: Duration = Duration::from_secs(4);
 /// Longest answer read from the pipe.
 const MAX_FRAME: u32 = 64 * 1024;
+
+/// Discord fetches pictures itself. A tag, so older versions keep their logo if it moves.
+const LOGO: &str =
+    "https://raw.githubusercontent.com/thuo-huynh/kumo/v0.2.1/src-tauri/icons/icon.png";
+const HOME: &str = "https://github.com/thuo-huynh/kumo/releases/latest";
+const COVER_SIZE: u32 = 544;
+/// Longest address Discord takes; a longer one would lose the whole status.
+const MAX_URL: usize = 256;
 
 const HANDSHAKE: u32 = 0;
 const FRAME: u32 = 1;
@@ -20,15 +35,19 @@ const FRAME: u32 = 1;
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Activity {
+    pub video_id: String,
     pub title: String,
     pub artists: String,
+    pub album: Option<String>,
+    pub cover_url: Option<String>,
     /// When the Track would have started, were it never paused, in milliseconds.
     pub started_at: i64,
     pub duration_sec: u32,
 }
 
-/// The application to show as, and what to show; no activity takes the status down.
-type Update = Option<(String, Option<Activity>)>;
+/// What to show, and the language of its buttons; no activity takes the status down but
+/// keeps the pipe.
+type Update = Option<(Language, Option<Activity>)>;
 
 pub trait Pipe: Read + Write + Send {}
 impl<T: Read + Write + Send> Pipe for T {}
@@ -87,15 +106,46 @@ fn text(value: &str) -> String {
     text
 }
 
-fn command(activity: Option<&Activity>, nonce: u64) -> Value {
+/// The cover, when Discord can fetch it: not one kept on this computer.
+fn cover(activity: &Activity) -> Option<String> {
+    let url = covers::sized(activity.cover_url.as_deref()?, COVER_SIZE);
+    (url.starts_with("https://") && url.len() <= MAX_URL).then_some(url)
+}
+
+fn command(activity: Option<&Activity>, language: Language, nonce: u64) -> Value {
+    let (listen, get) = match language {
+        Language::Vi => ("Nghe trên YouTube Music", "Tải Kumo"),
+        Language::En => ("Play on YouTube Music", "Get Kumo"),
+    };
     let activity = activity.map(|a| {
         let mut shown = json!({
             // "Listening to"
             "type": 2,
+            // The title, not the application's name, under the user's name.
+            "status_display_type": 2,
             "details": text(&a.title),
-            "state": text(&a.artists),
             "timestamps": { "start": a.started_at },
         });
+        if !a.artists.is_empty() {
+            shown["state"] = text(&a.artists).into();
+        }
+        shown["assets"] = match cover(a) {
+            Some(url) => {
+                json!({ "large_image": url, "small_image": LOGO, "small_text": "Kumo" })
+            }
+            None => json!({ "large_image": LOGO }),
+        };
+        if let Some(album) = a.album.as_deref().filter(|album| !album.is_empty()) {
+            shown["assets"]["large_text"] = text(album).into();
+        }
+        let get = json!({ "label": get, "url": HOME });
+        shown["buttons"] = if origin::is_youtube(&a.video_id) {
+            let url = format!("https://music.youtube.com/watch?v={}", a.video_id);
+            shown["details_url"] = url.as_str().into();
+            json!([{ "label": listen, "url": url }, get])
+        } else {
+            json!([get])
+        };
         if a.duration_sec > 0 {
             shown["timestamps"]["end"] = (a.started_at + i64::from(a.duration_sec) * 1000).into();
         }
@@ -108,59 +158,50 @@ fn command(activity: Option<&Activity>, nonce: u64) -> Value {
     })
 }
 
-struct Open {
-    pipe: Box<dyn Pipe>,
-    app_id: String,
-}
-
-fn open(connect: &Connect, app_id: &str) -> Option<Open> {
+fn open(connect: &Connect) -> Option<Box<dyn Pipe>> {
     let mut pipe = connect()?;
     write_frame(
         pipe.as_mut(),
         HANDSHAKE,
-        &json!({ "v": 1, "client_id": app_id }),
+        &json!({ "v": 1, "client_id": APP_ID }),
     )
     .ok()?;
     // Anything but a frame is Discord closing on an application it does not know.
-    (read_frame(pipe.as_mut()).ok()? == FRAME).then(|| Open {
-        pipe,
-        app_id: app_id.to_string(),
-    })
+    (read_frame(pipe.as_mut()).ok()? == FRAME).then_some(pipe)
 }
 
 fn run(updates: Receiver<Update>, connect: Connect, pace: Duration) {
-    let mut open_pipe: Option<Open> = None;
+    let mut open_pipe: Option<Box<dyn Pipe>> = None;
     let mut nonce = 0;
     while let Ok(mut update) = updates.recv() {
         // Only the latest matters.
         while let Ok(newer) = updates.try_recv() {
             update = newer;
         }
-        let Some((app_id, activity)) = update else {
+        let Some((language, activity)) = update else {
             // Closing the pipe takes the status down too.
             open_pipe = None;
             continue;
         };
-        if open_pipe.as_ref().is_some_and(|o| o.app_id != app_id) {
-            open_pipe = None;
-        }
         // Nothing to take down on a pipe that was never opened.
         if activity.is_none() && open_pipe.is_none() {
             continue;
         }
         nonce += 1;
-        let body = command(activity.as_ref(), nonce);
-        let send = |o: &mut Open| {
-            write_frame(o.pipe.as_mut(), FRAME, &body)?;
-            read_frame(o.pipe.as_mut())
+        let body = command(activity.as_ref(), language, nonce);
+        let send = |pipe: &mut dyn Pipe| {
+            write_frame(pipe, FRAME, &body)?;
+            read_frame(pipe)
         };
         // Discord may have been restarted since the last update, so try a second time.
         for _ in 0..2 {
             if open_pipe.is_none() {
-                open_pipe = open(&connect, &app_id);
+                open_pipe = open(&connect);
             }
-            let Some(o) = open_pipe.as_mut() else { break };
-            if send(o).is_ok() {
+            let Some(pipe) = open_pipe.as_mut() else {
+                break;
+            };
+            if send(pipe.as_mut()).is_ok() {
                 break;
             }
             open_pipe = None;
@@ -183,8 +224,8 @@ impl Presence {
         Self::start(Box::new(local_pipe), PACE)
     }
 
-    pub fn show(&self, app_id: &str, activity: Option<Activity>) {
-        let _ = self.0.send(Some((app_id.to_string(), activity)));
+    pub fn show(&self, language: Language, activity: Option<Activity>) {
+        let _ = self.0.send(Some((language, activity)));
     }
 
     pub fn clear(&self) {
@@ -234,6 +275,62 @@ mod tests {
         frames
     }
 
+    fn activity() -> Activity {
+        Activity {
+            video_id: "abc-1".into(),
+            title: "A".into(),
+            artists: "Bo".into(),
+            album: Some("First".into()),
+            cover_url: Some("https://lh3.googleusercontent.com/x=w60-h60-l90-rj".into()),
+            started_at: 1000,
+            duration_sec: 90,
+        }
+    }
+
+    fn shown(activity: &Activity) -> Value {
+        command(Some(activity), Language::En, 1)["args"]["activity"].clone()
+    }
+
+    #[test]
+    fn a_track_shows_its_title_cover_album_and_a_way_to_play_it() {
+        let shown = shown(&activity());
+        assert_eq!(shown["status_display_type"], 2);
+        assert_eq!(
+            shown["assets"],
+            json!({
+                "large_image": "https://lh3.googleusercontent.com/x=w544-h544-l90-rj",
+                "large_text": "First",
+                "small_image": LOGO,
+                "small_text": "Kumo",
+            })
+        );
+        let song = "https://music.youtube.com/watch?v=abc-1";
+        assert_eq!(shown["details_url"], song);
+        assert_eq!(
+            shown["buttons"],
+            json!([
+                { "label": "Play on YouTube Music", "url": song },
+                { "label": "Get Kumo", "url": HOME },
+            ])
+        );
+    }
+
+    #[test]
+    fn a_file_on_this_computer_shows_the_logo_and_nothing_of_where_it_is() {
+        let shown = shown(&Activity {
+            video_id: "local:3f2a".into(),
+            artists: String::new(),
+            album: None,
+            cover_url: Some("C:\\Music\\cover.jpg".into()),
+            ..activity()
+        });
+        assert_eq!(shown["assets"], json!({ "large_image": LOGO }));
+        assert_eq!(shown["buttons"].as_array().unwrap().len(), 1);
+        assert!(shown.get("details_url").is_none());
+        assert!(shown.get("state").is_none());
+        assert!(!shown.to_string().contains("Music"));
+    }
+
     #[test]
     fn it_shakes_hands_then_shows_and_takes_down_the_track() {
         let written = Arc::new(Mutex::new(Vec::new()));
@@ -246,26 +343,23 @@ mod tests {
                 Duration::ZERO,
             )
         });
-        let activity = Activity {
-            title: "A".into(),
-            artists: "Bo".into(),
-            started_at: 1000,
-            duration_sec: 90,
-        };
         let wait = |count: usize| {
             while frames(&written.lock().unwrap()).len() < count {
                 std::thread::yield_now();
             }
         };
-        sender.send(Some(("42".into(), Some(activity)))).unwrap();
+        sender.send(Some((Language::En, Some(activity())))).unwrap();
         wait(2);
-        sender.send(Some(("42".into(), None))).unwrap();
+        sender.send(Some((Language::En, None))).unwrap();
         wait(3);
         drop(sender);
         worker.join().unwrap();
 
         let frames = frames(&written.lock().unwrap());
-        assert_eq!(frames[0], (HANDSHAKE, json!({ "v": 1, "client_id": "42" })));
+        assert_eq!(
+            frames[0],
+            (HANDSHAKE, json!({ "v": 1, "client_id": APP_ID }))
+        );
         let shown = &frames[1].1["args"]["activity"];
         assert_eq!(shown["details"], "A ");
         assert_eq!(shown["type"], 2);
@@ -276,7 +370,7 @@ mod tests {
     #[test]
     fn without_discord_nothing_happens() {
         let presence = Presence::start(Box::new(|| None), Duration::ZERO);
-        presence.show("42", None);
+        presence.show(Language::En, None);
         presence.clear();
     }
 }
