@@ -12,7 +12,9 @@ npx vitest run site
 
 1. Chọn dự án Supabase (hiện dùng chung một dự án có sẵn) và chạy file trong `supabase/migrations/`.
 2. Ghi địa chỉ API và publishable key vào `.env.production`. Cả hai đều công khai. Thiếu chúng thì `/gop-y` chỉ dẫn sang GitHub.
-3. Tạo dự án Vercel từ repo này. `vercel.json` ở gốc repo đã có lệnh build. Từ đó mỗi lần `main` đổi, trang tự cập nhật.
+3. Tạo dự án Vercel từ repo này (đã có: dự án `kumo`). `vercel.json` ở gốc repo đã có lệnh build và thay cho preset chọn trên Vercel.
+
+Từ đó mỗi lần `main` đổi, trang tự cập nhật. Mỗi nhánh được push có một bản xem trước riêng, nhưng bản đó dùng chung dữ liệu góp ý thật, nên nhớ xoá những gì đăng thử.
 
 ## Quản lý góp ý
 
