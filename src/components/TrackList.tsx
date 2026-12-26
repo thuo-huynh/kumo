@@ -7,9 +7,9 @@ import { needsNetwork, useDownloads } from "../lib/downloads";
 import { useLiked, useToggleLiked } from "../lib/queries";
 import { formatTime } from "../lib/formatTime";
 import { dragTrack } from "../lib/dnd";
+import { holdToPreview } from "../lib/hold";
 import { currentTrack } from "../lib/queue";
 import { useSettings } from "../stores/settings";
-import { preview } from "../player/preview";
 import { usePlayer } from "../player/store";
 import HeartIcon from "../assets/icons/heart.svg?react";
 import HeartFilledIcon from "../assets/icons/heart-filled.svg?react";
@@ -70,35 +70,6 @@ export function PlayButtons({ tracks }: { tracks: Track[] }) {
       </button>
     </>
   );
-}
-
-const HOLD_MS = 500;
-let holding: ReturnType<typeof setTimeout> | undefined;
-let previewed = false;
-
-/** A click plays; holding the button down previews until it is released. */
-function holdToPreview(track: Track, play: () => void) {
-  const end = () => {
-    clearTimeout(holding);
-    if (previewed) preview.stop();
-  };
-  return {
-    onPointerDown: (e: React.PointerEvent) => {
-      previewed = false;
-      if (e.button !== 0 || (e.target as Element).closest("button, a")) return;
-      holding = setTimeout(() => {
-        previewed = true;
-        void preview.start(track);
-      }, HOLD_MS);
-    },
-    onPointerUp: end,
-    onPointerLeave: end,
-    onPointerCancel: end,
-    onClick: () => {
-      if (!previewed) play();
-      previewed = false;
-    },
-  };
 }
 
 export function SuggestedMark() {
@@ -178,7 +149,8 @@ export function TrackList({
                 data-testid="track-row"
                 {...drag}
                 {...trackContext(track)}
-                {...holdToPreview(track, play)}
+                {...holdToPreview(() => track)}
+                onClick={play}
                 {...(onMove && {
                   onDragStart: (e) => {
                     dragged = index;

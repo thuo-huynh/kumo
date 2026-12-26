@@ -3,6 +3,7 @@
 use serde::{de::DeserializeOwned, Serialize};
 use tauri::{AppHandle, Manager, State};
 
+use crate::about::{self, About};
 use crate::accent::{self, Accent, Mode};
 use crate::backup;
 use crate::catalog::Filter;
@@ -11,12 +12,13 @@ use crate::discord;
 use crate::download_commands::{library_changed, Wake};
 use crate::error::{AppError, Code, Result};
 use crate::export;
+use crate::import;
 use crate::library::{Block, Playlist, PlaylistPage};
 use crate::lyrics::LyricsSource;
 use crate::lyrics::{self, Candidate, Lyrics};
 use crate::model::*;
 use crate::netease::NetEase;
-use crate::origin::{is_youtube, Origin};
+use crate::origin::{is_music, is_youtube, Origin};
 use crate::publish;
 use crate::romanize;
 use crate::settings::LyricsOrder;
@@ -320,6 +322,41 @@ async fn song_credits(video_id: String) -> Result<Option<Credits>> {
         return Ok(None);
     }
     credits::fetch(id).await
+}
+
+/// What is known about a song and the songs around it. Only asked when the user opens it.
+#[tauri::command]
+async fn song_about(state: State<'_, AppState>, track: Track) -> Result<About> {
+    if !is_music(&track.video_id) {
+        return Ok(About::default());
+    }
+    let key = format!("about:{}", track.video_id);
+    if let Some(about) = recall(&state, &key) {
+        return Ok(about);
+    }
+    let (about, whole) = about::find(&about::Live(state.web.clone()), &track).await?;
+    // Nothing found is asked again next time: somebody may have written about it.
+    if whole && !about.is_empty() {
+        return remember(&state, &key, Ok(about));
+    }
+    Ok(about)
+}
+
+/// The Catalog's copy of a song known only by its name; `None` when it is not surely there.
+#[tauri::command]
+async fn song_named(
+    state: State<'_, AppState>,
+    title: String,
+    artists: Vec<String>,
+) -> Result<Option<Track>> {
+    let mut item = import::Item {
+        title: required(&title, "title")?.to_string(),
+        artists,
+        ..Default::default()
+    };
+    import::settle(&state.catalog, &mut item).await?;
+    let sure = item.status == import::Status::Sure;
+    Ok(item.candidates.into_iter().next().filter(|_| sure))
 }
 
 /// One artist a call: MusicBrainz asks for a second between requests.
@@ -674,9 +711,12 @@ async fn export_tracks(
 fn discord_update(
     state: State<AppState>,
     presence: State<discord::Presence>,
-    activity: Option<discord::Activity>,
+    mut activity: Option<discord::Activity>,
 ) {
     let settings = state.settings.get();
+    if let Some(activity) = activity.as_mut().filter(|_| !settings.discord_jam) {
+        activity.jam = None;
+    }
     if !settings.discord_presence || state.history.is_private() {
         presence.clear();
     } else {
@@ -753,6 +793,8 @@ pub fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static 
         update_check,
         update_install,
         song_credits,
+        song_about,
+        song_named,
         upcoming_releases,
         source_get,
         source_set,
@@ -817,6 +859,7 @@ pub fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static 
         backup_export,
         export_tracks,
         discord_update,
+        crate::invites::jam_take_invite,
         crate::scrobble_commands::scrobble_status,
         crate::scrobble_commands::scrobble_sign_in,
         crate::scrobble_commands::scrobble_sign_out,

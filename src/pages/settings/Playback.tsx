@@ -39,6 +39,14 @@ export function Playback() {
       <Section title={t("settings.queue")}>
         <SwitchRow label={t("radio.autoplay")} checked={!s.autoplayOff} onChange={(on) => save({ autoplayOff: !on })} />
         <Toggle name="skipExplicit" label={t("settings.skipExplicit")} />
+        <Row title={t("preview.setting")} hint={t("preview.hint")}>
+          <Segmented
+            label={t("preview.setting")}
+            value={s.songPreview}
+            options={(["hold", "menu", "off"] as const).map((how) => [how, t(`preview.${how}`)] as const)}
+            onChange={(songPreview) => save({ songPreview })}
+          />
+        </Row>
       </Section>
       <Section title={t("settings.lyrics")}>
         <Row title={t("lyricsOrder.title")} hint={t("lyricsOrder.about")}>

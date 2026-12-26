@@ -1,5 +1,5 @@
-//! The real signed-in request. Redirects are not followed and only https is spoken, so
-//! the cookies reach music.youtube.com and nothing else.
+//! The real signed-in requests. Redirects are not followed and only https is spoken, so the
+//! cookies reach music.youtube.com, and for a listen the address `playback_report` allows.
 
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -10,7 +10,8 @@ use innertube_rs::{Innertube, Player};
 use reqwest::header::{HeaderMap, HeaderValue, AUTHORIZATION, COOKIE, ORIGIN as ORIGIN_HEADER};
 use serde_json::{json, Value};
 
-use super::{pick_format, solved, unix_now, Cookies, Miss, Source, ORIGIN};
+use super::{pick_format, playback_report, solved, unix_now, Cookies, Miss, Source, ORIGIN};
+use crate::remote::random;
 use crate::stream::StreamInfo;
 
 const PLAYER_URL: &str = "https://music.youtube.com/youtubei/v1/player?prettyPrint=false";
@@ -68,6 +69,61 @@ fn body(video_id: &str, signature_timestamp: u32, date: &str) -> Value {
     })
 }
 
+async fn ask_player(
+    http: &reqwest::Client,
+    cookies: &Cookies,
+    video_id: &str,
+    signature_timestamp: u32,
+) -> std::result::Result<Value, Miss> {
+    let date = chrono::Utc::now().format("%Y%m%d").to_string();
+    let response = http
+        .post(PLAYER_URL)
+        .headers(headers(cookies, unix_now())?)
+        .json(&body(video_id, signature_timestamp, &date))
+        .send()
+        .await
+        .map_err(|_| Miss::Failed)?;
+    taken(&response)?;
+    response.json().await.map_err(|_| Miss::Failed)
+}
+
+fn taken(response: &reqwest::Response) -> std::result::Result<(), Miss> {
+    match response.status().as_u16() {
+        200 | 204 => Ok(()),
+        401 | 403 => Err(Miss::Refused),
+        _ => Err(Miss::Failed),
+    }
+}
+
+/// What YouTube's web player calls one playback: 16 characters picked at random.
+fn playback_id() -> std::result::Result<String, Miss> {
+    const LETTERS: &[u8; 64] = b"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_";
+    let bytes = random::<16>().map_err(|_| Miss::Failed)?;
+    Ok(bytes
+        .iter()
+        .map(|b| char::from(LETTERS[usize::from(b % 64)]))
+        .collect())
+}
+
+async fn report(cookies: &Cookies, video_id: &str) -> std::result::Result<(), Miss> {
+    let http = client()?;
+    // Only the address to report to is wanted here, so any recent player version will do.
+    let yesterday = u32::try_from(unix_now() / 86_400).unwrap_or(1) - 1;
+    let answer = ask_player(&http, cookies, video_id, yesterday).await?;
+    let mut url = playback_report(&answer)?;
+    url.query_pairs_mut()
+        .append_pair("ver", "2")
+        .append_pair("c", "WEB_REMIX")
+        .append_pair("cpn", &playback_id()?);
+    let response = http
+        .get(url)
+        .headers(headers(cookies, unix_now())?)
+        .send()
+        .await
+        .map_err(|_| Miss::Failed)?;
+    taken(&response)
+}
+
 impl Live {
     async fn player(&self) -> std::result::Result<Arc<Player>, Miss> {
         let mut slot = self.player.lock().await;
@@ -95,24 +151,8 @@ impl Live {
     ) -> std::result::Result<StreamInfo, Miss> {
         let http = client()?;
         let player = self.player().await?;
-        let date = chrono::Utc::now().format("%Y%m%d").to_string();
-        let response = http
-            .post(PLAYER_URL)
-            .headers(headers(cookies, unix_now())?)
-            .json(&body(
-                video_id,
-                player.decipherer.signature_timestamp,
-                &date,
-            ))
-            .send()
-            .await
-            .map_err(|_| Miss::Failed)?;
-        match response.status().as_u16() {
-            200 => {}
-            401 | 403 => return Err(Miss::Refused),
-            _ => return Err(Miss::Failed),
-        }
-        let answer: Value = response.json().await.map_err(|_| Miss::Failed)?;
+        let stamp = player.decipherer.signature_timestamp;
+        let answer = ask_player(&http, cookies, video_id, stamp).await?;
         let format = pick_format(&answer)?;
         let raw = format.get_raw_cipher_url().map(|(url, _, _)| url);
         let raw = raw.or_else(|| format.url.clone()).ok_or(Miss::Failed)?;
@@ -162,6 +202,10 @@ impl Source for Live {
         tokio::time::timeout(Duration::from_secs(20), self.ask(cookies, video_id))
             .await
             .unwrap_or(Err(Miss::Failed))
+    }
+
+    async fn listened(&self, cookies: &Cookies, video_id: &str) -> std::result::Result<(), Miss> {
+        report(cookies, video_id).await
     }
 }
 

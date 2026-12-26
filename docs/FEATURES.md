@@ -27,9 +27,10 @@ Cột **Kumo** ghi mốc dự kiến:
 | Phát hiện bài sai (Wrong match?), đổi nguồn YouTube, nhớ lựa chọn | **M2** | M5 thêm ô tìm tự do, tìm cả video và dán link (#134) |
 | Song credits (performer, writer, producer, label) | **M2** | |
 | Upcoming releases (album sắp phát hành, đếm ngược) | **M2** | Tắt mặc định trên Trang chủ từ M5, vì phải gửi tên nghệ sĩ ra ngoài |
-| About the song (Genius, sample / cover / remix) | **Sau** | |
+| About the song (Genius, sample / cover / remix) | **Sau 0.2.1** | Quan hệ giữa các bài lấy từ MusicBrainz khi Genius không có (#219) |
+| Song preview (giữ chuột nghe 20 giây) | **Sau 0.2.1** | Luôn phát qua WebView2, ra thiết bị mặc định của Windows, không qua EQ (#218) |
 | Lịch sử nghe YouTube Music | **M2** | Cần đăng nhập YouTube Music |
-| Đăng nhập YouTube Music (lịch sử, like, playlist đồng bộ) | **M2** | |
+| Đăng nhập YouTube Music (lịch sử, like, playlist đồng bộ) | **M2** | Có luồng 256 kbps, và gửi lượt nghe vào lịch sử (#220). Like và playlist chưa có |
 | Backup audio source (Piped / Invidious / SoundCloud khi YouTube lỗi) | **M2** | M1 đã có fallback yt-dlp |
 
 ## Phát nhạc & hàng đợi
@@ -138,7 +139,7 @@ Cột **Kumo** ghi mốc dự kiến:
 | Import Deezer / Apple Music / TIDAL | **M4** | |
 | Xuất playlist / Liked / album / queue ra M3U8, CSV, XSPF, JSON | **M4** | |
 | Nhập M3U, XSPF, CSV (Exportify / TuneMyMusic / Soundiiz), link playlist YouTube | **M4** | |
-| Scrobble Last.fm, ListenBrainz; Discord "Listening to" | **M4** | |
+| Scrobble Last.fm, ListenBrainz; Discord "Listening to" | **M4** | Host một Jam có thể cho người khác vào phòng từ Discord (#221) |
 | Đồng bộ like & playlist lên YouTube Music | **M4** | |
 | Listen together (Jam, MQTT E2EE, không tài khoản, host điều khiển) | **M3** | |
 | Blend (playlist chung từ gu của hai người, điểm taste-match) | **M3** | Trong Jam, hoặc trao đổi qua file (M5) |

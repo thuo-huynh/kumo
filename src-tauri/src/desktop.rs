@@ -1,7 +1,11 @@
 //! Tray icon, hiding to it, and starting with Windows.
 
+use std::path::Path;
+
+use sha1::{Digest, Sha1};
 use tauri::image::Image;
 use tauri::menu::{Menu, MenuItem};
+use tauri::plugin::TauriPlugin;
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Emitter, Manager, Runtime};
 use tauri_plugin_autostart::ManagerExt;
@@ -130,14 +134,100 @@ pub fn apply<R: Runtime>(app: &AppHandle<R>, settings: &Settings) -> Result<(), 
         tray.set_menu(Some(menu)).map_err(|e| e.to_string())?;
     }
     dress_tray(app, settings.tray_mono).map_err(|e| e.to_string())?;
+    start_with_windows(app, settings.autostart)
+}
+
+/// The name of the portable copy in `folder` among the programs Windows starts. The installed
+/// Kumo goes by the app's own name, so neither one's Settings touch the other's entry.
+fn portable_entry(folder: &Path) -> String {
+    let folder = folder.to_string_lossy().to_lowercase();
+    let digest = Sha1::digest(folder.as_bytes());
+    let id: String = digest[..4].iter().map(|b| format!("{b:02x}")).collect();
+    format!("Kumo portable {id}")
+}
+
+pub fn autostart<R: Runtime>() -> TauriPlugin<R> {
+    let mut plugin = tauri_plugin_autostart::Builder::new().arg(AUTOSTART_ARG);
+    if let Some(folder) = crate::update::portable() {
+        plugin = plugin.app_name(portable_entry(&folder));
+    }
+    plugin.build()
+}
+
+/// Whether a command line kept by Windows starts `exe`. Its quotes are optional.
+#[cfg_attr(not(windows), allow(dead_code))]
+fn starts(command: &str, exe: &Path) -> bool {
+    let (command, exe) = (
+        command.trim_start().to_lowercase(),
+        exe.to_string_lossy().to_lowercase(),
+    );
+    match command.strip_prefix('"') {
+        Some(quoted) => quoted.split('"').next() == Some(exe.as_str()),
+        None => command
+            .strip_prefix(exe.as_str())
+            .is_some_and(|rest| rest.is_empty() || rest.starts_with(' ')),
+    }
+}
+
+/// Whether the entry called `name` starts this very program; true where that cannot be told.
+fn ours(name: &str) -> bool {
+    #[cfg(windows)]
+    if let (Some(command), Ok(exe)) = (crate::win::run_key::command(name), std::env::current_exe())
+    {
+        return starts(&command, &exe);
+    }
+    let _ = name;
+    true
+}
+
+/// What to do about the entry: `Some(true)` writes it, `Some(false)` removes it. One that
+/// starts another copy of Kumo is only ever taken over, never removed.
+fn change(wanted: bool, enabled: bool, ours: bool) -> Option<bool> {
+    match (wanted, enabled, ours) {
+        (true, false, _) | (true, true, false) => Some(true),
+        (false, true, true) => Some(false),
+        _ => None,
+    }
+}
+
+fn start_with_windows<R: Runtime>(app: &AppHandle<R>, wanted: bool) -> Result<(), String> {
     let autostart = app.autolaunch();
     let enabled = autostart.is_enabled().map_err(|e| e.to_string())?;
-    match (settings.autostart, enabled) {
-        (true, false) => autostart.enable(),
-        (false, true) => autostart.disable(),
-        _ => Ok(()),
+    let name = match crate::update::portable() {
+        Some(folder) => portable_entry(&folder),
+        None => app.package_info().name.clone(),
+    };
+    match change(wanted, enabled, ours(&name)) {
+        Some(true) => autostart.enable(),
+        Some(false) => autostart.disable(),
+        None => Ok(()),
     }
     .map_err(|e| e.to_string())
+}
+
+/// Up to 0.2.1 a portable copy wrote its entry under the installed Kumo's name. One that still
+/// starts this copy moves to the name of its own.
+pub fn move_portable_entry<R: Runtime>(app: &AppHandle<R>, settings: &Settings) {
+    #[cfg(windows)]
+    {
+        use crate::win::run_key;
+        let shared = &app.package_info().name;
+        let Ok(exe) = std::env::current_exe() else {
+            return;
+        };
+        if crate::update::portable().is_none()
+            || !run_key::command(shared).is_some_and(|command| starts(&command, &exe))
+        {
+            return;
+        }
+        let moved = start_with_windows(app, settings.autostart)
+            .and_then(|()| run_key::remove(shared).map_err(|e| e.to_string()));
+        if let Err(e) = moved {
+            tracing::warn!("start with Windows: {e}");
+        }
+    }
+    #[cfg(not(windows))]
+    let _ = (app, settings);
 }
 
 const HOTKEYS: [(&str, &str); 3] = [
@@ -195,6 +285,40 @@ pub fn hotkeys_taken<R: Runtime>(app: &AppHandle<R>) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_portable_copy_and_the_installed_kumo_leave_each_other_alone() {
+        // Each reads an entry of its own, so what the other wants never comes into it.
+        let usb = portable_entry(Path::new(r"E:\Kumo"));
+        assert_ne!(usb, "Kumo");
+        assert_ne!(usb, portable_entry(Path::new(r"D:\Kumo")));
+        assert_eq!(usb, portable_entry(Path::new(r"e:\kumo")));
+        // An entry that a copy before 0.2.2 left under the shared name.
+        assert_eq!(change(false, true, false), None);
+        assert_eq!(change(true, true, false), Some(true));
+    }
+
+    #[test]
+    fn the_entry_follows_the_setting() {
+        assert_eq!(change(true, false, true), Some(true));
+        assert_eq!(change(false, true, true), Some(false));
+        assert_eq!(change(true, true, true), None);
+        assert_eq!(change(false, false, true), None);
+    }
+
+    #[test]
+    fn tells_which_program_an_entry_starts() {
+        let exe = Path::new(r"C:\Kumo App\kumo.exe");
+        for command in [
+            r#""C:\Kumo App\kumo.exe" --autostart"#,
+            r"c:\kumo app\KUMO.exe --autostart",
+            r"C:\Kumo App\kumo.exe",
+        ] {
+            assert!(starts(command, exe), "{command}");
+        }
+        assert!(!starts(r#""D:\Kumo App\kumo.exe" --autostart"#, exe));
+        assert!(!starts(r"C:\Kumo App\kumo.exe.old", exe));
+    }
 
     #[test]
     fn fails_only_when_every_hotkey_is_taken() {

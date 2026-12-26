@@ -772,6 +772,9 @@ Section Uninstall
     !insertmacro RemoveShortcut "$DESKTOP\${PRODUCTNAME}.lnk"
     ; Starting with Windows, when the app was set to.
     DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "${PRODUCTNAME}"
+    ; The links that open Kumo (`invites.rs`): its own, and Join on Discord.
+    DeleteRegKey HKCU "Software\Classes\kumo"
+    DeleteRegKey HKCU "Software\Classes\discord-1585935676224839692"
   ${EndIf}
   DeleteRegKey HKCU "${UNINSTKEY}"
 

@@ -8,7 +8,7 @@ import { api, toApiError, type Track } from "../lib/api";
 import { parseLink } from "../lib/links";
 import { currentTrack } from "../lib/queue";
 import { useFail } from "../lib/useFail";
-import { preview } from "../player/preview";
+import { preview, usePreview } from "../player/preview";
 import { usePlayer } from "../player/store";
 import { toast, useUi } from "../stores/ui";
 import { Cover } from "./Cover";
@@ -48,7 +48,7 @@ function Choices({ track }: { track: Track }) {
   const { t } = useTranslation();
   const [text, setText] = useState(`${track.title} ${track.artists[0] ?? ""}`.trim());
   const [query, setQuery] = useState(text);
-  const [trying, setTrying] = useState<string | null>(null);
+  const trying = usePreview((s) => s.track?.videoId);
   const fail = useFail();
   useEffect(() => {
     const timer = setTimeout(() => setQuery(text.trim()), DEBOUNCE_MS);
@@ -59,9 +59,9 @@ function Choices({ track }: { track: Track }) {
   const current = useQuery({ queryKey: ["sourceOf", track.videoId], queryFn: () => api.source(track.videoId), gcTime: 0 });
 
   const listen = (song: Track) => {
-    preview.stop();
-    setTrying(trying === song.videoId ? null : song.videoId);
-    if (trying !== song.videoId) void preview.start(song);
+    if (trying === song.videoId) preview.stop();
+    // The beginning tells one recording from another.
+    else void preview.start(song, 0);
   };
   const choose = async (sourceId: string | null) => {
     try {

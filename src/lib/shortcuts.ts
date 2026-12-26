@@ -1,4 +1,4 @@
-export const ACTIONS = ["palette", "toggle", "next", "previous", "mute", "volumeUp", "volumeDown", "nowPlaying", "queue", "miniPlayer", "sidebar", "zoomIn", "zoomOut", "zoomReset"] as const;
+export const ACTIONS = ["palette", "toggle", "next", "previous", "mute", "volumeUp", "volumeDown", "nowPlaying", "queue", "miniPlayer", "sidebar", "zoomIn", "zoomOut", "zoomReset", "preview"] as const;
 export type Action = (typeof ACTIONS)[number];
 
 export const DEFAULT_SHORTCUTS: Record<Action, string> = {
@@ -16,6 +16,8 @@ export const DEFAULT_SHORTCUTS: Record<Action, string> = {
   zoomIn: "Ctrl+=",
   zoomOut: "Ctrl+-",
   zoomReset: "Ctrl+0",
+  // Last, so a key the user gave to something else keeps doing that.
+  preview: "P",
 };
 
 export const bindings = (changed: Partial<Record<string, string>>): Record<Action, string> => ({

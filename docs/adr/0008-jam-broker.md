@@ -4,7 +4,7 @@ Jam cần chuyển tin giữa các máy ở mạng khác nhau mà Kumo không c�
 
 **Mã hoá**
 
-- Mã mời (`KJ1-…`, hoặc link `kumo://jam/KJ1-…`) chứa khoá phòng ngẫu nhiên 256 bit và khoá công khai Ed25519 của host. Mã không bao giờ đi qua broker.
+- Mã mời (`KJ1-…`, hoặc link `kumo://jam/KJ1-…`) chứa khoá phòng ngẫu nhiên 256 bit và khoá công khai Ed25519 của host. Mã không bao giờ đi qua broker. Nếu host bật "Cho vào Jam từ Discord", mã đi qua Discord (ADR-0033).
 - Từ khoá phòng, HKDF-SHA256 sinh ra tên topic và hai khoá ChaCha20-Poly1305 (khách → host, host → khách). Broker chỉ thấy topic ngẫu nhiên và byte đã mã hoá.
 - Tin của host còn được ký, nên khách (cũng có khoá phòng) không giả làm host được.
 - Mỗi người gửi đánh số tin; tin cũ hoặc lặp lại bị bỏ. Không publish retained.

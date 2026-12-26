@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import CheckIcon from "../assets/icons/check.svg?react";
 import CloseIcon from "../assets/icons/close.svg?react";
 import WarningIcon from "../assets/icons/warning.svg?react";
+import { PreviewNotice } from "./Preview";
 import { dismissToast, useUi, type Toast } from "../stores/ui";
 
 /** Long enough to read; longer when there is something to press. */
@@ -71,6 +72,7 @@ export function Toaster() {
       {toasts.map((toast) => (
         <Pill key={toast.id} toast={toast} />
       ))}
+      <PreviewNotice />
     </div>
   );
 }

@@ -107,6 +107,18 @@ pub enum LyricsOrder {
     NeteaseLrclib,
 }
 
+/// How a piece of a song can be heard without touching the Queue.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum SongPreview {
+    /// By holding the mouse button, from the menu and by key.
+    #[default]
+    Hold,
+    /// From the menu and by key.
+    Menu,
+    Off,
+}
+
 /// Equalizer gains the user saved under a name.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct EqPreset {
@@ -204,8 +216,11 @@ pub struct Settings {
     pub crossfeed: bool,
     /// Stop at the end of the Queue instead of playing similar Tracks.
     pub autoplay_off: bool,
+    pub song_preview: SongPreview,
     /// Premium's 256 kbps audio when signed in to YouTube.
     pub max_quality: bool,
+    /// Write what is heard into the listening history of the signed-in YouTube account.
+    pub youtube_history: bool,
     /// Show Latin letters under lyrics in other scripts.
     pub romanize_lyrics: bool,
     pub lyrics_order: LyricsOrder,
@@ -213,6 +228,8 @@ pub struct Settings {
     pub lyrics_fit_off: bool,
     /// Show what is playing on the user's Discord status.
     pub discord_presence: bool,
+    /// While hosting a Jam, let whoever sees that status join it.
+    pub discord_jam: bool,
     /// Where new downloads go; empty is Kumo's own folder.
     pub download_dir: String,
     pub downloads_paused: bool,

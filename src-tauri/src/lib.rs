@@ -1,3 +1,4 @@
+pub mod about;
 pub mod accent;
 pub mod analysis;
 pub mod backup;
@@ -24,6 +25,7 @@ pub mod history;
 pub mod import;
 mod import_commands;
 pub mod installer_look;
+mod invites;
 pub mod jam;
 pub mod lastfm;
 pub mod library;
@@ -31,6 +33,7 @@ pub mod local;
 mod local_commands;
 pub mod lyrics;
 pub mod model;
+pub mod musicbrainz;
 pub mod netease;
 pub mod on_air;
 pub mod origin;
@@ -107,18 +110,15 @@ pub struct AppState {
 /// named `portable` beside the program keeps everything beside it instead.
 /// Returns that folder, and the WebView's own when it is there too.
 fn data_dir() -> (std::path::PathBuf, Option<std::path::PathBuf>) {
-    let exe_dir = std::env::current_exe()
-        .ok()
-        .and_then(|exe| exe.parent().map(std::path::Path::to_path_buf));
-    match exe_dir {
-        Some(dir) if dir.join("portable").is_file() => {
+    match update::portable() {
+        Some(dir) => {
             let data = dir.join("data");
             // Not through WEBVIEW2_USER_DATA_FOLDER: that moves the sign-in windows into the
             // same folder, and WebView2 opens no window there with other browser options.
             let webview = data.join("webview");
             (data, Some(webview))
         }
-        _ => {
+        None => {
             let local = dirs::data_local_dir().unwrap_or_else(std::env::temp_dir);
             (local.join("Kumo"), None)
         }
@@ -203,13 +203,11 @@ pub fn run() {
 
     tauri::Builder::default()
         // First, so a second launch only brings the running window back.
-        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
-            desktop::show(app)
+        .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
+            desktop::show(app);
+            invites::opened(app, &args);
         }))
-        .plugin(tauri_plugin_autostart::init(
-            tauri_plugin_autostart::MacosLauncher::LaunchAgent,
-            Some(vec![desktop::AUTOSTART_ARG]),
-        ))
+        .plugin(desktop::autostart())
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
@@ -290,7 +288,11 @@ pub fn run() {
                 app.state::<AppState>().web.clone(),
             ));
             tauri::async_runtime::spawn(scrobble_commands::keep_sending(app.handle().clone()));
-            app.manage(discord::Presence::local());
+            app.manage(invites::Invites::default());
+            app.manage(discord::Presence::local({
+                let app = app.handle().clone();
+                Box::new(move |code| invites::joined(&app, &code))
+            }));
             app.manage(playback::Shows::new()?);
             tauri::async_runtime::spawn(spoken_commands::keep_up(app.handle().clone()));
             app.manage(spotify::commands::Syncing::default());
@@ -362,6 +364,9 @@ pub fn run() {
             if let Err(e) = desktop::hotkeys(app.handle(), settings.global_hotkeys) {
                 tracing::warn!("global hotkeys: {e}");
             }
+            invites::register();
+            invites::opened(app.handle(), &std::env::args().collect::<Vec<_>>());
+            desktop::move_portable_entry(app.handle(), &settings);
             if settings.start_hidden && std::env::args().any(|a| a == desktop::AUTOSTART_ARG) {
                 desktop::hide(app.handle());
             }

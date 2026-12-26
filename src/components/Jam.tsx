@@ -1,11 +1,13 @@
 /** Hosting or joining a Jam. */
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import LinkIcon from "../assets/icons/link.svg?react";
 import type { JamPermission } from "../lib/api";
 import { useFail } from "../lib/useFail";
 import { hostJam, joinJam, leaveJam, setJamPermission, useJam } from "../player/jam";
-import { toast } from "../stores/ui";
+import { useSettings } from "../stores/settings";
+import { toast, useUi } from "../stores/ui";
+import { Toggle } from "../pages/settings/common";
 import { caps, input, Modal, primaryButton, Segmented, smallButton } from "./ui";
 import { BlendPanel, BlendResult } from "./Blend";
 
@@ -16,8 +18,13 @@ export function JamSettings() {
   const { t } = useTranslation();
   const jam = useJam();
   const [name, setName] = useState("");
-  const [code, setCode] = useState("");
+  const invited = useUi((s) => s.jamCode);
+  const [code, setCode] = useState(invited);
+  useEffect(() => {
+    if (invited) setCode(invited);
+  }, [invited]);
   const [permission, setPermission] = useState<JamPermission>("add");
+  const discord = useSettings((s) => s.discordPresence);
   const fail = useFail(true);
 
   const choice = (value: JamPermission, change: (p: JamPermission) => void) => (
@@ -82,6 +89,7 @@ export function JamSettings() {
           </p>
         )}
         {host && <div className="border-y border-hairline-subtle py-4">{choice(jam.permission, (p) => void setJamPermission(p).catch(fail))}</div>}
+        {host && discord && <Toggle name="discordJam" label={t("discord.jam")} hint={t("discord.jamHint")} />}
         <BlendPanel />
         <BlendResult />
         <button type="button" className={`self-end ${smallButton}`} onClick={() => leaveJam().catch(fail)}>
@@ -94,6 +102,11 @@ export function JamSettings() {
   return (
     <div className="flex flex-col gap-5">
       <BlendResult />
+      {invited && (
+        <p role="status" className="font-semibold">
+          {t("jam.invited")}
+        </p>
+      )}
       <p className="text-fg-secondary">{t("jam.about")}</p>
       <input
         aria-label={t("jam.name")}
