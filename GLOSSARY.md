@@ -226,3 +226,13 @@ _Avoid_: Party, listen along, group session
 
 **Host** / **Guest** (khách):
 Người tạo Jam, sở hữu Queue của phòng / người vào Jam bằng lời mời.
+
+### Trang web
+
+**Idea** (Góp ý):
+Một điều người dùng muốn Kumo làm hoặc sửa, viết trên trang web và hiện công khai.
+_Avoid_: Issue (đó là việc trên GitHub), ticket, post
+
+**Vote** (Phiếu):
+Một trình duyệt ủng hộ một Idea; mỗi trình duyệt có một phiếu cho mỗi Idea và rút lại được.
+_Avoid_: Like (đó là của Track)
