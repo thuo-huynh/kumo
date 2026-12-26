@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Kumo, trình phát nhạc cho Windows</title>
+    <meta name="description" content="Nghe YouTube Music trên Windows mà không cần tài khoản. Thư viện, lịch sử nghe và cài đặt nằm trên máy bạn. Miễn phí, mã nguồn mở." />
+    <meta name="theme-color" content="#0C0B0A" />
+    <link rel="canonical" href="%VITE_SITE_URL%/" />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="Kumo, trình phát nhạc cho Windows" />
+    <meta property="og:description" content="Nghe YouTube Music trên Windows mà không cần tài khoản. Thư viện, lịch sử nghe và cài đặt nằm trên máy bạn. Miễn phí, mã nguồn mở." />
+    <meta property="og:url" content="%VITE_SITE_URL%/" />
+    <meta property="og:image" content="%VITE_SITE_URL%/img/share.jpg" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/icon-256.png" />
+    <link rel="preload" href="/fonts/bricolage.woff2" as="font" type="font/woff2" crossorigin />
+    <!-- Before the first paint: the colours of the Theme picked last time. -->
+    <script src="/worn.js"></script>
+    <link rel="preload" href="/img/home-volt.webp" as="image" imagesrcset="/img/home-volt-960.webp 960w, /img/home-volt.webp 1920w" imagesizes="(min-width: 1400px) 1280px, 94vw" />
+    <script type="module" src="/src/home.ts"></script>
+  </head>
+  <body>
+    <nav class="top" aria-label="Chính">
+      <a class="brand" href="/"><svg viewBox="40 110 430 290" fill="currentColor" aria-hidden="true"><rect x="60" y="316" width="20" height="44" rx="10"/><rect x="93" y="286" width="20" height="74" rx="10"/><rect x="126" y="252" width="20" height="108" rx="10"/><rect x="159" y="214" width="20" height="146" rx="10"/><rect x="192" y="170" width="20" height="190" rx="10"/><circle cx="323" cy="262" r="98"/><circle cx="398" cy="304" r="56"/><rect x="225" y="262" width="98" height="98"/></svg>Kumo</a>
+      <a href="/gop-y">Góp ý</a>
+      <a class="wide" href="https://github.com/thuo-huynh/kumo">GitHub</a>
+      <a class="button small" href="https://github.com/thuo-huynh/kumo/releases/latest" data-download="setup">Tải về</a>
+    </nav>
+    <main>
+      <section class="hero">
+        <h1>Nghe YouTube Music, <span>không cần tài khoản.</span></h1>
+        <div class="pitch">
+          <p>Kumo là trình phát nhạc cho Windows. Thư viện, lịch sử nghe và cài đặt nằm trên máy bạn.</p>
+          <div>
+            <a class="button" href="https://github.com/thuo-huynh/kumo/releases/latest" data-download="setup"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" d="M12.5 4.5L12.5 15.5M7.5 10.5L12.5 15.5L17.5 10.5M5.5 20.5L19.5 20.5"/></svg>Tải cho Windows</a>
+            <p class="fine">Miễn phí, mã nguồn mở. Windows 10 hoặc 11, 64-bit. <a href="#tai">Cách mở lần đầu</a></p>
+          </div>
+        </div>
+        <fieldset class="themes">
+          <legend>Thử 12 theme của Kumo ngay trên trang này</legend>
+          <div>
+            <label title="Volt"><input type="radio" name="theme" value="volt" checked /><svg viewBox="0 0 28 28" aria-hidden="true"><circle cx="14" cy="14" r="13" fill="#0C0B0A" /><path d="M14 1a13 13 0 0 1 0 26Z" fill="#DDFF47" /></svg><span>Volt</span></label>
+            <label title="Mây đêm"><input type="radio" name="theme" value="night" /><svg viewBox="0 0 28 28" aria-hidden="true"><circle cx="14" cy="14" r="13" fill="#080A0E" /><path d="M14 1a13 13 0 0 1 0 26Z" fill="#7CD4FF" /></svg><span>Mây đêm</span></label>
+            <label title="AMOLED"><input type="radio" name="theme" value="amoled" /><svg viewBox="0 0 28 28" aria-hidden="true"><circle cx="14" cy="14" r="13" fill="#000000" /><path d="M14 1a13 13 0 0 1 0 26Z" fill="#FFFFFF" /></svg><span>AMOLED</span></label>
+            <label title="Hoàng hôn"><input type="radio" name="theme" value="dusk" /><svg viewBox="0 0 28 28" aria-hidden="true"><circle cx="14" cy="14" r="13" fill="#0E0908" /><path d="M14 1a13 13 0 0 1 0 26Z" fill="#FF9466" /></svg><span>Hoàng hôn</span></label>
+            <label title="Cực quang"><input type="radio" name="theme" value="aurora" /><svg viewBox="0 0 28 28" aria-hidden="true"><circle cx="14" cy="14" r="13" fill="#070C0B" /><path d="M14 1a13 13 0 0 1 0 26Z" fill="#5CF2B8" /></svg><span>Cực quang</span></label>
+            <label title="Tử đằng"><input type="radio" name="theme" value="wisteria" /><svg viewBox="0 0 28 28" aria-hidden="true"><circle cx="14" cy="14" r="13" fill="#0B090F" /><path d="M14 1a13 13 0 0 1 0 26Z" fill="#C6A2FF" /></svg><span>Tử đằng</span></label>
+            <label title="Nâu ấm"><input type="radio" name="theme" value="sepia" /><svg viewBox="0 0 28 28" aria-hidden="true"><circle cx="14" cy="14" r="13" fill="#15110D" /><path d="M14 1a13 13 0 0 1 0 26Z" fill="#E3A857" /></svg><span>Nâu ấm</span></label>
+            <label title="Than chì"><input type="radio" name="theme" value="graphite" /><svg viewBox="0 0 28 28" aria-hidden="true"><circle cx="14" cy="14" r="13" fill="#1B1D20" /><path d="M14 1a13 13 0 0 1 0 26Z" fill="#FFD166" /></svg><span>Than chì</span></label>
+            <label title="Nord"><input type="radio" name="theme" value="nord" /><svg viewBox="0 0 28 28" aria-hidden="true"><circle cx="14" cy="14" r="13" fill="#2E3440" /><path d="M14 1a13 13 0 0 1 0 26Z" fill="#88C0D0" /></svg><span>Nord</span></label>
+            <label title="Giấy"><input type="radio" name="theme" value="paper" /><svg viewBox="0 0 28 28" aria-hidden="true"><circle cx="14" cy="14" r="13" fill="#F6F1E9" /><path d="M14 1a13 13 0 0 1 0 26Z" fill="#4F6300" /></svg><span>Giấy</span></label>
+            <label title="Phấn"><input type="radio" name="theme" value="pastel" /><svg viewBox="0 0 28 28" aria-hidden="true"><circle cx="14" cy="14" r="13" fill="#F5F1FA" /><path d="M14 1a13 13 0 0 1 0 26Z" fill="#6A4BC4" /></svg><span>Phấn</span></label>
+            <label title="Tuyết"><input type="radio" name="theme" value="snow" /><svg viewBox="0 0 28 28" aria-hidden="true"><circle cx="14" cy="14" r="13" fill="#ECEFF4" /><path d="M14 1a13 13 0 0 1 0 26Z" fill="#2F5F9E" /></svg><span>Tuyết</span></label>
+          </div>
+        </fieldset>
+        <img id="shot" class="window" src="/img/home-volt.webp" srcset="/img/home-volt-960.webp 960w, /img/home-volt.webp 1920w" sizes="(min-width: 1400px) 1280px, 94vw" width="1920" height="1200" alt="Trang chủ của Kumo: bài đang phát, playlist và danh sách theo buổi" />
+      </section>
+
+      <section class="lyrics" id="lyrics" aria-labelledby="lyrics-title">
+        <div class="inner">
+          <div class="about">
+            <h2 id="lyrics-title">Lời chạy theo từng chữ</h2>
+            <p>Có karaoke toàn màn hình, và phiên âm cho tiếng Nhật, Hàn và Cyrillic. Lời lệch nhịp thì bạn chỉnh lại được.</p>
+          </div>
+          <div class="song">
+            <img src="/img/cover.webp" width="600" height="600" loading="lazy" alt="Bìa album mẫu: thành phố về đêm" />
+            <div class="seek">
+              <button type="button" id="play" aria-label="Phát phần chạy lời"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" d="M7.5 5.5L18.5 12L7.5 18.5Z"/></svg><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" d="M7.5 5.5H9.5A1 1 0 0 1 10.5 6.5V17.5A1 1 0 0 1 9.5 18.5H7.5A1 1 0 0 1 6.5 17.5V6.5A1 1 0 0 1 7.5 5.5ZM15.5 5.5H17.5A1 1 0 0 1 18.5 6.5V17.5A1 1 0 0 1 17.5 18.5H15.5A1 1 0 0 1 14.5 17.5V6.5A1 1 0 0 1 15.5 5.5Z"/></svg></button>
+              <time id="at">0:00</time>
+              <div class="bar" aria-hidden="true"><i><svg width="1040" height="16" viewBox="0 0 1040 16"><path d="M0 8q6.5 -6 13 0t13 0q6.5 -6 13 0t13 0q6.5 -6 13 0t13 0q6.5 -6 13 0t13 0q6.5 -6 13 0t13 0q6.5 -6 13 0t13 0q6.5 -6 13 0t13 0q6.5 -6 13 0t13 0q6.5 -6 13 0t13 0q6.5 -6 13 0t13 0q6.5 -6 13 0t13 0q6.5 -6 13 0t13 0q6.5 -6 13 0t13 0q6.5 -6 13 0t13 0q6.5 -6 13 0t13 0q6.5 -6 13 0t13 0q6.5 -6 13 0t13 0q6.5 -6 13 0t13 0q6.5 -6 13 0t13 0q6.5 -6 13 0t13 0q6.5 -6 13 0t13 0q6.5 -6 13 0t13 0q6.5 -6 13 0t13 0q6.5 -6 13 0t13 0q6.5 -6 13 0t13 0q6.5 -6 13 0t13 0q6.5 -6 13 0t13 0q6.5 -6 13 0t13 0q6.5 -6 13 0t13 0q6.5 -6 13 0t13 0q6.5 -6 13 0t13 0q6.5 -6 13 0t13 0q6.5 -6 13 0t13 0q6.5 -6 13 0t13 0q6.5 -6 13 0t13 0q6.5 -6 13 0t13 0q6.5 -6 13 0t13 0q6.5 -6 13 0t13 0q6.5 -6 13 0t13 0q6.5 -6 13 0t13 0" fill="none" stroke="currentColor" stroke-width="2.25" /></svg></i></div>
+              <span>0:16</span>
+            </div>
+            <p class="fine">Lời và bìa là dữ liệu mẫu, phần xem thử không có tiếng.</p>
+          </div>
+          <div class="lines" id="lines">
+            <p><span>Đêm</span> <span>trôi</span> <span>qua</span> <span>phố,</span> <span>đèn</span> <span>còn</span> <span>thức</span></p>
+            <p><span>Em</span> <span>hát</span> <span>khe</span> <span>khẽ</span> <span>bên</span> <span>hiên</span> <span>nhà</span></p>
+            <p><span>Mây</span> <span>ghé</span> <span>vai</span> <span>ai</span> <span>rồi</span> <span>đi</span> <span>mất</span></p>
+            <p><span>Để</span> <span>lại</span> <span>một</span> <span>khúc</span> <span>nhạc</span> <span>ngân</span> <span>nga</span></p>
+          </div>
+        </div>
+      </section>
+
+      <section class="pair">
+        <figure>
+          <img src="/img/stats.webp" width="1920" height="1200" loading="lazy" alt="Trang thống kê: giờ nghe trong tuần, bài và nghệ sĩ nghe nhiều" />
+          <figcaption>
+            <h2>Hiểu gu của bạn, ngay trên máy</h2>
+            <p>Thống kê nghe, nhìn lại năm và danh sách theo buổi trong ngày đều được tính trên máy bạn.</p>
+          </figcaption>
+        </figure>
+        <figure>
+          <img src="/img/equalizer.webp" width="1920" height="1200" loading="lazy" alt="Cài đặt âm thanh với equalizer mười dải" />
+          <figcaption>
+            <h2>Âm thanh theo ý bạn</h2>
+            <p>Equalizer, crossfade, AutoMix, chỉnh theo tai nghe và WASAPI exclusive.</p>
+          </figcaption>
+        </figure>
+      </section>
+
+      <section class="together">
+        <img src="/img/phone.webp" width="780" height="1688" loading="lazy" alt="Điện thoại điều khiển Kumo trên máy tính" />
+        <div>
+          <h2>Nghe chung, <span>và điều khiển từ ghế sofa.</span></h2>
+          <dl>
+            <div><dt>Điện thoại làm remote</dt><dd>Quét mã là điều khiển được, miễn là cùng Wi-Fi. Không phải cài thêm app.</dd></div>
+            <div><dt>Jam</dt><dd>Mở phòng nghe chung, bạn bè nghe cùng lúc và đề nghị bài tiếp theo.</dd></div>
+            <div><dt>Blend</dt><dd>Ghép gu của hai người thành một playlist.</dd></div>
+            <div><dt>Cast</dt><dd>Phát ra loa và TV trong cùng mạng.</dd></div>
+          </dl>
+        </div>
+      </section>
+
+      <section class="more">
+        <h2>Và những thứ dùng hằng ngày</h2>
+        <dl>
+          <div><dt>Nghe nhạc</dt><dd>Tìm bài hát, album, playlist, nghệ sĩ. Nhiều hàng đợi, radio theo bài, video, bỏ qua đoạn quảng cáo bằng SponsorBlock.</dd></div>
+          <div><dt>Podcast và đài</dt><dd>Podcast, sách nói, radio internet và file nhạc có sẵn trên máy. Podcast có lời thoại nếu feed hoặc YouTube có phụ đề.</dd></div>
+          <div><dt>Thư viện</dt><dd>Bài đã thích, playlist, playlist theo luật, tải về nghe offline. Nhập và xuất playlist, lấy thư viện từ Spotify.</dd></div>
+          <div><dt>Cửa sổ nhỏ</dt><dd>Mini player ba cỡ, phím tắt đổi được, tìm lệnh và bài hát bằng Ctrl+K.</dd></div>
+          <div><dt>Discord</dt><dd>Hiện bài đang nghe trên hồ sơ Discord, bạn bè bấm Tham gia để vào Jam. Mặc định tắt.</dd></div>
+          <div><dt>Ngôn ngữ</dt><dd>Tiếng Việt và tiếng Anh.</dd></div>
+        </dl>
+        <a href="https://github.com/thuo-huynh/kumo/blob/main/docs/FEATURES.md">Danh sách tính năng đầy đủ</a>
+      </section>
+
+      <section class="yours">
+        <h2>Kumo không có tài khoản riêng <span>và không gửi thống kê sử dụng.</span></h2>
+        <p>
+          Dữ liệu nằm ở <code>%LOCALAPPDATA%\Kumo</code>. Để hoạt động, Kumo gọi thẳng tới YouTube Music và dịch vụ của tính năng bạn dùng, ví dụ
+          LRCLIB cho lời bài hát. Đăng nhập YouTube Music, Spotify, Last.fm và ListenBrainz là tuỳ chọn.
+        </p>
+      </section>
+
+      <section class="get" id="tai">
+        <h2>Tải Kumo <span data-version></span></h2>
+        <div class="builds">
+          <a href="https://github.com/thuo-huynh/kumo/releases/latest" data-download="setup"><strong>Bộ cài</strong><span>Không cần quyền admin, tự báo khi có bản mới.</span><em data-size="setup">.exe</em><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" d="M12.5 4.5L12.5 15.5M7.5 10.5L12.5 15.5L17.5 10.5M5.5 20.5L19.5 20.5"/></svg></a>
+          <a href="https://github.com/thuo-huynh/kumo/releases/latest" data-download="portable"><strong>Portable</strong><span>Giải nén rồi chạy, dữ liệu nằm ngay bên cạnh. Không tự cập nhật.</span><em data-size="portable">.zip</em><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" d="M12.5 4.5L12.5 15.5M7.5 10.5L12.5 15.5L17.5 10.5M5.5 20.5L19.5 20.5"/></svg></a>
+        </div>
+        <div class="notes">
+          <div>
+            <h3>Windows chặn lần mở đầu?</h3>
+            <p>Kumo chưa có chứng chỉ ký mã, nên SmartScreen có thể hiện cảnh báo. Bấm <b>More info</b>, rồi <b>Run anyway</b>.</p>
+          </div>
+          <div>
+            <h3>Nhạc có thể ngừng chạy</h3>
+            <p>Kumo dùng API không chính thức của YouTube Music, nên có thể hỏng khi YouTube thay đổi. Khi đó hãy xem đã có bản mới chưa.</p>
+          </div>
+          <div>
+            <h3>Chưa thử trên thiết bị và tài khoản thật</h3>
+            <p>Cast, WASAPI exclusive, 256 kbps bằng tài khoản Premium và nhập file zip của Spotify. Bạn thử được thì kể cho mình nhé.</p>
+          </div>
+        </div>
+      </section>
+
+      <a class="ask" href="/gop-y">
+        <h2>Kumo còn thiếu gì?</h2>
+        <p>Viết góp ý hoặc bỏ phiếu cho điều bạn muốn có <svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" d="M4.5 12.5L20.5 12.5M14.5 6.5L20.5 12.5L14.5 18.5"/></svg></p>
+      </a>
+    </main>
+    <footer>
+      <p>
+        Mã nguồn theo giấy phép <a href="https://github.com/thuo-huynh/kumo/blob/main/LICENSE">MIT</a>. Kumo lấy cảm hứng và dùng lại một số
+        thành phần của <a href="https://github.com/shadesofdeath/ShadeTube">ShadeTube</a>. This product includes software developed by shadesofdeath.
+      </p>
+      <p>Kumo là dự án độc lập, không liên kết với Google, YouTube hay Spotify. Bạn tự chịu trách nhiệm tuân thủ điều khoản của các dịch vụ mình dùng.</p>
+    </footer>
+  </body>
+</html>

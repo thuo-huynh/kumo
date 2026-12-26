@@ -1,0 +1,210 @@
+@import "../../src/styles/tokens.css";
+
+@font-face {
+  font-family: "Bricolage Grotesque";
+  src: url("/fonts/bricolage.woff2") format("woff2");
+  font-weight: 200 800;
+  font-display: swap;
+}
+@font-face {
+  font-family: "JetBrains Mono";
+  src: url("/fonts/jetbrains.woff2") format("woff2");
+  font-weight: 100 800;
+  font-display: swap;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  scroll-behavior: smooth;
+  scrollbar-color: var(--k-hairline-strong) transparent;
+  -webkit-text-size-adjust: none;
+  text-size-adjust: none;
+}
+
+body {
+  --side: max(clamp(1.25rem, 4vw, 4rem), calc((100vw - 1280px) / 2));
+  margin: 0;
+  background-color: var(--k-bg-base);
+  color: var(--k-fg-primary);
+  font: 400 1.0625rem/1.55 var(--k-font-ui);
+  -webkit-font-smoothing: antialiased;
+  caret-color: var(--k-accent-base);
+}
+/* The Theme's two glows stay with the window, as in the app. */
+body::before {
+  content: "";
+  position: fixed;
+  z-index: -1;
+  inset: 0;
+  background:
+    radial-gradient(70vw 60vh at 90% -5%, var(--k-glow-1), transparent 74%),
+    radial-gradient(60vw 60vh at -5% 104%, var(--k-glow-2), transparent 74%);
+}
+
+h1,
+h2,
+h3,
+p,
+ul,
+dl,
+dd,
+figure,
+fieldset {
+  margin: 0;
+  padding: 0;
+}
+p,
+dd {
+  text-wrap: pretty;
+}
+ul {
+  list-style: none;
+}
+fieldset {
+  border: 0;
+  min-width: 0;
+}
+img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+}
+h1,
+h2 {
+  font-weight: 800;
+  line-height: 1.08;
+  letter-spacing: -0.035em;
+  text-wrap: balance;
+}
+h1 span,
+h2 span {
+  font-weight: 300;
+}
+button,
+input,
+textarea,
+select {
+  font: inherit;
+  color: inherit;
+}
+button {
+  cursor: pointer;
+}
+a {
+  color: inherit;
+  text-decoration-color: var(--k-accent-line);
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 0.22em;
+}
+::selection {
+  background: var(--k-accent-base);
+  color: var(--k-accent-on-accent);
+}
+:focus-visible {
+  outline: 2px solid var(--k-accent-base);
+  outline-offset: 3px;
+}
+
+.fine {
+  color: var(--k-fg-secondary);
+  font-size: 0.875rem;
+}
+
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.6rem;
+  min-height: 3.25rem;
+  padding: 0 1.6rem;
+  border: 0;
+  border-radius: 999px;
+  background: var(--k-accent-base);
+  color: var(--k-accent-on-accent);
+  font-weight: 700;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.button svg {
+  width: 1.4rem;
+  height: 1.4rem;
+}
+.button:hover {
+  background: var(--k-accent-hover);
+}
+.button:active {
+  background: var(--k-accent-pressed);
+}
+.button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+.button.small {
+  min-height: 2.75rem;
+  padding: 0 1.2rem;
+}
+
+.top {
+  display: flex;
+  align-items: center;
+  gap: clamp(1rem, 3vw, 2rem);
+  padding: 1rem var(--side);
+  font-weight: 600;
+}
+.top a:not(.button) {
+  padding: 0.6rem 0;
+  text-decoration: none;
+}
+.top a:not(.button, .brand):hover,
+.top [aria-current] {
+  text-decoration: underline !important;
+}
+.top .brand {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  margin-right: auto;
+  font-size: 1.25rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+.brand svg {
+  height: 1.4rem;
+  color: var(--k-accent-base);
+}
+@media (max-width: 480px) {
+  .top .wide {
+    display: none;
+  }
+}
+
+footer {
+  display: grid;
+  gap: 1rem 4rem;
+  padding: 3rem var(--side);
+  border-top: 1px solid var(--k-hairline-subtle);
+  color: var(--k-fg-secondary);
+  font-size: 0.875rem;
+}
+@media (min-width: 800px) {
+  footer {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}
