@@ -135,10 +135,10 @@ export function connectBoard(url: string, key: string, voter: string): Board {
     return answer.json();
   }
   return {
-    ideas: () => call("list_ideas", { p_voter: voter }),
-    comments: (idea) => call("list_comments", { p_idea: idea }),
-    add: ({ title, body, kind, author }) => call("add_idea", { p_voter: voter, p_title: title, p_body: body, p_kind: kind, p_author: author }),
-    vote: (idea, on) => call("set_vote", { p_voter: voter, p_idea: idea, p_on: on }),
-    comment: (idea, body, author) => call("add_comment", { p_idea: idea, p_body: body, p_author: author }),
+    ideas: () => call("kumo_list_ideas", { p_voter: voter }),
+    comments: (idea) => call("kumo_list_comments", { p_idea: idea }),
+    add: ({ title, body, kind, author }) => call("kumo_add_idea", { p_voter: voter, p_title: title, p_body: body, p_kind: kind, p_author: author }),
+    vote: (idea, on) => call("kumo_set_vote", { p_voter: voter, p_idea: idea, p_on: on }),
+    comment: (idea, body, author) => call("kumo_add_comment", { p_idea: idea, p_body: body, p_author: author }),
   };
 }

@@ -10,13 +10,13 @@ npx vitest run site
 
 ## Đưa lên mạng
 
-1. Tạo dự án Supabase và chạy file trong `supabase/migrations/`.
-2. Tạo dự án Vercel từ repo này. `vercel.json` ở gốc repo đã có lệnh build.
-3. Đặt hai biến môi trường trên Vercel: `VITE_SUPABASE_URL` (`https://….supabase.co`) và `VITE_SUPABASE_KEY` (publishable key). Cả hai đều công khai. Thiếu chúng thì `/gop-y` chỉ dẫn sang GitHub.
+1. Chọn dự án Supabase (hiện dùng chung một dự án có sẵn) và chạy file trong `supabase/migrations/`.
+2. Ghi địa chỉ API và publishable key vào `.env.production`. Cả hai đều công khai. Thiếu chúng thì `/gop-y` chỉ dẫn sang GitHub.
+3. Tạo dự án Vercel từ repo này. `vercel.json` ở gốc repo đã có lệnh build. Từ đó mỗi lần `main` đổi, trang tự cập nhật.
 
 ## Quản lý góp ý
 
-Mở Table Editor của Supabase, chọn schema `feedback`:
+Mở Table Editor của Supabase, chọn schema `kumo_feedback`:
 
 - `ideas.status`: `open` (Đang xem), `planned` (Sẽ làm), `doing` (Đang làm), `done` (Đã có), `declined` (Chưa làm).
 - `ideas.reply`: câu trả lời hiện dưới tên Kumo.

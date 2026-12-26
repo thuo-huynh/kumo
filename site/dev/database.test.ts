@@ -7,11 +7,11 @@ let base: Awaited<ReturnType<typeof openDatabase>>;
 beforeAll(async () => {
   base = await openDatabase();
 });
-beforeEach(() => base.db.exec("truncate feedback.ideas, feedback.votes, feedback.comments, feedback.writes"));
+beforeEach(() => base.db.exec("truncate kumo_feedback.ideas, kumo_feedback.votes, kumo_feedback.comments, kumo_feedback.writes"));
 
 const add = (more = {}, address?: string) =>
-  base.rpc("add_idea", { p_voter: ME, p_title: "Hẹn giờ tắt nhạc", p_body: "", p_kind: "feature", p_author: "", ...more }, address);
-const list = async (voter = ME) => (await base.rpc("list_ideas", { p_voter: voter })).body as Record<string, unknown>[];
+  base.rpc("kumo_add_idea", { p_voter: ME, p_title: "Hẹn giờ tắt nhạc", p_body: "", p_kind: "feature", p_author: "", ...more }, address);
+const list = async (voter = ME) => (await base.rpc("kumo_list_ideas", { p_voter: voter })).body as Record<string, unknown>[];
 
 describe("the feedback board's database", () => {
   it("keeps an idea with its author's vote", async () => {
@@ -22,7 +22,7 @@ describe("the feedback board's database", () => {
 
   it("counts one vote for each browser, and takes it back", async () => {
     const { body: id } = await add();
-    const vote = (p_on: boolean) => base.rpc("set_vote", { p_voter: YOU, p_idea: id, p_on });
+    const vote = (p_on: boolean) => base.rpc("kumo_set_vote", { p_voter: YOU, p_idea: id, p_on });
     expect((await vote(true)).body).toBe(2);
     expect((await vote(true)).body).toBe(2);
     expect((await vote(false)).body).toBe(1);
@@ -30,8 +30,8 @@ describe("the feedback board's database", () => {
 
   it("keeps comments in the order they came", async () => {
     const { body: id } = await add();
-    for (const p_body of ["một", "hai"]) await base.rpc("add_comment", { p_idea: id, p_body, p_author: "" });
-    expect((await base.rpc("list_comments", { p_idea: id })).body).toMatchObject([{ body: "một" }, { body: "hai" }]);
+    for (const p_body of ["một", "hai"]) await base.rpc("kumo_add_comment", { p_idea: id, p_body, p_author: "" });
+    expect((await base.rpc("kumo_list_comments", { p_idea: id })).body).toMatchObject([{ body: "một" }, { body: "hai" }]);
     expect(await list()).toMatchObject([{ comments: 2 }]);
   });
 
@@ -46,7 +46,7 @@ describe("the feedback board's database", () => {
     for (let i = 0; i < 5; i++) expect((await add({}, "1.1.1.1")).status).toBe(200);
     expect((await add({}, "1.1.1.1")).status).toBe(429);
     expect((await add({}, "2.2.2.2")).status).toBe(200);
-    expect(JSON.stringify((await base.db.query("select * from feedback.writes")).rows)).not.toContain("1.1.1.1");
+    expect(JSON.stringify((await base.db.query("select * from kumo_feedback.writes")).rows)).not.toContain("1.1.1.1");
   });
 
   it("takes the IPv6 addresses of one home as one", async () => {
@@ -57,17 +57,17 @@ describe("the feedback board's database", () => {
 
   it("refuses a comment with nothing in it", async () => {
     const { body: id } = await add();
-    expect((await base.rpc("add_comment", { p_idea: id, p_body: " \n\n ", p_author: "" })).status).toBe(400);
+    expect((await base.rpc("kumo_add_comment", { p_idea: id, p_body: " \n\n ", p_author: "" })).status).toBe(400);
   });
 
   it("shows nothing of a hidden idea and takes nothing for it", async () => {
     const { body: id } = await add();
-    await base.rpc("add_comment", { p_idea: id, p_body: "một", p_author: "" });
-    await base.db.exec("update feedback.ideas set hidden = true");
+    await base.rpc("kumo_add_comment", { p_idea: id, p_body: "một", p_author: "" });
+    await base.db.exec("update kumo_feedback.ideas set hidden = true");
     expect(await list()).toEqual([]);
-    expect((await base.rpc("list_comments", { p_idea: id })).body).toEqual([]);
-    expect((await base.rpc("set_vote", { p_voter: YOU, p_idea: id, p_on: true })).status).toBe(404);
-    expect((await base.rpc("add_comment", { p_idea: id, p_body: "hai", p_author: "" })).status).toBe(404);
+    expect((await base.rpc("kumo_list_comments", { p_idea: id })).body).toEqual([]);
+    expect((await base.rpc("kumo_set_vote", { p_voter: YOU, p_idea: id, p_on: true })).status).toBe(404);
+    expect((await base.rpc("kumo_add_comment", { p_idea: id, p_body: "hai", p_author: "" })).status).toBe(404);
   });
 
   it("gives visitors no way to the tables", async () => {
@@ -75,7 +75,7 @@ describe("the feedback board's database", () => {
       await expect(
         base.db.transaction(async (tx) => {
           await tx.exec("set local role anon");
-          await tx.query(`select * from feedback.${table}`);
+          await tx.query(`select * from kumo_feedback.${table}`);
         }),
       ).rejects.toThrow(/permission denied/);
   });
