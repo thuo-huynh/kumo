@@ -46,8 +46,8 @@ const vi = {
     failed: "Không tải được hình. Tiếng vẫn phát bình thường.",
   },
   discord: {
-    show: "Hiện bài đang nghe trên Discord", appId: "Application ID",
-    hint: "Tạo một ứng dụng ở discord.com/developers/applications rồi dán Application ID vào đây. Tên ứng dụng là tên Discord hiện sau “Đang nghe”.",
+    show: "Hiện bài đang nghe trên Discord",
+    hint: "Mở app Discord trên máy này là được, không cần đăng nhập. Bạn bè thấy tên bài, nghệ sĩ và ảnh bìa. Phiên riêng tư không hiện.",
   },
   scrobble: {
     about: "Gửi lượt nghe lên ListenBrainz. Private session không gửi gì. Token lấy ở listenbrainz.org/settings.",
@@ -107,8 +107,8 @@ const en: typeof vi = {
     failed: "The picture could not be loaded. The sound goes on.",
   },
   discord: {
-    show: "Show what I listen to on Discord", appId: "Application ID",
-    hint: "Create an application at discord.com/developers/applications and paste its Application ID here. Discord shows its name after “Listening to”.",
+    show: "Show what I listen to on Discord",
+    hint: "Just have the Discord app open on this computer, no sign-in needed. Friends see the title, artist and cover. A private session is never shown.",
   },
   scrobble: {
     about: "Sends what you listen to ListenBrainz. A Private session sends nothing. The token is at listenbrainz.org/settings.",

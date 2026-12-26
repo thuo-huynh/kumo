@@ -11,7 +11,7 @@ import { Premium } from "../../components/Premium";
 import { RemoteSettings } from "../../components/Remote";
 import { LastFm, Scrobbling } from "../../components/Scrobbling";
 import { Spotify } from "../../components/Spotify";
-import { input, Row, smallButton } from "../../components/ui";
+import { Row, smallButton } from "../../components/ui";
 import { Updates } from "../../components/Updates";
 import { api } from "../../lib/api";
 import { radioApi } from "../../lib/radio";
@@ -46,29 +46,6 @@ export function Devices() {
   );
 }
 
-function Discord() {
-  const { t } = useTranslation();
-  const on = useSettings((s) => s.discordPresence);
-  const appId = useSettings((s) => s.discordAppId);
-  const save = useSave();
-  return (
-    <>
-      <Toggle name="discordPresence" label={t("discord.show")} />
-      {on && (
-        <Row title={t("discord.appId")} hint={t("discord.hint")}>
-          <input
-            inputMode="numeric"
-            aria-label={t("discord.appId")}
-            className={`w-56 ${input}`}
-            value={appId}
-            onChange={(e) => save({ discordAppId: e.target.value.replace(/\D/g, "") })}
-          />
-        </Row>
-      )}
-    </>
-  );
-}
-
 export function Accounts() {
   const { t } = useTranslation();
   return (
@@ -82,7 +59,7 @@ export function Accounts() {
         <Section title={t("settings.sending")}>
           <Scrobbling />
           <LastFm />
-          <Discord />
+          <Toggle name="discordPresence" label={t("discord.show")} hint={t("discord.hint")} />
         </Section>
       </div>
     </>

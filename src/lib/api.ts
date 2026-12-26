@@ -20,8 +20,11 @@ export interface Track {
 export type ExportFormat = "m3u8" | "csv" | "xspf" | "json";
 
 export interface DiscordActivity {
+  videoId: string;
   title: string;
   artists: string;
+  album?: string;
+  coverUrl?: string;
   startedAt: number;
   durationSec: number;
 }
@@ -205,7 +208,6 @@ export interface Settings {
   discordPresence: boolean;
   romanizeLyrics: boolean;
   lyricsOrder: "lrclib" | "youtubelrclib" | "lrclibonly" | "lrclibnetease" | "neteaselrclib";
-  discordAppId: string;
   /** Ctrl+Alt+Space, → and ← while another app has focus. */
   globalHotkeys: boolean;
   /** Only the shortcuts changed from their defaults. */
@@ -312,7 +314,6 @@ export const DEFAULT_SETTINGS: Settings = {
   discordPresence: false,
   romanizeLyrics: false,
   lyricsOrder: "lrclib",
-  discordAppId: "",
   globalHotkeys: false,
   shortcuts: {},
   themePreset: "",

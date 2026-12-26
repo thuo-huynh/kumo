@@ -677,11 +677,10 @@ fn discord_update(
     activity: Option<discord::Activity>,
 ) {
     let settings = state.settings.get();
-    let app_id = settings.discord_app_id.trim();
-    if !settings.discord_presence || app_id.is_empty() || state.history.is_private() {
+    if !settings.discord_presence || state.history.is_private() {
         presence.clear();
     } else {
-        presence.show(app_id, activity);
+        presence.show(settings.language, activity);
     }
 }
 

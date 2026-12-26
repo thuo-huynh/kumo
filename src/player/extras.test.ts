@@ -86,4 +86,13 @@ describe("Discord status", () => {
     player.usePlayer.setState({ status: "paused" });
     expect(send.mock.calls.map(([a]) => a && (a as { startedAt: number }).startedAt)).toEqual([100_000, 41_000, null]);
   });
+
+  it("says which album and cover the Track has", () => {
+    const send = vi.fn(async (_: unknown) => {});
+    const player = createPlayer(fake({}), async () => ({ url: "u", mimeType: "" }));
+    connectDiscord(player, () => true, send, () => 0);
+    const item = { ...track, album: { title: "First" }, thumbnailUrl: "https://c/1" };
+    player.usePlayer.setState({ queue: { ...player.usePlayer.getState().queue, items: [item], order: [0], position: 0 }, status: "playing" });
+    expect(send).toHaveBeenCalledWith(expect.objectContaining({ videoId: "a", album: "First", coverUrl: "https://c/1" }));
+  });
 });
