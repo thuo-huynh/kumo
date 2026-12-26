@@ -27,6 +27,8 @@ export const useUi = create(() => ({
   palette: false,
   /** The Jam dialog. */
   jam: false,
+  /** The code of an invite opened outside Kumo, for the user to say yes to. */
+  jamCode: "",
   /** What Now Playing shows beside the cover. "lyrics" is also the first tab of what is spoken. */
   nowTab: "lyrics" as "lyrics" | "queue" | "video" | "chapters" | "transcript" | "notes",
   /** The Track whose menu is open at the pointer. */
@@ -37,6 +39,8 @@ export const useUi = create(() => ({
   /** The Track whose audio is being changed. */
   sourceTrack: null as Track | null,
   creditsTrack: null as Track | null,
+  /** The song "About this song" tells of. */
+  aboutTrack: null as Track | null,
   /** The local file whose tags are being edited. */
   taggingId: null as string | null,
 }));

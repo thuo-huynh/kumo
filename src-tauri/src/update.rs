@@ -1,6 +1,8 @@
 //! Updates from the repository's GitHub releases. A build only installs what was signed
 //! with the key matching `plugins.updater.pubkey`; with no key there, updates are off.
 
+use std::path::PathBuf;
+
 use serde::Serialize;
 use tauri::{AppHandle, Runtime};
 use tauri_plugin_updater::{Update, UpdaterExt};
@@ -12,9 +14,11 @@ pub struct Available {
     pub version: String,
 }
 
-/// The portable copy is replaced by hand: the installer would put a second Kumo elsewhere.
-fn portable() -> bool {
-    std::env::current_exe().is_ok_and(|exe| exe.with_file_name("portable").is_file())
+/// The folder of a portable copy, which has a file named `portable` beside the program.
+/// It is replaced by hand: the installer would put a second Kumo elsewhere.
+pub fn portable() -> Option<PathBuf> {
+    let folder = std::env::current_exe().ok()?.parent()?.to_path_buf();
+    folder.join("portable").is_file().then_some(folder)
 }
 
 fn configured<R: Runtime>(app: &AppHandle<R>) -> bool {
@@ -25,7 +29,7 @@ fn configured<R: Runtime>(app: &AppHandle<R>) -> bool {
         .get("updater")
         .and_then(|updater| updater.get("pubkey"))
         .and_then(|key| key.as_str());
-    !portable() && key.is_some_and(|key| !key.is_empty())
+    portable().is_none() && key.is_some_and(|key| !key.is_empty())
 }
 
 async fn find<R: Runtime>(app: &AppHandle<R>) -> Result<Option<Update>> {

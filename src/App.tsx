@@ -7,6 +7,7 @@ import { CastBanner } from "./components/Cast";
 import { AddToPlaylistDialog } from "./components/dialogs";
 import { CommandPalette } from "./components/CommandPalette";
 import { GlowField } from "./components/GlowField";
+import { AboutDialog } from "./components/AboutDialog";
 import { CreditsDialog } from "./components/CreditsDialog";
 import { OfflineNotice } from "./components/Downloads";
 import { PrivateBadge } from "./components/History";
@@ -46,7 +47,7 @@ import { usePlayer } from "./player/store";
 import { toast, useUi } from "./stores/ui";
 
 function JamOverlay() {
-  return <JamDialog open={useUi((s) => s.jam)} onClose={() => useUi.setState({ jam: false })} />;
+  return <JamDialog open={useUi((s) => s.jam)} onClose={() => useUi.setState({ jam: false, jamCode: "" })} />;
 }
 
 export function Shell() {
@@ -96,6 +97,7 @@ export function Shell() {
       <AddToPlaylistDialog />
       <SourceDialog />
       <CreditsDialog />
+      <AboutDialog />
       <TagEditor />
       <CommandPalette />
       <Welcome />

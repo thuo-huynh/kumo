@@ -24,9 +24,16 @@ use crate::AppState;
 #[tauri::command]
 pub fn history_record(app: tauri::AppHandle, state: State<AppState>, play: Play) -> Result<()> {
     // Only what the history takes is scrobbled, so a Private session sends nothing.
-    if state.history.record(&state.library, &play)?
-        && app.state::<Scrobbling>().queue(&state.library, &play)?
-    {
+    if !state.history.record(&state.library, &play)? {
+        return Ok(());
+    }
+    if state.settings.get().youtube_history {
+        let (app, play) = (app.clone(), play.clone());
+        tauri::async_runtime::spawn(async move {
+            app.state::<AppState>().max.listened(&play).await;
+        });
+    }
+    if app.state::<Scrobbling>().queue(&state.library, &play)? {
         tauri::async_runtime::spawn(crate::scrobble_commands::send_waiting(app.clone()));
     }
     Ok(())

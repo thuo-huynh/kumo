@@ -12,6 +12,7 @@ import pickerScrollbar from "./styles/picker-scrollbar.css?raw";
 import { createRouter, Providers } from "./App";
 import { connectNotifications, connectTaskbar, connectTaskbarButtons, connectTray } from "./player/media";
 import { connectCast } from "./player/cast";
+import { connectInvites } from "./player/invites";
 import { connectJam } from "./player/jam";
 import { connectRemote } from "./player/remote";
 import { connectDiscord } from "./player/discord";
@@ -41,6 +42,7 @@ connectSystemControls({ usePlayer, useProgress });
 connectRemote({ usePlayer, useProgress }, output);
 connectCast({ usePlayer, useProgress }, output);
 connectJam({ usePlayer, useProgress }, () => output.getPosition());
+connectInvites();
 
 void loadBlocks();
 connectDownloads();

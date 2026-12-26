@@ -21,3 +21,14 @@ Trước đây mỗi người dùng phải tự tạo một ứng dụng trên t
 - App Discord trên máy phải đang chạy; bản web không nhận được.
 - Ứng dụng "kumo" bị xoá thì trạng thái của mọi người dùng ngừng hiện cho đến khi có bản Kumo mới.
 - Tên hiện sau "Đang nghe" đổi được trên trang của Discord mà không cần phát hành lại Kumo.
+
+## Tham gia Jam từ Discord (#221)
+
+Host một Jam có thể cho người khác bấm Tham gia ngay trên trạng thái Discord.
+
+- Có công tắc riêng, mặc định tắt, nói rõ rằng ai thấy trạng thái cũng vào được phòng. Mã mời Jam (ADR-0008) đi qua Discord, nên Discord và ai bấm Tham gia đều có nó. Không thu hồi được từng khách; muốn loại ai thì đóng phòng.
+- Trạng thái có `party` (số người, và một id băm từ mã nên không suy ngược ra mã) và `secrets.join`. Discord không nhận trạng thái vừa có secret vừa có nút, nên lúc đó không có nút nghe và nút tải.
+- Kumo đăng ký nhận `ACTIVITY_JOIN` trên cùng pipe, mỗi giây xem một lần có tin mới mà không đọc chờ, vì đọc chờ trên pipe của Windows chặn luôn việc ghi.
+- Discord mở Kumo bằng `discord-<Application ID>:` và giữ lượt tham gia 180 giây; trong lúc đó Kumo giữ pipe dù chưa phát gì. Kumo cũng nhận link `kumo://jam/…`. Cả hai được đăng ký cho riêng người dùng Windows (`HKCU\Software\Classes`), chỉ bởi bản cài đặt; gỡ Kumo thì xoá. Bản portable không ghi gì vào Windows, nên không mở được từ ngoài.
+- Bấm Tham gia trên Discord thì vào phòng ngay. Mở link thì Kumo điền sẵn mã và chờ người dùng bấm, vì trang web nào cũng mở được link. Đang ở trong một Jam thì Kumo không tự rời phòng.
+- Bài đang tạm dừng thì trạng thái không hiện, nên nút Tham gia cũng không có.

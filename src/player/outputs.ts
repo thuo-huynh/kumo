@@ -56,6 +56,11 @@ export class OutputEngine implements AudioEngine {
     if (this.wanted) next.play().catch(() => this.emit("error"));
   }
 
+  /** Whether the sound comes out of this computer. */
+  isHere() {
+    return this.active === this.local;
+  }
+
   /** Comes back to this computer, but only if `engine` is where the sound is. */
   leave(engine: AudioEngine) {
     if (this.active === engine) this.use();

@@ -60,6 +60,20 @@ describe("YouTube Premium audio", () => {
     );
   });
 
+  it("sends listens to the history only once turned on, and says when that stopped working", async () => {
+    open("/settings/accounts");
+    const history = () => screen.findByRole("switch", { name: "Send listens to the YouTube Music history" });
+    expect(await history()).toBeDisabled();
+    replies.premium_sign_in = { supported: true, signedIn: true, historyRefused: true };
+    fireEvent.click(await screen.findByRole("button", { name: "Sign in to YouTube" }));
+    await vi.waitFor(async () => expect(await history()).toBeEnabled());
+    expect(await history()).not.toBeChecked();
+    expect(screen.queryByText(/listens are not sent/)).toBeNull();
+    fireEvent.click(await history());
+    expect(await screen.findByText(/listens are not sent/)).toBeInTheDocument();
+    expect(called("settings_set").at(-1)?.[1]).toMatchObject({ settings: { youtubeHistory: true } });
+  });
+
   it("cannot sign in where there is nowhere safe to keep the session", async () => {
     replies.premium_status = { supported: false, signedIn: false };
     open("/settings/accounts");

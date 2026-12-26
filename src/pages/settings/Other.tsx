@@ -48,6 +48,7 @@ export function Devices() {
 
 export function Accounts() {
   const { t } = useTranslation();
+  const discord = useSettings((s) => s.discordPresence);
   return (
     <>
       <p className="max-w-3xl text-fg-secondary">{t("settings.noAccount")}</p>
@@ -60,6 +61,7 @@ export function Accounts() {
           <Scrobbling />
           <LastFm />
           <Toggle name="discordPresence" label={t("discord.show")} hint={t("discord.hint")} />
+          <Toggle name="discordJam" label={t("discord.jam")} hint={t("discord.jamHint")} disabled={!discord} />
         </Section>
       </div>
     </>

@@ -1,4 +1,4 @@
-/** Premium's 256 kbps audio: the switch, and the sign-in it needs. */
+/** The YouTube sign-in, and the two things it is used for: 256 kbps audio and the history. */
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -12,6 +12,7 @@ export function Premium() {
   const { t } = useTranslation();
   const client = useQueryClient();
   const on = useSettings((s) => s.maxQuality);
+  const history = useSettings((s) => s.youtubeHistory);
   const save = useSave();
   const { data: status } = useQuery({ queryKey: ["premium"], queryFn: () => api.premiumStatus().catch(() => null) });
   const [waiting, setWaiting] = useState(false);
@@ -35,7 +36,7 @@ export function Premium() {
         ? "premium.signedIn"
         : waiting
           ? "premium.waiting"
-          : on
+          : on || history
             ? "premium.needsSignIn"
             : undefined;
 
@@ -55,6 +56,13 @@ export function Premium() {
           </button>
         )}
       </Row>
+      <SwitchRow
+        label={t("premium.history")}
+        hint={t(history && status?.historyRefused ? "premium.historyRefused" : "premium.historyAbout")}
+        checked={history}
+        disabled={!status?.signedIn && !history}
+        onChange={(youtubeHistory) => save({ youtubeHistory })}
+      />
     </>
   );
 }

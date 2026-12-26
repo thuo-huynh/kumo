@@ -3,7 +3,7 @@
 //! The host alone decides what enters the Queue. See docs/adr/0008-jam-broker.md.
 
 pub mod commands;
-mod crypto;
+pub(crate) mod crypto;
 pub mod mqtt;
 
 use std::collections::{HashMap, VecDeque};
@@ -19,11 +19,17 @@ use crate::error::{AppError, Code, Result};
 use crate::model::{AlbumRef, Track};
 use crypto::{Invite, Room, Signer};
 
+/// The code in an invite link or in a pasted code, when it is one Kumo can read.
+pub fn invite_code(text: &str) -> Option<String> {
+    let code = text.trim().trim_end_matches('/');
+    Invite::parse(code).ok().map(|invite| invite.code())
+}
+
 /// Largest sealed message accepted.
 const MAX_PAYLOAD: usize = 128 * 1024;
 const UP_NEXT: usize = 50;
 /// Guests in the room at once.
-const MAX_GUESTS: usize = 64;
+pub const MAX_GUESTS: usize = 64;
 /// Sender ids a host remembers, to refuse replays; past this, those who left are forgotten.
 const MAX_SENDERS: usize = 1024;
 /// Tracks all guests together may add in `WINDOW`.

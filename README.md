@@ -46,7 +46,7 @@ Danh sách đầy đủ: [`docs/FEATURES.md`](docs/FEATURES.md).
 
 Kumo không có tài khoản riêng và không gửi thống kê sử dụng. Thư viện, lịch sử nghe và cài đặt nằm ở `%LOCALAPPDATA%\Kumo`.
 
-Để hoạt động, Kumo gọi thẳng tới YouTube Music và các dịch vụ của tính năng bạn dùng, ví dụ LRCLIB cho lời bài hát hay Apple cho danh mục podcast. Đăng nhập YouTube Music, Spotify, Last.fm và ListenBrainz là tuỳ chọn.
+Để hoạt động, Kumo gọi thẳng tới YouTube Music và các dịch vụ của tính năng bạn dùng, ví dụ LRCLIB cho lời bài hát hay Apple cho danh mục podcast, và Genius, MusicBrainz khi bạn mở “Về bài hát này”. Đăng nhập YouTube Music, Spotify, Last.fm và ListenBrainz là tuỳ chọn.
 
 ## Phím tắt chính
 

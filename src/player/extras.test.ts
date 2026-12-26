@@ -1,10 +1,12 @@
 import { describe, expect, it, vi } from "vitest";
 import type { AudioEngine } from "./engine";
-import { createPreview } from "./preview";
+import { createPreview, usePreview } from "./preview";
 import { connectDiscord } from "./discord";
+import { OUT, useJam } from "./jamState";
 import { connectScrobble } from "./scrobble";
 import { connectSponsorBlock } from "./sponsor";
 import { createPlayer } from "./store";
+import { useSettings } from "../stores/settings";
 
 const flush = () => new Promise((r) => setTimeout(r, 0));
 const track = { videoId: "a", title: "a", artists: [], durationSec: 100 };
@@ -29,6 +31,68 @@ describe("preview", () => {
     await preview.start(track);
     preview.stop();
     expect(state.status).toBe("paused");
+  });
+
+  const setup = (over: object = {}) => {
+    const state = { status: "playing", volume: 0.8, muted: false, toggle: vi.fn(() => {
+      state.status = state.status === "playing" ? "paused" : "playing";
+    }) };
+    const levels: number[] = [];
+    const audio = { load: vi.fn(), seek: vi.fn(), pause: vi.fn(), setVolume: vi.fn(), ...over };
+    const failed = vi.fn();
+    const preview = createPreview(() => fake(audio), async () => ({ url: "p", mimeType: "" }), () => state, (x) => levels.push(x) > 0, failed);
+    return { state, levels, audio, failed, preview };
+  };
+
+  it("fades what was playing out and back in, and starts well into the song", async () => {
+    const { state, levels, audio, preview } = setup();
+    await preview.start(track);
+    expect(state.status).toBe("paused");
+    expect(Math.min(...levels)).toBeCloseTo(0);
+    expect(levels.at(-1)).toBe(1);
+    expect(audio.seek).toHaveBeenCalledWith(35);
+    levels.length = 0;
+    preview.stop();
+    expect(state.status).toBe("playing");
+    expect(levels[0]).toBe(0);
+    await vi.waitFor(() => expect(levels.at(-1)).toBeCloseTo(1));
+  });
+
+  it("goes from one preview to the next without what was playing in between", async () => {
+    const { state, preview } = setup();
+    await preview.start(track);
+    await preview.start({ ...track, videoId: "b" });
+    expect(state.toggle).toHaveBeenCalledTimes(1);
+    preview.stop();
+    expect(state.status).toBe("playing");
+  });
+
+  it("leaves what was playing alone when let go of during the fade", async () => {
+    const { state, levels, audio, preview } = setup();
+    const started = preview.start(track);
+    preview.stop();
+    expect(levels.at(-1)).toBe(1);
+    expect(state.toggle).not.toHaveBeenCalled();
+    void started;
+    await new Promise((r) => setTimeout(r, 400));
+    expect(audio.load).not.toHaveBeenCalled();
+    expect(state.status).toBe("playing");
+  });
+
+  it("ends when the user plays something, without starting it twice", async () => {
+    const { state, preview } = setup();
+    await preview.start(track);
+    state.status = "loading";
+    preview.follow();
+    expect(usePreview.getState().track).toBeNull();
+    expect(state.toggle).toHaveBeenCalledTimes(1);
+  });
+
+  it("says when it cannot be played, and goes on with what was playing", async () => {
+    const { state, failed, preview } = setup({ play: () => Promise.reject(new Error("no")) });
+    await preview.start(track);
+    expect(failed).toHaveBeenCalledWith(track);
+    expect(state.status).toBe("playing");
   });
 });
 
@@ -94,5 +158,23 @@ describe("Discord status", () => {
     const item = { ...track, album: { title: "First" }, thumbnailUrl: "https://c/1" };
     player.usePlayer.setState({ queue: { ...player.usePlayer.getState().queue, items: [item], order: [0], position: 0 }, status: "playing" });
     expect(send).toHaveBeenCalledWith(expect.objectContaining({ videoId: "a", album: "First", coverUrl: "https://c/1" }));
+  });
+
+  it("offers the Jam only to host, and only when that is turned on", () => {
+    const send = vi.fn(async (_: unknown) => {});
+    const player = createPlayer(fake({}), async () => ({ url: "u", mimeType: "" }));
+    connectDiscord(player, () => true, send, () => 0);
+    const jam = () => (send.mock.calls.at(-1)?.[0] as { jam?: unknown }).jam;
+    player.usePlayer.setState({ queue: { ...player.usePlayer.getState().queue, items: [track], order: [0], position: 0 }, status: "playing" });
+    useJam.setState({ ...OUT, role: "host", invite: { code: "KJ1-x", link: "" } });
+    expect(jam()).toBeUndefined();
+    useSettings.setState({ discordJam: true });
+    expect(jam()).toEqual({ code: "KJ1-x", people: 1 });
+    useJam.setState({ guests: ["An"] });
+    expect(jam()).toEqual({ code: "KJ1-x", people: 2 });
+    useJam.setState({ role: "guest", invite: null });
+    expect(jam()).toBeUndefined();
+    useJam.setState({ ...OUT });
+    useSettings.setState({ discordJam: false });
   });
 });

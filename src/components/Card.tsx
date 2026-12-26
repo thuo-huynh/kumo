@@ -7,7 +7,8 @@ import PlayIcon from "../assets/icons/play.svg?react";
 import BackIcon from "../assets/icons/chevron-left.svg?react";
 import ForwardIcon from "../assets/icons/chevron-right.svg?react";
 import type { CatalogItem, ShelfItem, Track } from "../lib/api";
-import { canPlay, usePlayItem } from "../lib/playItem";
+import { holdToPreview } from "../lib/hold";
+import { canPlay, firstTrack, usePlayItem } from "../lib/playItem";
 import { prefetchItem } from "../lib/queries";
 import { useCoverColor } from "../lib/useCoverColor";
 import { usePlayer } from "../player/store";
@@ -137,8 +138,8 @@ export function Card({ item, tracks = [] }: { item: ShelfItem; tracks?: Track[] 
 
   if (item.type === "track") {
     return (
-      <div className="group/card relative min-w-0 hover:z-10" {...trackContext(item)}>
-        <button type="button" className="block w-full rounded-surface text-left" onClick={() => playFrom(item, tracks)}>
+      <div className="group/card relative min-w-0 hover:z-10" {...trackContext(item)} {...holdToPreview(() => item)}>
+        <button type="button" data-holds className="block w-full rounded-surface text-left" onClick={() => playFrom(item, tracks)}>
           {body}
         </button>
         <div className="absolute top-1.5 right-1.5 rounded-full bg-bg-base/85 opacity-0 group-focus-within/card:opacity-100 group-hover/card:opacity-100 has-data-[state=open]:opacity-100">
@@ -155,12 +156,13 @@ export function Card({ item, tracks = [] }: { item: ShelfItem; tracks?: Track[] 
   return (
     <div
       className="group/card relative min-w-0 hover:z-10"
+      {...holdToPreview(() => firstTrack(client, item))}
       onMouseEnter={() => {
         timer.current = setTimeout(() => item.type !== "library" && prefetchItem(client, item), HOVER_MS);
       }}
       onMouseLeave={() => clearTimeout(timer.current)}
     >
-      <Link to={to} className="block rounded-surface">
+      <Link to={to} data-holds className="block rounded-surface">
         {body}
       </Link>
       {canPlay(item) && <PlayOver title={title} onPlay={() => void playItem(item, title)} />}

@@ -1,7 +1,9 @@
 import { useEffect } from "react";
+import { preview, usePreview } from "../player/preview";
 import { usePlayer } from "../player/store";
 import { clampScale, updateSettings, useSettings } from "../stores/settings";
 import { useUi } from "../stores/ui";
+import { togglePreview } from "./hold";
 import { ACTIONS, bindings, claimedByTarget, combo, type Action } from "./shortcuts";
 
 /** Escape in the open list of a dropdown closes that list only, not the page or dialog around it. Cancelling the event would keep the list open. */
@@ -36,6 +38,7 @@ export function run(action: Action) {
     zoomIn: () => zoom(SCALE_STEP),
     zoomOut: () => zoom(-SCALE_STEP),
     zoomReset: () => void updateSettings({ uiScale: 100 }),
+    preview: togglePreview,
   };
   actions[action]();
 }
@@ -51,7 +54,20 @@ export function useShortcuts() {
       e.preventDefault();
       run(action);
     };
+    // Before anything open sees it: Escape ends a preview and closes nothing.
+    const onEscape = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || !usePreview.getState().track) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      preview.stop();
+    };
+    window.addEventListener("keydown", onEscape, true);
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    window.addEventListener("blur", preview.stop);
+    return () => {
+      window.removeEventListener("keydown", onEscape, true);
+      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("blur", preview.stop);
+    };
   }, []);
 }

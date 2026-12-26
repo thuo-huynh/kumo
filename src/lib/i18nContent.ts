@@ -45,9 +45,22 @@ const vi = {
     none: "Không tìm thấy music video cho bài này.", choose: "Chưa chắc đâu là music video. Chọn một bản:", back: "Quay lại bản audio",
     failed: "Không tải được hình. Tiếng vẫn phát bình thường.",
   },
+  preview: {
+    start: "Nghe thử", stop: "Dừng nghe thử", playing: "Đang nghe thử {{title}}", failed: "Không nghe thử được “{{title}}”.", nothing: "Không có bài nào để nghe thử.",
+    setting: "Nghe thử bài hát", hold: "Giữ chuột", menu: "Chỉ từ menu", off: "Tắt",
+    hint: "Giữ chuột lên một bài hoặc ảnh bìa để nghe 20 giây. Nhạc đang phát tạm dừng rồi phát tiếp đúng chỗ. Đoạn nghe thử phát ra thiết bị mặc định của Windows, không qua EQ, và không ghi vào lịch sử nghe.",
+  },
+  about: {
+    title: "Về bài hát này", none: "Không tìm thấy gì về bài này trên Genius và MusicBrainz.", open: "Xem trên Genius",
+    source: "Nguồn: {{names}}.", sent: "Kumo gửi tên bài và nghệ sĩ tới Genius và MusicBrainz khi bạn mở bảng này.",
+    samples: "Lấy sample từ", sampled_in: "Được lấy sample trong", interpolates: "Mượn giai điệu của", interpolated_by: "Được mượn giai điệu trong",
+    cover_of: "Bài gốc", covered_by: "Các bản cover", remix_of: "Remix từ", remixed_by: "Các bản remix", live_version_of: "Bản live của", performed_live_as: "Các bản live",
+  },
   discord: {
     show: "Hiện bài đang nghe trên Discord",
     hint: "Mở app Discord trên máy này là được, không cần đăng nhập. Bạn bè thấy tên bài, nghệ sĩ và ảnh bìa. Phiên riêng tư không hiện.",
+    jam: "Cho vào Jam từ Discord",
+    jamHint: "Khi bạn mở một Jam, trạng thái Discord có nút Tham gia. Ai thấy trạng thái đều vào được phòng, và mã mời được gửi qua Discord. Khi đó hai nút nghe và tải Kumo không hiện.",
   },
   scrobble: {
     about: "Gửi lượt nghe lên ListenBrainz. Private session không gửi gì. Token lấy ở listenbrainz.org/settings.",
@@ -106,9 +119,22 @@ const en: typeof vi = {
     none: "No music video was found for this song.", choose: "Not sure which is the music video. Choose one:", back: "Back to the audio version",
     failed: "The picture could not be loaded. The sound goes on.",
   },
+  preview: {
+    start: "Preview", stop: "Stop the preview", playing: "Previewing {{title}}", failed: "“{{title}}” cannot be previewed.", nothing: "There is nothing to preview.",
+    setting: "Song preview", hold: "Hold the mouse", menu: "Only from the menu", off: "Off",
+    hint: "Hold the mouse button on a song or a cover to hear 20 seconds. What was playing pauses, then goes on from the same place. A preview plays on Windows' default device, without the equalizer, and stays out of the listening history.",
+  },
+  about: {
+    title: "About this song", none: "Genius and MusicBrainz have nothing about this song.", open: "Open on Genius",
+    source: "Source: {{names}}.", sent: "Kumo sends the title and the artist to Genius and MusicBrainz when you open this.",
+    samples: "Samples", sampled_in: "Sampled in", interpolates: "Interpolates", interpolated_by: "Interpolated by",
+    cover_of: "The original", covered_by: "Covers", remix_of: "Remix of", remixed_by: "Remixes", live_version_of: "Live version of", performed_live_as: "Live versions",
+  },
   discord: {
     show: "Show what I listen to on Discord",
     hint: "Just have the Discord app open on this computer, no sign-in needed. Friends see the title, artist and cover. A private session is never shown.",
+    jam: "Let people join a Jam from Discord",
+    jamHint: "While you host a Jam, the Discord status has a Join button. Anyone who sees the status can come in, and the invite code goes through Discord. The buttons to listen and to get Kumo are not shown then.",
   },
   scrobble: {
     about: "Sends what you listen to ListenBrainz. A Private session sends nothing. The token is at listenbrainz.org/settings.",

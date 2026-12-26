@@ -1,12 +1,15 @@
 //! YouTube Premium's 256 kbps audio (docs/specs/youtube-signin.md). The sign-in is used
-//! for one thing: asking YouTube which formats a song has. The cookies are sealed at rest
-//! and go to music.youtube.com only. Anything that fails plays the anonymous stream.
+//! for two things, each only when the user turned it on: asking YouTube which formats a song
+//! has, and writing a listen into the account's history. The cookies are sealed at rest and go
+//! to YouTube only. Anything that fails plays the anonymous stream.
 //!
 //! The approach (a `WEB_REMIX` player request with the session, itags 774 and 141) follows
 //! ShadeTube, BSD-4-Clause, see THIRD_PARTY_NOTICES.md.
 
 pub mod commands;
 mod live;
+#[cfg(test)]
+mod tests;
 
 use std::collections::{HashMap, VecDeque};
 use std::path::PathBuf;
@@ -19,6 +22,8 @@ use serde_json::Value;
 use sha1::{Digest, Sha1};
 
 use crate::error::{AppError, Code, Result};
+use crate::history::{counts, Play};
+use crate::origin::is_youtube;
 use crate::stream::{CachedResolver, MaxState, StreamInfo, StreamResolver};
 
 pub use live::Live;
@@ -28,6 +33,8 @@ pub const ORIGIN: &str = "https://music.youtube.com";
 const ITAGS: [u32; 2] = [774, 141];
 const TTL: Duration = Duration::from_secs(5 * 60);
 const KEPT: usize = 32;
+/// Songs up to this long are not reported.
+const SHORTEST_SEC: u32 = 30;
 
 /// The signed-in YouTube cookies. Never serialised outside [`Store`], never printed.
 #[derive(Clone)]
@@ -187,18 +194,44 @@ pub trait Source: Send + Sync {
         cookies: &Cookies,
         video_id: &str,
     ) -> std::result::Result<StreamInfo, Miss>;
+
+    /// Writes one listen into the account's history.
+    async fn listened(&self, cookies: &Cookies, video_id: &str) -> std::result::Result<(), Miss>;
 }
 
-/// The Premium format in a `/player` answer.
-fn pick_format(answer: &Value) -> std::result::Result<StreamingFormat, Miss> {
-    let logged_out = answer["responseContext"]["serviceTrackingParams"]
+/// Where a `/player` answer says to report a playback. Only YouTube's own address for it is
+/// taken, as the cookies go there.
+fn playback_report(answer: &Value) -> std::result::Result<url::Url, Miss> {
+    if logged_out(answer) {
+        return Err(Miss::Refused);
+    }
+    answer["playbackTracking"]["videostatsPlaybackUrl"]["baseUrl"]
+        .as_str()
+        .and_then(|address| url::Url::parse(address).ok())
+        .filter(|url| {
+            url.scheme() == "https"
+                && matches!(
+                    url.host_str(),
+                    Some("s.youtube.com" | "www.youtube.com" | "music.youtube.com")
+                )
+                && url.path() == "/api/stats/playback"
+        })
+        .ok_or(Miss::Unavailable)
+}
+
+fn logged_out(answer: &Value) -> bool {
+    answer["responseContext"]["serviceTrackingParams"]
         .as_array()
         .into_iter()
         .flatten()
         .filter_map(|service| service["params"].as_array())
         .flatten()
-        .any(|param| param["key"] == "logged_in" && param["value"] == "0");
-    if logged_out {
+        .any(|param| param["key"] == "logged_in" && param["value"] == "0")
+}
+
+/// The Premium format in a `/player` answer.
+fn pick_format(answer: &Value) -> std::result::Result<StreamingFormat, Miss> {
+    if logged_out(answer) {
         return Err(Miss::Refused);
     }
     if answer["playabilityStatus"]["status"] != "OK" {
@@ -257,6 +290,10 @@ struct Memory {
     cache: HashMap<String, (Instant, StreamInfo)>,
     /// The last signed-in URLs handed out.
     issued: VecDeque<String>,
+    /// The listen last written to the history: its video and when it started.
+    listened: Option<(String, i64)>,
+    /// YouTube did not take the session for that.
+    refused: bool,
 }
 
 pub struct Max<S: Source = Live> {
@@ -298,6 +335,44 @@ impl<S: Source> Max<S> {
         let mut memory = self.memory();
         memory.session += 1;
         memory.cache.clear();
+        memory.listened = None;
+        memory.refused = false;
+    }
+
+    /// Whether YouTube turned the session down when a listen was last written.
+    pub fn refused(&self) -> bool {
+        self.memory().refused
+    }
+
+    /// Writes a listen into the account's history, once however often it is told of. It is
+    /// not tried again later: a failure costs one line of history and holds nothing up.
+    pub async fn listened(&self, play: &Play) {
+        let track = &play.track;
+        let heard = counts(play.listened_sec, track.duration_sec)
+            && (track.duration_sec > SHORTEST_SEC || track.duration_sec == 0);
+        if !heard || !is_youtube(&track.video_id) {
+            return;
+        }
+        let Some(cookies) = self.store.load() else {
+            return;
+        };
+        let this = Some((track.video_id.clone(), play.started_at));
+        let session = {
+            let mut memory = self.memory();
+            if memory.listened == this {
+                return;
+            }
+            memory.listened = this;
+            memory.session
+        };
+        let answer = self.source.listened(&cookies, &track.video_id).await;
+        if let Err(miss) = answer {
+            tracing::info!(?miss, "a listen was not written to the YouTube history");
+        }
+        let mut memory = self.memory();
+        if memory.session == session {
+            memory.refused = answer == Err(Miss::Refused);
+        }
     }
 
     /// Whether `url` came from a signed-in request. Such a URL stays on this computer's

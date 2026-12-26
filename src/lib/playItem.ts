@@ -23,6 +23,15 @@ function tracksOf(client: QueryClient, item: Playable): Promise<{ tracks: Track[
   }
 }
 
+/** What a preview of a card plays: the first Track of a list, the top one of an Artist. */
+export async function firstTrack(client: QueryClient, item: ShelfItem): Promise<Track | undefined> {
+  if (item.type === "track") return item;
+  if (item.type !== "artist") return canPlay(item) ? (await tracksOf(client, item)).tracks[0] : undefined;
+  if (!isYoutube(item.channelId)) return undefined;
+  const { topSongs } = await client.fetchQuery({ queryKey: ["catalog", catalogKeys.artist(item.channelId)], queryFn: () => api.artist(item.channelId) });
+  return topSongs[0];
+}
+
 /** Plays an Album or a playlist without opening it. */
 export function usePlayItem() {
   const client = useQueryClient();

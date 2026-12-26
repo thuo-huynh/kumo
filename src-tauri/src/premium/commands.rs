@@ -52,6 +52,8 @@ impl Vault for Dpapi {
 pub struct Status {
     supported: bool,
     signed_in: bool,
+    /// The session no longer works for writing listens into the history.
+    history_refused: bool,
 }
 
 fn status(state: &AppState) -> Status {
@@ -59,6 +61,7 @@ fn status(state: &AppState) -> Status {
     Status {
         supported: store.supported(),
         signed_in: store.load().is_some(),
+        history_refused: state.max.refused(),
     }
 }
 

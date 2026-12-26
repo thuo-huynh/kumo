@@ -27,6 +27,40 @@ export interface DiscordActivity {
   coverUrl?: string;
   startedAt: number;
   durationSec: number;
+  /** The Jam this computer hosts, when whoever sees the status may join it. */
+  jam?: { code: string; people: number };
+}
+
+export interface JamInvite {
+  /** Missing when what was opened is no invite. */
+  code: string | null;
+  /** The user has already said yes, by pressing Join on Discord. */
+  agreed: boolean;
+}
+
+/** Another song, and what it is to the one it is told about. */
+export interface Related {
+  kind:
+    | "samples"
+    | "sampled_in"
+    | "interpolates"
+    | "interpolated_by"
+    | "cover_of"
+    | "covered_by"
+    | "remix_of"
+    | "remixed_by"
+    | "live_version_of"
+    | "performed_live_as";
+  title: string;
+  artists: string[];
+}
+
+export interface About {
+  description: string | null;
+  /** The song's page on Genius. */
+  url: string | null;
+  related: Related[];
+  relatedFrom: "genius" | "musicbrainz" | null;
 }
 
 export type ScrobbleService = "listenbrainz" | "lastfm";
@@ -206,6 +240,10 @@ export interface Settings {
   startHidden: boolean;
   notifyTrackChange: boolean;
   discordPresence: boolean;
+  /** Who sees the Discord status may join the Jam hosted here. */
+  discordJam: boolean;
+  /** Listens also go to the history of the YouTube account signed in to. */
+  youtubeHistory: boolean;
   romanizeLyrics: boolean;
   lyricsOrder: "lrclib" | "youtubelrclib" | "lrclibonly" | "lrclibnetease" | "neteaselrclib";
   /** Ctrl+Alt+Space, → and ← while another app has focus. */
@@ -254,6 +292,8 @@ export interface Settings {
   crossfeed: boolean;
   /** Stop at the end of the Queue instead of playing similar Tracks. */
   autoplayOff: boolean;
+  /** Hearing a piece of a song: by holding the mouse button too, only from its menu, or not at all. */
+  songPreview: "hold" | "menu" | "off";
   /** Leave the lyrics of a music video without times where only its song has them. */
   lyricsFitOff: boolean;
   /** Premium's 256 kbps audio when signed in to YouTube. */
@@ -312,6 +352,8 @@ export const DEFAULT_SETTINGS: Settings = {
   startHidden: false,
   notifyTrackChange: false,
   discordPresence: false,
+  discordJam: false,
+  youtubeHistory: false,
   romanizeLyrics: false,
   lyricsOrder: "lrclib",
   globalHotkeys: false,
@@ -345,6 +387,7 @@ export const DEFAULT_SETTINGS: Settings = {
   wasapiExclusive: false,
   crossfeed: false,
   autoplayOff: false,
+  songPreview: "hold",
   lyricsFitOff: false,
   maxQuality: false,
   downloadDir: "",
@@ -450,6 +493,8 @@ export interface StreamInfo {
 export interface PremiumStatus {
   supported: boolean;
   signedIn: boolean;
+  /** YouTube no longer takes the session, so listens do not reach its history. */
+  historyRefused?: boolean;
 }
 
 export interface SpotifyStatus {
@@ -592,6 +637,10 @@ export const api = {
   lastfmStart: (key: string, secret: string) => call<void>("lastfm_start", { key, secret }),
   lastfmFinish: () => call<ScrobbleStatus>("lastfm_finish"),
   nowPlaying: (track: Track) => call<void>("scrobble_now_playing", { track }),
+  jamTakeInvite: () => call<JamInvite | null>("jam_take_invite"),
+  songAbout: (track: Track) => call<About>("song_about", { track }),
+  /** The Catalog's copy of a song known by name, when it is surely there. */
+  songNamed: (title: string, artists: string[]) => call<Track | null>("song_named", { title, artists }),
   discordUpdate: (activity: DiscordActivity | null) => call<void>("discord_update", { activity }),
   exportTracks: (name: string, format: ExportFormat, tracks: Track[]) =>
     call<string>("export_tracks", { name, format, tracks }),

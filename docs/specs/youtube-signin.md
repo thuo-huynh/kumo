@@ -1,12 +1,13 @@
-# Spec: đăng nhập YouTube, chỉ để nghe 256 kbps
+# Spec: đăng nhập YouTube, để nghe 256 kbps và ghi lịch sử nghe
 
-Trạng thái: **đã được người dùng duyệt** phạm vi dưới đây (#57, #97). Đã viết mã; **chưa chạy thử với tài khoản Premium thật hay trên Windows**.
+Trạng thái: **đã được người dùng duyệt** phạm vi dưới đây (#57, #97). Đã viết mã; **chưa chạy thử với tài khoản Premium thật hay trên Windows**. Phần lịch sử nghe thêm sau, theo #220; cũng chưa thử với tài khoản thật.
 
 ## Phạm vi
 
-- Đăng nhập và đăng xuất, chỉ để lấy luồng âm thanh 256 kbps của YouTube Premium (itag 774 Opus, 141 AAC).
-- Tắt mặc định ("Chất lượng tối đa" trong Cài đặt).
-- Không đọc playlist hay lượt thích, không ghi gì lên tài khoản, không gửi lịch sử nghe.
+- Đăng nhập và đăng xuất, để lấy luồng âm thanh 256 kbps của YouTube Premium (itag 774 Opus, 141 AAC).
+- Ghi lượt nghe vào lịch sử YouTube Music của tài khoản. Không cần Premium.
+- Hai mục trên có công tắc riêng trong Cài đặt, đều tắt mặc định.
+- Không đọc playlist hay lượt thích. Khi tắt mục lịch sử, Kumo không ghi gì lên tài khoản.
 
 Ngoài phạm vi: đọc và đồng bộ Library, dán cookie thủ công (cách C), OAuth.
 
@@ -23,7 +24,7 @@ Khi tới `music.youtube.com` và đã có phiên, Kumo lấy cookie của `yout
 
 - Cookie chỉ nằm trong `youtube-session.bin`, mã hoá bằng DPAPI. Không nằm trong `settings.json`, database, bản sao lưu hay log. Nơi không có DPAPI thì không đăng nhập được.
 - Frontend chỉ biết "đã đăng nhập hay chưa".
-- Cookie chỉ gửi trong request `/player` tới `https://music.youtube.com`, không theo redirect. Không gửi tới googlevideo, điện thoại điều khiển, thiết bị cast hay Jam.
+- Cookie chỉ gửi tới hai nơi, không theo redirect: request `/player` ở `https://music.youtube.com`, và khi bật mục lịch sử, địa chỉ báo lượt phát mà `/player` trả về. Địa chỉ đó phải là HTTPS, ở `s.youtube.com`, `www.youtube.com` hoặc `music.youtube.com`, đường dẫn `/api/stats/playback`; khác thế thì không gửi. Không gửi tới googlevideo, điện thoại điều khiển, thiết bị cast hay Jam.
 - Thiết bị cast nhận URL ẩn danh, không nhận URL lấy bằng phiên đăng nhập.
 - Đăng xuất xoá file phiên và thư mục của cửa sổ đăng nhập.
 
@@ -32,6 +33,12 @@ Khi tới `music.youtube.com` và đã có phiên, Kumo lấy cookie của `yout
 Chỉ khi đã đăng nhập **và** bật Chất lượng tối đa: hỏi `/player` (client `WEB_REMIX`) kèm phiên, chọn 774 rồi 141, giải chữ ký và `n` bằng player script (QuickJS của `innertube-rs`), thử URL trước khi dùng. Cách làm theo ShadeTube.
 
 Bất cứ lỗi nào cũng quay về luồng ẩn danh như cũ, và nhãn codec ghi "không Max" kèm lý do (phiên bị từ chối, bài hoặc tài khoản không có bản 256, lỗi khác). Phát lỗi rồi thử lại thì dùng luồng ẩn danh. `yt-dlp` không dùng cho phiên đăng nhập, vì nó đòi cookie ở file không mã hoá.
+
+## Lịch sử nghe
+
+Khi một lượt nghe đủ lâu (quá nửa bài dài hơn 30 giây, hoặc 4 phút), Kumo hỏi `/player` kèm phiên rồi gọi địa chỉ báo lượt phát trong câu trả lời, như trang YouTube Music tự làm. Mỗi lượt gửi một lần. Private session, file trên máy, radio, podcast và sách nói không gửi.
+
+Việc này chạy riêng, nên lỗi mạng không ảnh hưởng tới nhạc; lượt lỗi bị bỏ, không gửi lại. Khi YouTube từ chối phiên, Cài đặt ghi rõ và mời đăng nhập lại.
 
 ## Độ chắc chắn
 

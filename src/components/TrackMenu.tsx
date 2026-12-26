@@ -16,7 +16,9 @@ import MoreIcon from "../assets/icons/more.svg?react";
 import NextIcon from "../assets/icons/next.svg?react";
 import PlusIcon from "../assets/icons/plus.svg?react";
 import QueueIcon from "../assets/icons/queue.svg?react";
+import PreviewIcon from "../assets/icons/speaker.svg?react";
 import RadioIcon from "../assets/icons/radio.svg?react";
+import AboutIcon from "../assets/icons/sparkle.svg?react";
 import SwapIcon from "../assets/icons/swap-match.svg?react";
 import { api, toApiError, type Track } from "../lib/api";
 import { addBlock, artistKey } from "../lib/blocks";
@@ -25,6 +27,7 @@ import { isMusic, isSpotify, isYoutube, originOf } from "../lib/origin";
 import { useLiked, useToggleLiked } from "../lib/queries";
 import { isStation } from "../lib/stations";
 import { useFail } from "../lib/useFail";
+import { canPreview, preview, usePreview } from "../player/preview";
 import { startRadio } from "../player/radio";
 import { usePlayer } from "../player/store";
 import { toast, useUi } from "../stores/ui";
@@ -54,6 +57,7 @@ function Items({ track }: { track: Track }) {
   const block = (kind: "track" | "artist", id: string, name: string, days?: number) =>
     void addBlock(kind, id, name, days).then(() => toast(t(days ? "track.snoozed" : "track.blocked", { name })), fail);
   const artist = artistKey(track);
+  const previewing = usePreview((s) => s.track?.videoId === track.videoId);
 
   const groups: [boolean, Icon, string, () => unknown][][] = [
     [
@@ -75,6 +79,7 @@ function Items({ track }: { track: Track }) {
           toast(t("track.queued", { title: track.title }));
         },
       ],
+      [canPreview(), PreviewIcon, previewing ? "preview.stop" : "preview.start", () => (previewing ? preview.stop() : preview.start(track))],
       [copied, RadioIcon, "radio.start", () => withCopy((x) => startRadio({ kind: "track", videoId: x.videoId }, x))],
     ],
     [
@@ -90,6 +95,7 @@ function Items({ track }: { track: Track }) {
     [
       [!!track.artistId, ArtistIcon, "track.goArtist", () => navigate(`/artist/${track.artistId}`)],
       [!!track.album?.browseId, AlbumIcon, "track.goAlbum", () => navigate(`/album/${track.album?.browseId}`)],
+      [isMusic(track.videoId), AboutIcon, "about.title", () => useUi.setState({ aboutTrack: track })],
       [copied, InfoIcon, "track.credits", () => withCopy((x) => useUi.setState({ creditsTrack: x }))],
       [copied, SwapIcon, "track.wrongAudio", () => withCopy((x) => useUi.setState({ sourceTrack: x }))],
       [originOf(track.videoId) === "local", EditIcon, "local.edit", () => useUi.setState({ taggingId: track.videoId })],

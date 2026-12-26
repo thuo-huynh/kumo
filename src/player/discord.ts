@@ -1,6 +1,7 @@
 import { api, type DiscordActivity } from "../lib/api";
 import { currentTrack } from "../lib/queue";
 import { useSettings } from "../stores/settings";
+import { useJam } from "./jamState";
 import type { createPlayer } from "./store";
 
 type Player = ReturnType<typeof createPlayer>;
@@ -26,7 +27,10 @@ export function connectDiscord(
       return;
     }
     const startedAt = now() - Math.round(useProgress.getState().positionSec * 1000);
-    const key = `${track.videoId} ${useSettings.getState().language}`;
+    const { language, discordJam } = useSettings.getState();
+    const { role, invite, guests } = useJam.getState();
+    const jam = discordJam && role === "host" && invite ? { code: invite.code, people: guests.length + 1 } : undefined;
+    const key = [track.videoId, language, jam?.code, jam?.people].join(" ");
     if (shown?.key === key && Math.abs(shown.startedAt - startedAt) < DRIFT_MS) return;
     shown = { key, startedAt };
     void send({
@@ -37,9 +41,11 @@ export function connectDiscord(
       coverUrl: track.thumbnailUrl,
       startedAt,
       durationSec: track.durationSec,
+      jam,
     }).catch(() => {});
   };
   usePlayer.subscribe(update);
   useProgress.subscribe(update);
   useSettings.subscribe(update);
+  useJam.subscribe(update);
 }

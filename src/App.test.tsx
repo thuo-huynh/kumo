@@ -7,6 +7,7 @@ import { TitleBar } from "./components/TitleBar";
 import { api, ApiError, DEFAULT_SETTINGS, toApiError, type Settings, type Track } from "./lib/api";
 import { contrast } from "./lib/color";
 import i18n from "./lib/i18n";
+import { takeInvite } from "./player/invites";
 import { useJam } from "./player/jam";
 import { useRemoteOutput } from "./player/remote";
 import { usePlayer, useProgress } from "./player/store";
@@ -77,7 +78,7 @@ beforeEach(async () => {
   invoke.mockReset().mockImplementation(reply());
   usePlayer.setState({ queue: emptyQueue(), status: "idle", error: null, stream: null });
   useProgress.setState({ positionSec: 0, durationSec: 0 });
-  useUi.setState({ toasts: [], nowPlaying: false, palette: false, mini: null, queueOpen: false, addingTrack: null });
+  useUi.setState({ toasts: [], nowPlaying: false, palette: false, mini: null, queueOpen: false, addingTrack: null, aboutTrack: null, jam: false, jamCode: "" });
   useSettings.setState({ ...DEFAULT_SETTINGS, language: "en", welcomed: true });
   await i18n.changeLanguage("en");
 });
@@ -861,6 +862,79 @@ describe("Jam", () => {
   });
 });
 
+describe("A Jam invite from outside", () => {
+  beforeEach(() => {
+    useJam.setState({ role: null, invite: null, guests: [], host: null, connected: false });
+    replies.jam_join = null;
+  });
+
+  it("asks before joining by a link", async () => {
+    open("/");
+    replies.jam_take_invite = () => ({ code: "KJ1-abc", agreed: false });
+    await act(() => takeInvite());
+    expect(await screen.findByText(/You opened an invite link/)).toBeInTheDocument();
+    expect(screen.getByRole("textbox", { name: "Invite code or link" })).toHaveValue("KJ1-abc");
+    expect(called("jam_join")).toEqual([]);
+    fireEvent.click(screen.getByRole("button", { name: "Join" }));
+    expect(await button("Leave")).toBeInTheDocument();
+    expect(called("jam_join")).toEqual([{ code: "KJ1-abc", name: "" }]);
+  });
+
+  it("joins at once from Discord, but never leaves a Jam for it", async () => {
+    open("/");
+    replies.jam_take_invite = () => ({ code: "KJ1-abc", agreed: true });
+    await act(() => takeInvite());
+    expect(called("jam_join")).toHaveLength(1);
+    await act(() => takeInvite());
+    expect(called("jam_join")).toHaveLength(1);
+    expect(useUi.getState().toasts.at(-1)?.text).toMatch(/Leave it first/);
+    replies.jam_take_invite = () => ({ code: null, agreed: false });
+    await act(() => takeInvite());
+    expect(useUi.getState().toasts.at(-1)?.text).toBe("This Jam invite is not valid.");
+  });
+});
+
+describe("About this song", () => {
+  const about = { description: "Written in a day.", url: "https://genius.com/x", related: [{ kind: "samples", title: "Old one", artists: ["Someone"] }], relatedFrom: "genius" };
+  const openIt = async () => {
+    const router = open("/playlist/PL1");
+    fireEvent.keyDown(await screen.findByRole("button", { name: "Options for Song c" }), { key: "Enter" });
+    expect(called("song_about")).toEqual([]);
+    fireEvent.click(await screen.findByRole("menuitem", { name: "About this song" }));
+    return router;
+  };
+  beforeEach(() => {
+    useJam.setState({ role: null });
+  });
+
+  it("tells about it, and plays a song around it", async () => {
+    Object.assign(replies, { song_about: about, song_named: track("old") });
+    await openIt();
+    expect(await screen.findByText("Written in a day.")).toBeInTheDocument();
+    expect(screen.getByText(/Source: Genius\./)).toBeInTheDocument();
+    fireEvent.click(within(screen.getByRole("region", { name: "Samples" })).getByRole("button", { name: /Old one/ }));
+    await vi.waitFor(() => expect(usePlayer.getState().queue.items.map((x) => x.videoId)).toEqual(["old"]));
+    expect(called("song_named")).toEqual([{ title: "Old one", artists: ["Someone"] }]);
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("searches when the song is not surely there", async () => {
+    Object.assign(replies, { song_about: about, song_named: null });
+    const router = await openIt();
+    fireEvent.click(await screen.findByRole("button", { name: /Old one/ }));
+    await vi.waitFor(() => expect(router.state.location.pathname + router.state.location.search).toBe("/search?q=Old%20one%20Someone"));
+  });
+
+  it("tells nothing known from no answer", async () => {
+    replies.song_about = { code: "network", message: "down" };
+    await openIt();
+    const retry = await screen.findByRole("button", { name: "Retry" });
+    replies.song_about = { description: null, url: null, related: [], relatedFrom: null };
+    fireEvent.click(retry);
+    expect(await screen.findByText(/have nothing about this song/)).toBeInTheDocument();
+  });
+});
+
 describe("Equalizer", () => {
   const settings = () => called("settings_set").at(-1) as { settings: Settings };
   beforeEach(() => useSettings.setState({ ...DEFAULT_SETTINGS, welcomed: true, language: "en" }));
@@ -1163,5 +1237,59 @@ describe("Visualizer", () => {
     await openVisualizer();
     expect(screen.getByText(/needs the native engine/)).toBeInTheDocument();
     expect(sent()).toEqual([]);
+  });
+});
+
+describe("Song preview", () => {
+  const play = vi.spyOn(HTMLMediaElement.prototype, "play");
+  const hold = async (target: Element, ms = 400) => {
+    fireEvent.pointerDown(target, { button: 0 });
+    await act(() => new Promise((r) => setTimeout(r, ms)));
+  };
+  beforeEach(() => {
+    play.mockResolvedValue(undefined);
+    useJam.setState({ role: null });
+  });
+
+  it("plays while a card is held, and letting go neither plays nor opens it", async () => {
+    const router = open("/");
+    const card = await screen.findByRole("link", { name: /Record/ });
+    await hold(card);
+    expect(await screen.findByText("Previewing Song a")).toBeInTheDocument();
+    fireEvent.pointerUp(card);
+    fireEvent.click(card);
+    expect(screen.queryByText("Previewing Song a")).toBeNull();
+    expect(router.state.location.pathname).toBe("/");
+    expect(usePlayer.getState().queue.order).toHaveLength(0);
+    expect(called("history_record")).toEqual([]);
+    await act(() => new Promise((r) => setTimeout(r)));
+    fireEvent.click(card);
+    await vi.waitFor(() => expect(router.state.location.pathname).toBe("/album/MPRE1"));
+  });
+
+  it("plays an Artist's top song, and Escape stops it", async () => {
+    open("/");
+    await hold(await screen.findByRole("link", { name: /^Artist/ }));
+    expect(await screen.findByText("Previewing Song a")).toBeInTheDocument();
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(screen.queryByText("Previewing Song a")).toBeNull();
+  });
+
+  it("is on the menu and the P key, and holding can be turned off", async () => {
+    useSettings.setState({ songPreview: "menu" });
+    open("/playlist/PL1");
+    const row = await screen.findByTestId("track-row");
+    await hold(row);
+    expect(screen.queryByText("Previewing Song c")).toBeNull();
+    fireEvent.pointerEnter(row);
+    fireEvent.keyDown(window, { key: "p" });
+    expect(await screen.findByText("Previewing Song c")).toBeInTheDocument();
+    fireEvent.keyDown(window, { key: "p" });
+    expect(screen.queryByText("Previewing Song c")).toBeNull();
+    await openMenu("Options for Song c");
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Preview" }));
+    expect(await screen.findByText("Previewing Song c")).toBeInTheDocument();
+    act(() => void fireEvent.blur(window));
+    expect(screen.queryByText("Previewing Song c")).toBeNull();
   });
 });
