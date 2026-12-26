@@ -27,8 +27,8 @@ Cột **Kumo** ghi mốc dự kiến:
 | Phát hiện bài sai (Wrong match?), đổi nguồn YouTube, nhớ lựa chọn | **M2** | M5 thêm ô tìm tự do, tìm cả video và dán link (#134) |
 | Song credits (performer, writer, producer, label) | **M2** | |
 | Upcoming releases (album sắp phát hành, đếm ngược) | **M2** | Tắt mặc định trên Trang chủ từ M5, vì phải gửi tên nghệ sĩ ra ngoài |
-| About the song (Genius, sample / cover / remix) | **Sau 0.2.1** | Quan hệ giữa các bài lấy từ MusicBrainz khi Genius không có (#219) |
-| Song preview (giữ chuột nghe 20 giây) | **Sau 0.2.1** | Luôn phát qua WebView2, ra thiết bị mặc định của Windows, không qua EQ (#218) |
+| About the song (Genius, sample / cover / remix) | **0.3.0** | Quan hệ giữa các bài lấy từ MusicBrainz khi Genius không có (#219) |
+| Song preview (giữ chuột nghe 20 giây) | **0.3.0** | Luôn phát qua WebView2, ra thiết bị mặc định của Windows, không qua EQ (#218) |
 | Lịch sử nghe YouTube Music | **M2** | Cần đăng nhập YouTube Music |
 | Đăng nhập YouTube Music (lịch sử, like, playlist đồng bộ) | **M2** | Có luồng 256 kbps, và gửi lượt nghe vào lịch sử (#220). Like và playlist chưa có |
 | Backup audio source (Piped / Invidious / SoundCloud khi YouTube lỗi) | **M2** | M1 đã có fallback yt-dlp |
