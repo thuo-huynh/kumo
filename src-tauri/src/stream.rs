@@ -46,9 +46,14 @@ pub trait StreamResolver: Send + Sync {
 pub trait Youtube: Send + Sync {
     type Session: Send + Sync;
     async fn connect(&self) -> Result<Self::Session>;
-    async fn stream(&self, session: &Self::Session, video_id: &str) -> Result<StreamInfo>;
+    /// `None` when YouTube holds the URL back from this session; another may get it.
+    async fn stream(&self, session: &Self::Session, video_id: &str) -> Result<Option<StreamInfo>>;
     /// The best M4A/AAC stream.
-    async fn stream_aac(&self, session: &Self::Session, video_id: &str) -> Result<StreamInfo> {
+    async fn stream_aac(
+        &self,
+        session: &Self::Session,
+        video_id: &str,
+    ) -> Result<Option<StreamInfo>> {
         self.stream(session, video_id).await
     }
     /// False when the media server refuses the URL.
@@ -60,7 +65,8 @@ pub struct Live {
     http: reqwest::Client,
 }
 
-/// Sessions tried before giving up: roughly one new session in three is refused.
+/// Sessions tried before giving up: roughly one new session in three is refused, and some
+/// are given no URL.
 const SESSIONS: u32 = 5;
 
 pub struct InnertubeResolver<Y: Youtube = Live> {
@@ -86,23 +92,32 @@ pub(crate) fn map_error(error: InnertubeError) -> AppError {
     AppError::new(code, error.to_string())
 }
 
+/// The fault is the session's and not the video's: the formats came without a URL, or
+/// YouTube took Kumo for a bot.
+fn is_held_back(error: &InnertubeError) -> bool {
+    match error {
+        InnertubeError::Format(_) => true,
+        InnertubeError::Restricted(reason) => reason.contains("not a bot"),
+        _ => false,
+    }
+}
+
 async fn live_stream(
     client: &Innertube,
     video_id: &str,
     filter: &FormatFilter,
-) -> Result<StreamInfo> {
-    let format = client
-        .get_streaming_data(video_id, filter)
-        .await
-        .map_err(map_error)?;
-    Ok(StreamInfo {
-        url: format
-            .url
-            .ok_or_else(|| AppError::new(Code::Stream, "No playable audio URL"))?,
+) -> Result<Option<StreamInfo>> {
+    let format = match client.get_streaming_data(video_id, filter).await {
+        Ok(format) => format,
+        Err(e) if is_held_back(&e) => return Ok(None),
+        Err(e) => return Err(map_error(e)),
+    };
+    Ok(format.url.map(|url| StreamInfo {
+        url,
         mime_type: format.mime_type,
         bitrate: Some(format.bitrate),
         max: None,
-    })
+    }))
 }
 
 #[async_trait]
@@ -113,11 +128,11 @@ impl Youtube for Live {
         Innertube::new().await.map_err(map_error)
     }
 
-    async fn stream(&self, client: &Innertube, video_id: &str) -> Result<StreamInfo> {
+    async fn stream(&self, client: &Innertube, video_id: &str) -> Result<Option<StreamInfo>> {
         live_stream(client, video_id, &FormatFilter::default()).await
     }
 
-    async fn stream_aac(&self, client: &Innertube, video_id: &str) -> Result<StreamInfo> {
+    async fn stream_aac(&self, client: &Innertube, video_id: &str) -> Result<Option<StreamInfo>> {
         let filter = FormatFilter {
             container: Some("mp4".into()),
             ..Default::default()
@@ -153,7 +168,8 @@ impl<Y: Youtube> InnertubeResolver<Y> {
 
 impl<Y: Youtube> InnertubeResolver<Y> {
     async fn resolve_as(&self, video_id: &str, aac: bool) -> Result<StreamInfo> {
-        // YouTube answers 403 to every URL of some sessions, so a refused one is dropped.
+        // YouTube answers 403 to every URL of some sessions and gives others no URL at all,
+        // so such a session is dropped.
         for attempt in 1..=SESSIONS {
             let session = self.session().await?;
             let stream = if aac {
@@ -161,14 +177,12 @@ impl<Y: Youtube> InnertubeResolver<Y> {
             } else {
                 self.youtube.stream(&session, video_id).await?
             };
-            if self.youtube.accepts(&stream.url).await? {
-                return Ok(stream);
-            }
-            tracing::warn!(
-                video_id,
-                attempt,
-                "stream URL refused (HTTP 403), new session"
-            );
+            let why = match stream {
+                Some(stream) if self.youtube.accepts(&stream.url).await? => return Ok(stream),
+                Some(_) => "stream URL refused (HTTP 403)",
+                None => "no stream URL given",
+            };
+            tracing::warn!(video_id, attempt, "{why}, new session");
             let mut slot = self.session.lock().await;
             if slot.as_ref().is_some_and(|s| Arc::ptr_eq(s, &session)) {
                 *slot = None;
@@ -176,7 +190,7 @@ impl<Y: Youtube> InnertubeResolver<Y> {
         }
         Err(AppError::new(
             Code::Stream,
-            "YouTube refused the stream URL",
+            "YouTube gave no stream URL that works",
         ))
     }
 }
@@ -493,6 +507,8 @@ mod tests {
     struct FakeYoutube {
         sessions: AtomicUsize,
         first_good: usize,
+        /// The bad sessions give no URL, instead of one that is refused.
+        holds_back: bool,
     }
 
     #[async_trait]
@@ -501,13 +517,17 @@ mod tests {
         async fn connect(&self) -> Result<usize> {
             Ok(self.sessions.fetch_add(1, Ordering::SeqCst))
         }
-        async fn stream(&self, session: &usize, video_id: &str) -> Result<StreamInfo> {
-            Ok(StreamInfo {
+        async fn stream(&self, session: &usize, video_id: &str) -> Result<Option<StreamInfo>> {
+            if video_id == "deleted" {
+                return Err(AppError::new(Code::Stream, "Video unavailable"));
+            }
+            let given = !self.holds_back || *session >= self.first_good;
+            Ok(given.then(|| StreamInfo {
                 url: format!("{video_id}@{session}"),
                 mime_type: "audio/webm".into(),
                 bitrate: None,
                 max: None,
-            })
+            }))
         }
         async fn accepts(&self, url: &str) -> Result<bool> {
             let session: usize = url.split('@').nth(1).unwrap().parse().unwrap();
@@ -515,10 +535,11 @@ mod tests {
         }
     }
 
-    fn resolver(first_good: usize) -> InnertubeResolver<FakeYoutube> {
+    fn resolver(first_good: usize, holds_back: bool) -> InnertubeResolver<FakeYoutube> {
         InnertubeResolver {
             youtube: FakeYoutube {
                 first_good,
+                holds_back,
                 ..Default::default()
             },
             session: Default::default(),
@@ -526,21 +547,48 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn refused_sessions_are_replaced_and_a_good_one_is_kept() {
-        let resolver = resolver(2);
-        assert_eq!(resolver.resolve("a").await.unwrap().url, "a@2");
-        assert_eq!(resolver.resolve("b").await.unwrap().url, "b@2");
-        assert_eq!(resolver.youtube.sessions.load(Ordering::SeqCst), 3);
+    async fn bad_sessions_are_replaced_and_a_good_one_is_kept() {
+        for holds_back in [false, true] {
+            let resolver = resolver(2, holds_back);
+            assert_eq!(resolver.resolve("a").await.unwrap().url, "a@2");
+            assert_eq!(resolver.resolve_aac("b").await.unwrap().url, "b@2");
+            assert_eq!(resolver.youtube.sessions.load(Ordering::SeqCst), 3);
+        }
     }
 
     #[tokio::test]
-    async fn gives_up_when_every_session_is_refused() {
-        let resolver = resolver(usize::MAX);
-        assert_eq!(resolver.resolve("a").await.unwrap_err().code, Code::Stream);
-        assert_eq!(
-            resolver.youtube.sessions.load(Ordering::SeqCst),
-            SESSIONS as usize
-        );
+    async fn gives_up_when_every_session_is_bad() {
+        for holds_back in [false, true] {
+            let resolver = resolver(usize::MAX, holds_back);
+            assert_eq!(resolver.resolve("a").await.unwrap_err().code, Code::Stream);
+            assert_eq!(
+                resolver.youtube.sessions.load(Ordering::SeqCst),
+                SESSIONS as usize
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn a_video_that_cannot_be_played_is_asked_for_once() {
+        let resolver = resolver(0, false);
+        let error = resolver.resolve("deleted").await.unwrap_err();
+        assert_eq!(error.message, "Video unavailable");
+        assert_eq!(resolver.youtube.sessions.load(Ordering::SeqCst), 1);
+    }
+
+    #[test]
+    fn tells_a_bad_session_from_a_video_that_cannot_be_played() {
+        let restricted = |why: &str| InnertubeError::Restricted(why.into());
+        assert!(is_held_back(&InnertubeError::Format("no URL".into())));
+        assert!(is_held_back(&restricted(
+            "LOGIN_REQUIRED (Sign in to confirm you’re not a bot)"
+        )));
+        for why in [
+            "LOGIN_REQUIRED (Sign in to confirm your age)",
+            "ERROR (Video unavailable)",
+        ] {
+            assert!(!is_held_back(&restricted(why)));
+        }
     }
 
     #[tokio::test]
