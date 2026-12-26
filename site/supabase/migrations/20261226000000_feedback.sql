@@ -27,14 +27,15 @@ create table feedback.votes (
 create table feedback.comments (
   id bigint generated always as identity primary key,
   idea_id bigint not null references feedback.ideas on delete cascade,
-  body text not null check (char_length(body) between 1 and 2000),
+  body text not null check (char_length(body) <= 2000 and body ~ '\S'),
   author text not null default '' check (char_length(author) <= 40),
   hidden boolean not null default false,
   created_at timestamptz not null default now()
 );
 create index comments_idea on feedback.comments (idea_id);
 
--- Who wrote lately, to slow down spam. The address is kept only as a salted hash, for a day.
+-- Who wrote lately, to slow down spam. The address is kept only as a salted hash,
+-- and the next write clears those older than a day.
 create table feedback.writes (
   who text not null,
   action text not null,
@@ -57,8 +58,13 @@ language plpgsql set search_path = '' as $$
 declare
   headers json := nullif(current_setting('request.headers', true), '')::json;
   address text := coalesce(headers ->> 'cf-connecting-ip', trim(split_part(headers ->> 'x-forwarded-for', ',', 1)), '');
-  visitor text := encode(sha256(convert_to((select value::text from feedback.salt) || address, 'UTF8')), 'hex');
+  visitor text;
 begin
+  -- One home has a whole /64 of IPv6 addresses.
+  if address like '%:%' and pg_input_is_valid(address, 'inet') then
+    address := network(set_masklen(address::inet, 64))::text;
+  end if;
+  visitor := encode(sha256(convert_to((select value::text from feedback.salt) || address, 'UTF8')), 'hex');
   perform pg_advisory_xact_lock(hashtextextended(visitor, 0));
   delete from feedback.writes where at < now() - interval '1 day';
   if (select count(*) from feedback.writes w
@@ -107,7 +113,7 @@ declare made bigint;
 begin
   perform feedback.count_write('idea', 5);
   insert into feedback.ideas (title, body, kind, author)
-  values (trim(regexp_replace(p_title, '\s+', ' ', 'g')), trim(p_body), p_kind, trim(p_author))
+  values (trim(regexp_replace(p_title, '\s+', ' ', 'g')), btrim(p_body, E' \t\r\n'), p_kind, trim(p_author))
   returning ideas.id into made;
   insert into feedback.votes (idea_id, voter) values (made, p_voter);
   return made;
@@ -133,7 +139,7 @@ declare made bigint;
 begin
   perform feedback.need_idea(p_idea);
   perform feedback.count_write('comment', 20);
-  insert into feedback.comments (idea_id, body, author) values (p_idea, trim(p_body), trim(p_author))
+  insert into feedback.comments (idea_id, body, author) values (p_idea, btrim(p_body, E' \t\r\n'), trim(p_author))
   returning comments.id into made;
   return made;
 end $$;

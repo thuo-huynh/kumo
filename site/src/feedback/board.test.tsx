@@ -99,6 +99,17 @@ describe("the feedback page", () => {
     expect(board.add).toHaveBeenCalledWith({ title: "Bản cho Linux", body: "", kind: "improve", author: "An" });
   });
 
+  it("opens a sent idea even when the list cannot be read again", async () => {
+    await screen.findByRole("link", { name: "Hẹn giờ tắt nhạc" });
+    board.ideas.mockRejectedValue(new BoardError(0));
+    type(/Bạn muốn Kumo/, "Bản cho Linux");
+    fireEvent.click(screen.getByRole("button", { name: "Đăng góp ý" }));
+    expect(await screen.findByRole("heading", { level: 1, name: "Bản cho Linux" })).toBeInTheDocument();
+    expect(screen.getByText(/Đã đăng góp ý/)).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Tất cả góp ý" }));
+    expect(screen.queryByText(/Đã đăng góp ý/)).not.toBeInTheDocument();
+  });
+
   it("keeps what was typed when sending fails", async () => {
     board.add.mockRejectedValue(new BoardError(0));
     type(/Bạn muốn Kumo/, "Bản cho Linux");

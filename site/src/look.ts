@@ -18,6 +18,10 @@ export function wearTheme(id: string) {
   const variables = themeVariables({ base, keys });
   document.documentElement.dataset.theme = base;
   applyVariables(variables);
-  // public/worn.js reads this before the first paint.
-  localStorage.setItem(KEY, JSON.stringify({ id, base, variables }));
+  try {
+    // public/worn.js reads this before the first paint.
+    localStorage.setItem(KEY, JSON.stringify({ id, base, variables }));
+  } catch {
+    // Storage is off: the Theme lasts until the page is left.
+  }
 }

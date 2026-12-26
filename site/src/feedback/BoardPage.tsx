@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import BackIcon from "../../../src/assets/icons/chevron-left.svg?react";
 import UpIcon from "../../../src/assets/icons/chevron-up.svg?react";
 import CommentIcon from "./comment.svg?react";
@@ -30,12 +30,16 @@ export function BoardPage({ board }: { board: Board }) {
   useEffect(() => void load(), [load]);
 
   useEffect(() => {
-    const back = () => setOpen(openInUrl());
+    const back = () => {
+      setNotice("");
+      setOpen(openInUrl());
+    };
     addEventListener("popstate", back);
     return () => removeEventListener("popstate", back);
   }, []);
   const go = (id: number | null) => {
     history.pushState(null, "", id ? `?y=${id}` : location.pathname);
+    setNotice("");
     setOpen(id);
     scrollTo(0, 0);
   };
@@ -51,7 +55,7 @@ export function BoardPage({ board }: { board: Board }) {
     turn(!voted);
     try {
       const votes = await board.vote(id, !voted);
-      change(id, () => ({ votes }));
+      change(id, () => ({ votes, voted: !voted }));
     } catch (error) {
       turn(voted);
       setNotice(message(error));
@@ -64,8 +68,11 @@ export function BoardPage({ board }: { board: Board }) {
     const id = await board.add(draft);
     localStorage.setItem(NAME, draft.author);
     setDraft({ ...EMPTY, author: draft.author });
-    await load();
+    // Shown at once, even if the list cannot be read again just now.
+    const made: Idea = { ...draft, id, status: "open", reply: null, created_at: new Date().toISOString(), votes: 1, voted: true, comments: 0 };
+    setIdeas((all) => [...(all ?? []), made]);
     go(id);
+    void load();
     setNotice("Đã đăng góp ý. Cảm ơn bạn!");
   }
 
@@ -176,11 +183,8 @@ interface ListProps {
 function List({ ideas, view, onView, onOpen, onVote }: ListProps) {
   const { filter, sort, search } = view;
   // The order holds while voting, so a row does not jump away from the pointer.
-  const [order, setOrder] = useState<number[]>([]);
   const count = ideas?.length;
-  useEffect(() => {
-    if (ideas) setOrder(pickIdeas(ideas, filter, sort, search).map((idea) => idea.id));
-  }, [count, filter, sort, search]);
+  const order = useMemo(() => pickIdeas(ideas ?? [], filter, sort, search).map((idea) => idea.id), [count, filter, sort, search]);
   const rows = order.flatMap((id) => ideas?.find((idea) => idea.id === id) ?? []);
 
   return (
@@ -301,7 +305,7 @@ function IdeaForm({ draft, onChange, similar, onOpen, onSend }: FormProps) {
         {busy ? "Đang gửi…" : "Đăng góp ý"}
       </button>
       <p className="fine">
-        Góp ý hiện công khai, nên đừng ghi thông tin riêng. Địa chỉ IP được giữ khoảng một ngày ở dạng băm để chặn spam. Lỗi bảo mật thì{" "}
+        Góp ý hiện công khai, nên đừng ghi thông tin riêng. Địa chỉ IP chỉ được giữ ở dạng băm, để chặn spam. Lỗi bảo mật thì{" "}
         <a href="https://github.com/thuo-huynh/kumo/security/policy">báo riêng ở đây</a>.
       </p>
     </form>

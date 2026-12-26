@@ -6,10 +6,10 @@ Kumo cần một trang giới thiệu cho người chưa cài, và một chỗ g
 
 ## Quyết định
 
-- Trang nằm trong `site/` của repo này, build riêng bằng Vite, không đi vào bản cài. Nó dùng chung token và cách tính màu theme với app (`src/lib/theme.ts`), nên đổi theme trên trang cho ra đúng màu trong app.
+- Trang nằm trong `site/` của repo này, build riêng bằng Vite, không đi vào bản cài. Nó dùng chung token và cách tính màu theme với app (`src/lib/theme.ts`), nên đổi theme trên trang cho ra đúng màu trong app. Ngân sách hiệu năng của ADR-0004 là của app, không áp dụng cho trang này.
 - Góp ý nằm trong một Postgres của Supabase. Bảng ở schema `feedback`, API không đọc được; trang chỉ gọi năm hàm trong `public`. Vì vậy key trong trang là key công khai.
 - Không có đăng nhập. Mỗi trình duyệt giữ một id ngẫu nhiên và có một phiếu cho mỗi góp ý.
-- Chống spam bằng giới hạn theo giờ cho mỗi địa chỉ IP (5 góp ý, 20 bình luận, 60 lượt phiếu). IP chỉ được giữ ở dạng băm có muối; dòng cũ hơn một ngày bị xoá ở lần ghi kế tiếp.
+- Chống spam bằng giới hạn theo giờ cho mỗi địa chỉ IP (5 góp ý, 20 bình luận, 60 lượt phiếu). IP chỉ được giữ ở dạng băm có muối; địa chỉ IPv6 tính theo cả dải /64. Dòng cũ hơn một ngày bị xoá ở lần ghi kế tiếp.
 - Góp ý hiện ngay, không chờ duyệt. Người giữ repo đổi trạng thái, trả lời hoặc ẩn trong trang quản lý Supabase (cách làm: `site/README.md`).
 
 ## Đã cân nhắc

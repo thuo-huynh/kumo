@@ -49,6 +49,17 @@ describe("the feedback board's database", () => {
     expect(JSON.stringify((await base.db.query("select * from feedback.writes")).rows)).not.toContain("1.1.1.1");
   });
 
+  it("takes the IPv6 addresses of one home as one", async () => {
+    for (let i = 0; i < 5; i++) await add({}, `2001:db8:1:2::${i}`);
+    expect((await add({}, "2001:db8:1:2:ffff::9")).status).toBe(429);
+    expect((await add({}, "2001:db8:1:3::1")).status).toBe(200);
+  });
+
+  it("refuses a comment with nothing in it", async () => {
+    const { body: id } = await add();
+    expect((await base.rpc("add_comment", { p_idea: id, p_body: " \n\n ", p_author: "" })).status).toBe(400);
+  });
+
   it("shows nothing of a hidden idea and takes nothing for it", async () => {
     const { body: id } = await add();
     await base.rpc("add_comment", { p_idea: id, p_body: "một", p_author: "" });
