@@ -54,6 +54,9 @@ beforeEach(async () => {
     spoken_shelf: shelf("podcast"),
     spoken_search: [show("podcast")].map(({ id: _id, saved: _saved, ...found }) => found),
     spoken_books: [show("book")].map(({ id: _id, saved: _saved, ...found }) => found),
+    spoken_chart: [],
+    spoken_book_list: [],
+    region: "VN",
     spoken_open: "pod:show-1",
     spoken_show: {
       show: show("podcast"),
@@ -70,7 +73,10 @@ beforeEach(async () => {
       transcript: [{ startSec: 0, speaker: "Bo", text: "Good evening" }],
     },
   };
-  invoke.mockReset().mockImplementation(async (command: string) => replies[command]);
+  invoke.mockReset().mockImplementation(async (command: string, args: unknown) => {
+    const reply = replies[command];
+    return typeof reply === "function" ? reply(args) : reply;
+  });
   vi.spyOn(SwitchableEngine.prototype, "play").mockResolvedValue();
   usePlayer.setState({ queue: emptyQueue(), status: "idle", error: null, stream: null });
   useHeard.setState({}, true);
@@ -143,13 +149,15 @@ it("goes on in a book at the chapter left, with the rest after it", async () => 
 it("finds books by genre and language, page by page", async () => {
   replies.spoken_shelf = { shows: [], unfinished: [], latest: [] };
   open("/audiobooks");
-  await screen.findByText("No books on your shelf yet.");
+  await screen.findByText(/^No books on your shelf yet\./);
+  fireEvent.click(await button("Poetry"));
   fireEvent.change(screen.getByRole("combobox", { name: "Language" }), { target: { value: "2" } });
   fireEvent.click(await button("Next page"));
   await waitFor(() =>
     expect(called("spoken_books")).toEqual([
-      { query: "", genre: 0, language: 2, page: 1 },
-      { query: "", genre: 0, language: 2, page: 2 },
+      { query: "", genre: 25, language: 0, page: 1 },
+      { query: "", genre: 25, language: 2, page: 1 },
+      { query: "", genre: 25, language: 2, page: 2 },
     ]),
   );
 });
@@ -250,4 +258,68 @@ it("plays spoken words at their own speed, and trims only with the native engine
   act(() => usePlayer.getState().playQueue([{ videoId: "song", title: "Song", artists: [], durationSec: 9 }]));
   expect(speed).toHaveBeenLastCalledWith(1);
   await waitFor(() => expect(called("engine_sound").at(-1)?.sound).toMatchObject({ trimSilence: false }));
+});
+
+const popular = (kind: ShowKind, count: number, name = "Popular") =>
+  Array.from({ length: count }, (_, i) => ({ kind, source: `https://${name}.example/${i}`, title: `${name} ${i}`, author: "Bo", coverUrl: null }));
+const regionOf = async (name: string) => within(await screen.findByRole("region", { name }));
+
+it("gives who follows nothing the podcasts popular in their country", async () => {
+  replies.spoken_shelf = { shows: [], unfinished: [], latest: [] };
+  replies.spoken_chart = ({ country }: { country: string }) => {
+    if (country === "GL") throw { code: "not_found", message: "" };
+    return popular("podcast", 30, country);
+  };
+  const router = open("/podcasts");
+  await screen.findByText(/popular podcasts below/);
+  const chart = await regionOf("Popular podcasts");
+  expect(await chart.findByText("The Apple Podcasts chart of Vietnam")).toBeTruthy();
+  expect(await chart.findAllByRole("button", { name: /^VN/ })).toHaveLength(30);
+  const country = chart.getByRole("combobox", { name: "Country of the popular lists" });
+  fireEvent.change(country, { target: { value: "GL" } });
+  await chart.findByText("Apple has no chart for Greenland. Choose another country.");
+  fireEvent.change(country, { target: { value: "FR" } });
+  fireEvent.click(await chart.findByRole("button", { name: /^FR 3Bo/ }));
+  await waitFor(() => expect(router.state.location.pathname).toBe("/album/pod:show-1"));
+  expect(called("spoken_open")).toEqual([{ kind: "podcast", source: "https://FR.example/3" }]);
+  expect(useSettings.getState().country).toBe("FR");
+});
+
+it("keeps the user's podcasts first when the chart cannot be read", async () => {
+  replies.spoken_chart = () => {
+    throw { code: "network", message: "" };
+  };
+  open("/podcasts");
+  await regionOf("Subscriptions");
+  const chart = await regionOf("Popular podcasts");
+  await chart.findByRole("button", { name: "Retry" });
+  const names = screen.getAllByRole("region").map((x) => x.getAttribute("aria-label"));
+  expect(names.indexOf("Subscriptions")).toBeLessThan(names.indexOf("Popular podcasts"));
+  replies.spoken_chart = popular("podcast", 1);
+  fireEvent.click(chart.getByRole("button", { name: "Retry" }));
+  await chart.findByText("Popular 0");
+});
+
+it("lists books by language: the interface's where there are enough, else English", async () => {
+  const some: Record<number, number> = { 1: 40, 2: 40, 98: 3 };
+  replies.spoken_book_list = ({ order, language, page }: { order: string; language: number; page: number }) => {
+    if (order === "recent" && language === 2) throw { code: "network", message: "" };
+    return popular("book", some[language], `${order}-${language}-${page}`);
+  };
+  useSettings.setState({ language: "vi" });
+  await i18n.changeLanguage("vi");
+  open("/audiobooks");
+  const english = await regionOf("Nghe nhiều nhất · Tiếng Anh");
+  expect(await english.findAllByRole("button", { name: /^popular-1-1/ })).toHaveLength(12);
+  await regionOf("Mới thêm · Tiếng Anh");
+
+  fireEvent.change(screen.getByRole("combobox", { name: "Ngôn ngữ" }), { target: { value: "2" } });
+  const french = await regionOf("Nghe nhiều nhất · Tiếng Pháp");
+  // One that fails leaves the other alone, and nothing is searched for.
+  await (await regionOf("Mới thêm · Tiếng Pháp")).findByRole("button", { name: "Thử lại" });
+  expect(called("spoken_books")).toEqual([]);
+  fireEvent.click(french.getByRole("button", { name: "Xem tất cả Nghe nhiều nhất · Tiếng Pháp" }));
+  await waitFor(() => expect(screen.getAllByRole("button", { name: /^popular-2-1/ })).toHaveLength(40));
+  fireEvent.click(await button("Trang sau"));
+  expect(await screen.findAllByRole("button", { name: /^popular-2-2/ })).toHaveLength(40);
 });

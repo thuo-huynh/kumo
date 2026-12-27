@@ -17,9 +17,18 @@ export interface Station {
   coverUrl: string | null;
 }
 
+export interface StationQuery {
+  name?: string;
+  tag?: string;
+  country?: string;
+  /** By how often it was opened lately, or by the votes given to it. */
+  order?: "clicks" | "votes";
+  page?: number;
+}
+
 export const stationsApi = {
-  search: (name: string, tag: string, country: string, page: number) =>
-    call<Station[]>("station_search", { name, tag, country, page }),
+  search: ({ name = "", tag = "", country = "", order = "clicks", page = 0 }: StationQuery) =>
+    call<Station[]>("station_search", { name, tag, country, order, page }),
   countries: () => call<{ code: string; name: string }[]>("station_countries"),
   favourites: () => call<Station[]>("station_favourites"),
   save: (station: Station, saved: boolean) => call<void>("station_save", { station, saved }),
