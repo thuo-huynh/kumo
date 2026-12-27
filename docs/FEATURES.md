@@ -24,6 +24,8 @@ Cột **Kumo** ghi mốc dự kiến:
 | Trang Search, trang Album, Catalog playlist | **M1** | |
 | Dán link YouTube / YouTube Music / MusicBrainz (Ctrl+V) để mở hoặc phát | **M2** | |
 | Trang chủ (Home feed), ẩn/hiện & sắp xếp shelf, ghim album/playlist/artist | **M1** feed / **M2** tuỳ biến | |
+| Trang chủ gồm Khám phá và Bảng xếp hạng, tên mục theo ngôn ngữ, nghe gần đây, dành cho bạn, nghệ sĩ tương tự (#232 đến #235) | **0.3.2** | |
+| Trang chủ theo Spotify, menu nguồn trên thanh tiêu đề, mở và lưu playlist gợi ý của Spotify (#236 đến #238) | **0.3.2** | ADR-0035 |
 | Phát hiện bài sai (Wrong match?), đổi nguồn YouTube, nhớ lựa chọn | **M2** | M5 thêm ô tìm tự do, tìm cả video và dán link (#134) |
 | Song credits (performer, writer, producer, label) | **M2** | |
 | Upcoming releases (album sắp phát hành, đếm ngược) | **M2** | Tắt mặc định trên Trang chủ từ M5, vì phải gửi tên nghệ sĩ ra ngoài |
@@ -123,9 +125,12 @@ Cột **Kumo** ghi mốc dự kiến:
 | Song cache (bài đã nghe giữ trong cache giới hạn dung lượng) | **M4** | |
 | Local files (MP3, FLAC, M4A/ALAC, AAC, WAV, WMA), duyệt theo thư mục, sửa tag & bìa | **M4** | |
 | Podcasts (Apple directory, RSS, subscribe, episode, show notes, tải offline) | **M4** | |
+| Podcast phổ biến theo quốc gia (bảng xếp hạng Apple) (#239) | **0.3.2** | |
 | Audiobooks (LibriVox, theo ngôn ngữ / thể loại, chapter, nghe tiếp, tải offline) | **M4** | |
+| Sách nói nghe nhiều nhất và mới thêm, theo ngôn ngữ (archive.org) (#241) | **0.3.2** | |
 | Chapter & transcript podcast, speaker name, Trim silence, Voice boost | **M4** | Feed không có transcript thì lấy phụ đề của cùng tập trên YouTube (ADR-0030) |
 | Internet radio (radio-browser.info, yêu thích, bài đang phát) | **M4** | |
+| Đài phổ biến theo quốc gia, được bình chọn nhiều, nút thể loại (#240) | **0.3.2** | |
 | Video mode (Now Playing, cửa sổ always-on-top, đồng bộ với audio) | **M4** | |
 | Official music video cho bài audio-only | **M4** | |
 | Nhận diện bài hát (nghe vài giây từ máy / phòng thu) | **M4** | |

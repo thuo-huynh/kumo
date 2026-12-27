@@ -1,6 +1,6 @@
 # Podcast và audiobook: một mô hình Show có nhiều phần
 
-**Status**: accepted (#117, #118, #119, #120, #121)
+**Status**: accepted (#117, #118, #119, #120, #121, #239, #241)
 
 ## Bối cảnh
 
@@ -17,6 +17,8 @@ Podcast (danh bạ Apple, feed RSS) và audiobook (LibriVox) khác nguồn, như
 - Feed đang theo dõi được đọc lại mỗi giờ khi app chạy.
 - Trim silence và Voice boost chỉ chạy trên engine native, vì WebView2 không cho sửa mẫu âm thanh trước khi phát.
 - Tìm sách bằng tìm kiếm của chính trang LibriVox, vì API của họ bỏ qua tham số ngôn ngữ. Chi tiết một cuốn vẫn lấy từ API.
+- Sách nghe nhiều và sách mới thêm lấy từ tìm kiếm của archive.org trong bộ sưu tập `librivoxaudio` (#241), nên Kumo gọi thêm tới archive.org. `call_number` ở đó là số sách của LibriVox; mục không có số bị bỏ, vì không mở được. Yêu cầu chỉ kèm thứ tự, ngôn ngữ và số trang.
+- Podcast phổ biến là bảng xếp hạng của Apple theo quốc gia (#239). Địa chỉ feed của cả bảng được hỏi trong một yêu cầu; podcast không có feed công khai bị bỏ.
 
 ## Chưa làm
 

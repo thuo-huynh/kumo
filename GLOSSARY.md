@@ -27,6 +27,10 @@ _Avoid_: Đĩa, release
 Playlist có sẵn trên YouTube Music; chỉ đọc, người dùng không sửa được trong Kumo.
 _Avoid_: Playlist (khi nói về playlist của YouTube Music), YT playlist
 
+**Nguồn Trang chủ** (Home source):
+Nơi các mục gợi ý của Trang chủ được lấy: YouTube Music hoặc Spotify. Không đổi Catalog, tìm kiếm hay nguồn phát.
+_Avoid_: Nguồn nhạc, provider, chế độ Spotify
+
 ### Library
 
 **Library** (Thư viện):

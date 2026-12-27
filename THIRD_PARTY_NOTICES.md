@@ -5,7 +5,8 @@ Kumo tái sử dụng các thành phần thiết kế và fixtures kiểm thử 
 - `assets/tokens/*.json`, `assets/themes/*.json`, `assets/icons/**`, `assets/fonts/**`, `assets/placeholders/**`
 - fixtures kiểm thử trong `src-tauri/tests/fixtures/` (chép từ `tests/` của ShadeTube)
 - cách đọc file dữ liệu tài khoản của Spotify (`src-tauri/src/spotify.rs`, viết lại bằng Rust theo `SpotifyExport.cpp` của ShadeTube)
-- cách đăng nhập và đọc thư viện Spotify (`src-tauri/src/spotify/`, viết lại bằng Rust theo `src/spotify` của ShadeTube 0.17)
+- cách đăng nhập, đọc thư viện và đọc trang chủ Spotify (`src-tauri/src/spotify/`, viết lại bằng Rust theo `src/spotify` của ShadeTube 0.17)
+- cách hỏi sách nghe nhiều và mới thêm của LibriVox trên archive.org (`src-tauri/src/spoken/archive.rs`, theo ShadeTube 0.17)
 - cách lấy bản 256 kbps bằng phiên đăng nhập (`src-tauri/src/premium/`, viết lại bằng Rust theo `PremiumSession` và mô tả của ShadeTube)
 
 This product includes software developed by shadesofdeath.

@@ -49,7 +49,7 @@ function Playlist({ id }: { id: string }) {
           kind="playlist"
           title={data.playlist.title}
           cover={data.playlist.thumbnailUrl}
-          over={[ofSpotify ? "Spotify" : t("kind.playlist"), data.playlist.author].filter(Boolean).join(" · ")}
+          over={[...new Set([ofSpotify ? "Spotify" : t("kind.playlist"), data.playlist.author])].filter(Boolean).join(" · ")}
           meta={<span className={caps}>{lengthOf(tracks, t)}</span>}
         >
           <PlayButtons tracks={tracks} />

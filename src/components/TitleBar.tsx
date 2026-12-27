@@ -37,6 +37,7 @@ export function TitleBar() {
   const joined = useUi((s) => s.nowPlaying && !s.mini);
   // The Visualizer is dark in every Theme, and so is the bar on top of it.
   const onStage = useUi((s) => s.visualizer);
+  const mini = useUi((s) => s.mini !== null);
   const stage = useStage();
 
   useEffect(() => {
@@ -72,7 +73,8 @@ export function TitleBar() {
       <BarButton label={t("nav.forward")} onClick={() => window.history.forward()}>
         <ForwardIcon className="size-[18px]" />
       </BarButton>
-      <HomeSource />
+      {/* The Mini player has neither Home nor room for it. */}
+      {!mini && <HomeSource />}
       <span className="pointer-events-none flex-1" />
       <BarButton label={t("window.minimize")} onClick={() => void getCurrentWindow().minimize()}>
         <MinimizeIcon className={icon} />
