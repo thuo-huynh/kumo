@@ -24,6 +24,7 @@ const replies: Record<string, unknown> = {
   cast_connect: { session: 3, name: "Living room", volume: 0.4 },
   catalog_home: [],
   catalog_cached: null,
+  spotify_status: { supported: false, signedIn: false, name: "", sync: { running: false, syncedAt: null, error: null, skipped: [] } },
 };
 
 beforeEach(async () => {

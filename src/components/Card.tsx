@@ -198,11 +198,33 @@ function useScrollSides(count: number) {
 
 const calm = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-/** One row. When it holds more than fits, two buttons by its title turn it like a page. */
+/** A card for what is not of the Catalog: a page of Kumo's own, with the Tracks it plays. */
+export function ListCard({ to, title, sub, art, onPlay }: { to: string; title: string; sub?: string; art: ReactNode; onPlay?: () => void }) {
+  return (
+    <div className="group/card relative min-w-0 hover:z-10">
+      <Link to={to} className="block rounded-surface">
+        <CardBody title={title} sub={sub} art={art} />
+      </Link>
+      {onPlay && <PlayOver title={title} onPlay={onPlay} />}
+    </div>
+  );
+}
+
 export function Shelf({ title, items, more }: { title: string; items: ShelfItem[]; more?: ReactNode }) {
-  const { t } = useTranslation();
   const tracks = items.filter((i) => i.type === "track");
-  const { row, sides, page } = useScrollSides(items.length);
+  return (
+    <CardRow title={title} count={items.length} more={more}>
+      {items.map((item, i) => (
+        <Card key={i} item={item} tracks={tracks} />
+      ))}
+    </CardRow>
+  );
+}
+
+/** One row of cards. When it holds more than fits, two buttons by its title turn it like a page. */
+export function CardRow({ title, count, more, children }: { title: string; count: number; more?: ReactNode; children: ReactNode }) {
+  const { t } = useTranslation();
+  const { row, sides, page } = useScrollSides(count);
   const turn = (by: number, label: string, Icon: typeof BackIcon, on: boolean) => (
     <IconButton label={`${label}: ${title}`} disabled={!on} className="!size-7 self-center" onClick={() => page(by)}>
       <Icon className="size-4" />
@@ -231,9 +253,7 @@ export function Shelf({ title, items, more }: { title: string; items: ShelfItem[
         ref={row}
         className="grid auto-cols-[max(150px,calc((100%-90px)/6))] grid-flow-col -mx-4 -mt-4 -mb-8 gap-[18px] overflow-x-auto px-4 pt-4 pb-8 [scrollbar-width:none] max-[1199px]:auto-cols-[max(148px,calc((100%-54px)/4))]"
       >
-        {items.map((item, i) => (
-          <Card key={i} item={item} tracks={tracks} />
-        ))}
+        {children}
       </div>
     </section>
   );

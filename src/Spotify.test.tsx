@@ -94,7 +94,7 @@ describe("The Spotify account", () => {
   it("shows the library on Home at once, and looks a song up only when it is played", async () => {
     const song = (id: string, title: string) => ({ videoId: id, title, artists: ["Ana"], durationSec: 100 });
     const [rain, gone, tide] = ["Rain", "Gone", "Tide"].map((title) => song(`spotify:track:${title}`, title));
-    replies.catalog_home = [{ title: "Charts", items: [] }];
+    replies.catalog_home = [{ title: "Charts", items: [{ type: "artist", channelId: "UC1", name: "Bo" }] }];
     replies.library_playlists_list = [
       { id: "liked", name: "Liked Songs", isLiked: true, trackCount: 3 },
       { id: "p", name: "Road", isLiked: false, trackCount: 3, thumbnailUrl: "https://i.scdn.co/image/1" },

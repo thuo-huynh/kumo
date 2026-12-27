@@ -1,17 +1,22 @@
 /** What Home has to show, in the user's order. */
 import { useTranslation } from "react-i18next";
+import { useMemo } from "react";
 import { api, type AlbumSummary, type HomeShelf, type Playlist, type ShelfItem, type Track } from "./api";
 import { dataApi, type SmartList } from "./data";
-import { arrange, promote, SECTIONS, UPCOMING, useHomeLayout } from "./home";
-import { originOf } from "./origin";
+import { isUnwanted, useBlocks } from "./blocks";
+import { arrange, isHidden, libraryKey, promote, SECTIONS, shelfKey, UPCOMING, useHomeLayout } from "./home";
+import { useHomeSource } from "./homeSource";
+import { isMusic, isSpotify, isYoutube } from "./origin";
 import { catalogKeys, useCatalog, useFollowedArtists, usePlaylists, useSavedAlbums } from "./queries";
 import { useShelf, type Part } from "./shows";
-import { useHistoryQuery } from "./useHistory";
+import { useSettings } from "../stores/settings";
+import { useHistoryQuery, useStats } from "./useHistory";
 import { useSmartLists } from "./useSmartLists";
 
 /** More are in the Library. */
 const MOST = 30;
 const CONTINUE = 4;
+const RECENT = 16;
 
 /** What the Library holds: playlists, Saved albums and Followed artists. */
 function useOwnShelves(): HomeShelf[] {
@@ -20,9 +25,9 @@ function useOwnShelves(): HomeShelf[] {
   const albums = useSavedAlbums().data ?? [];
   const artists = useFollowedArtists().data ?? [];
   const shelves: HomeShelf[] = [
-    { title: t("home.playlists"), items: playlists.map((p) => ({ type: "library", ...p })) },
-    { title: t("home.albums"), items: albums.map((a) => ({ type: "album", ...a })) },
-    { title: t("home.artists"), items: artists.map((a) => ({ type: "artist", ...a })) },
+    { id: libraryKey("playlists"), title: t("home.playlists"), items: playlists.map((p) => ({ type: "library", ...p })) },
+    { id: libraryKey("albums"), title: t("home.albums"), items: albums.map((a) => ({ type: "album", ...a })) },
+    { id: libraryKey("artists"), title: t("home.artists"), items: artists.map((a) => ({ type: "artist", ...a })) },
   ];
   return shelves.filter((s) => s.items.length).map((s) => ({ ...s, items: s.items.slice(0, MOST) }));
 }
@@ -41,67 +46,111 @@ export function shortcutsOf(playlists: Playlist[], albums: AlbumSummary[]): Shor
   return [...lists.slice(0, room), ...saved].slice(0, SHORTCUTS);
 }
 
-export type Going = { kind: "part"; part: Part } | { kind: "place"; title: string; sub: string; cover?: string; to: string; artist?: boolean };
+export type Place = Extract<ShelfItem, { type: "album" | "artist" }>;
 
 /** The Albums, or without one the Artists, of the latest listens. */
-export function placesOf(tracks: Track[]): Going[] {
-  const places = new Map<string, Going>();
-  for (const track of tracks) {
-    if (originOf(track.videoId) === "spotify") continue;
-    const by = track.artists.join(", ");
-    if (track.album?.browseId) {
-      const to = `/album/${track.album.browseId}`;
-      if (!places.has(to)) places.set(to, { kind: "place", title: track.album.title, sub: by, cover: track.thumbnailUrl, to });
-    } else if (track.artistId) {
-      const to = `/artist/${track.artistId}`;
-      if (!places.has(to)) places.set(to, { kind: "place", title: track.artists[0], sub: "", cover: track.thumbnailUrl, to, artist: true });
-    }
+export function placesOf(tracks: Track[]): Place[] {
+  const places = new Map<string, Place>();
+  for (const { videoId, album, artists, artistId, thumbnailUrl } of tracks) {
+    // Spotify's own names stand only until the song is found; a podcast and a Station are not music.
+    if (!isMusic(videoId) || isSpotify(videoId)) continue;
+    const id = album?.browseId || artistId;
+    if (!id || places.has(id)) continue;
+    places.set(
+      id,
+      album?.browseId
+        ? { type: "album", browseId: id, title: album.title, artists, thumbnailUrl, kind: "album" }
+        : { type: "artist", channelId: id, name: artists[0], thumbnailUrl },
+    );
   }
   return [...places.values()];
 }
 
-function useGoing(): Going[] {
-  const heard = useHistoryQuery(["latest"], () => dataApi.historyPage({ before: null, query: "", source: null })).data ?? [];
-  const parts = [useShelf("podcast").data, useShelf("book").data].flatMap((shelf) => (shelf?.unfinished ?? []).slice(0, 1));
-  const places = placesOf(heard.map((h) => h.track));
-  return [...parts.map((part) => ({ kind: "part" as const, part })), ...places].slice(0, CONTINUE);
+/** What was being heard and not finished. */
+function useUnfinished(): Part[] {
+  const [podcasts, books] = [useShelf("podcast").data?.unfinished ?? [], useShelf("book").data?.unfinished ?? []];
+  // One of each comes first, so a book is not lost behind many episodes.
+  return [...podcasts.slice(0, 1), ...books.slice(0, 1), ...podcasts.slice(1), ...books.slice(1)].slice(0, CONTINUE);
+}
+
+/** Artists like the one heard most. `on` is whether anything may be asked for. */
+function useSimilar(on: boolean, unwanted: (item: ShelfItem) => boolean) {
+  const heard = useStats(null, null).data?.artists ?? [];
+  const seed = heard.find((a) => a.id && isYoutube(a.id) && !unwanted({ type: "artist", channelId: a.id, name: a.name }));
+  const id = seed?.id ?? "";
+  const { data } = useCatalog(catalogKeys.similar(id), () => api.similar(id), on && id !== "");
+  const items = (data ?? []).map((a) => ({ type: "artist" as const, ...a })).filter((a) => !unwanted(a));
+  return { name: seed?.name, items };
 }
 
 export type Section =
   | { key: string; name: string; kind: "daylist"; list: SmartList }
   | { key: string; name: string; kind: "shortcuts"; items: Shortcut[] }
   | { key: string; name: string; kind: "quick"; tracks: Track[] }
-  | { key: string; name: string; kind: "continue"; items: Going[] }
+  | { key: string; name: string; kind: "continue"; items: Part[] }
+  | { key: string; name: string; kind: "lists"; lists: SmartList[] }
   | { key: string; name: string; kind: "upcoming" }
-  | { key: string; name: string; kind: "shelf"; items: HomeShelf["items"] };
+  | { key: string; name: string; kind: "shelf"; items: HomeShelf["items"]; more?: string };
+
+/** The shelves of the source in use, without what the user does not want. */
+function useSuggestions(unwanted: (item: ShelfItem) => boolean) {
+  const { i18n } = useTranslation();
+  const source = useHomeSource();
+  const language = i18n.language === "vi" ? "vi" : "en";
+  const spotify = source === "spotify";
+  const catalog = useCatalog(
+    spotify ? catalogKeys.spotifyHome(language) : catalogKeys.home(language),
+    () => (spotify ? api.spotifyHome(language, Intl.DateTimeFormat().resolvedOptions().timeZone) : api.home(language)),
+    source !== undefined,
+  );
+  const shelves = (catalog.data ?? [])
+    .map((shelf) => ({ ...shelf, items: shelf.items.filter((item) => !unwanted(item)) }))
+    .filter((shelf) => shelf.items.length);
+  return { source, catalog, shelves };
+}
 
 export function useHome() {
   const { t } = useTranslation();
   const layout = useHomeLayout();
-  const catalog = useCatalog(catalogKeys.home, api.home);
+  const blocks = useBlocks((s) => s.blocks);
+  const explicit = useSettings((s) => s.skipExplicit);
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- it reads these two by itself
+  const unwanted = useMemo(() => (item: ShelfItem) => isUnwanted(item), [blocks, explicit]);
+  const { source, catalog, shelves } = useSuggestions(unwanted);
   const own = useOwnShelves();
   const shortcuts = shortcutsOf(usePlaylists().data ?? [], useSavedAlbums().data ?? []);
   const lists = useSmartLists().data?.lists ?? [];
-  const going = useGoing();
+  const unfinished = useUnfinished();
+  const heard = useHistoryQuery(["latest"], () => dataApi.historyPage({ before: null, query: "", source: null })).data ?? [];
+  const recent = placesOf(heard.map((h) => h.track)).filter((place) => !unwanted(place)).slice(0, RECENT);
   const following = useFollowedArtists().data ?? [];
 
-  const shelves = catalog.data ?? [];
-  const quick = promote(shelves, "track", layout);
-  const albums = promote(shelves, "album", layout);
+  const [shortcutsKey, dayKey, quickKey, albumsKey, goingKey, recentKey, forYouKey, similarKey, pinnedKey] = SECTIONS;
+  const ofYoutube = source === "youtube";
+  const similarOff = isHidden(similarKey, layout);
+  const similar = useSimilar(ofYoutube && !similarOff, unwanted);
+  // Spotify chose its order for this user, so nothing of it is brought forward.
+  const quick = ofYoutube ? promote(shelves, "track", layout) : undefined;
+  const albums = ofYoutube ? promote(shelves, "album", layout) : undefined;
   const daylist = lists.find((l) => l.id === "daylist");
-  const [shortcutsKey, dayKey, quickKey, albumsKey, goingKey, pinnedKey] = SECTIONS;
+  const forYou = lists.filter((l) => l !== daylist && l.tracks.length > 0);
   const sections: Section[] = [];
   if (daylist) sections.push({ key: dayKey, name: t("homePage.daylist"), kind: "daylist", list: daylist });
   if (shortcuts.length) sections.push({ key: shortcutsKey, name: t("homePage.shortcuts"), kind: "shortcuts", items: shortcuts });
   if (quick) sections.push({ key: quickKey, name: t("homePage.quick"), kind: "quick", tracks: quick.items.filter((i) => i.type === "track") });
   if (albums) sections.push({ key: albumsKey, name: t("homePage.albums"), kind: "shelf", items: albums.items });
-  if (going.length) sections.push({ key: goingKey, name: t("homePage.continue"), kind: "continue", items: going });
+  if (unfinished.length) sections.push({ key: goingKey, name: t("homePage.continue"), kind: "continue", items: unfinished });
+  if (recent.length) sections.push({ key: recentKey, name: t("homePage.recent"), kind: "shelf", items: recent, more: "/history" });
+  if (forYou.length) sections.push({ key: forYouKey, name: t("smartLists.title"), kind: "lists", lists: forYou });
+  // While it is off nothing is known of it but whose Artists they would be like.
+  if (ofYoutube && similar.name && (similarOff || similar.items.length))
+    sections.push({ key: similarKey, name: t("homePage.similar", { name: similar.name }), kind: "shelf", items: similar.items });
   if (layout.pins.length) sections.push({ key: pinnedKey, name: t("home.pinned"), kind: "shelf", items: layout.pins });
   if (following.length) sections.push({ key: UPCOMING, name: t("upcoming.title"), kind: "upcoming" });
   for (const shelf of [...own, ...shelves])
-    if (shelf !== quick && shelf !== albums) sections.push({ key: shelf.title, name: shelf.title, kind: "shelf", items: shelf.items });
+    if (shelf !== quick && shelf !== albums) sections.push({ key: shelfKey(shelf), name: shelf.title, kind: "shelf", items: shelf.items });
 
   // Two shelves of the Catalog can have the same title; they stay together.
   const order = arrange([...new Set(sections.map((s) => s.key))], layout.order);
-  return { sections: order.flatMap((key) => sections.filter((s) => s.key === key)), layout, catalog };
+  return { sections: order.flatMap((key) => sections.filter((s) => s.key === key)), layout, catalog, source };
 }

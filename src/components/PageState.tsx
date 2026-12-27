@@ -47,12 +47,13 @@ function Notice({ icon: Icon, text, role, children }: { icon: Icon; text: string
   );
 }
 
-export function ErrorState({ error, retry }: { error: ApiError; retry: () => void }) {
+/** `text` says it better than the kind of the error does; `children` are other ways out. */
+export function ErrorState({ error, retry, text, children }: { error: ApiError; retry: () => void; text?: string; children?: ReactNode }) {
   const { t } = useTranslation();
   const downloaded = useDownloads((s) => s.playable.size);
   const offline = error.code === "network";
   return (
-    <Notice role="alert" icon={offline ? OfflineIcon : ErrorIcon} text={t(`error.${error.code}`)}>
+    <Notice role="alert" icon={offline ? OfflineIcon : ErrorIcon} text={text ?? t(`error.${error.code}`)}>
       {offline && downloaded > 0 && (
         <Link to="/library/downloads" className={`${primaryButton} !h-9 !px-4 !text-[13px]`}>
           {t("state.openDownloads")}
@@ -62,6 +63,7 @@ export function ErrorState({ error, retry }: { error: ApiError; retry: () => voi
         <RefreshIcon className="size-4" />
         {t("state.retry")}
       </button>
+      {children}
     </Notice>
   );
 }

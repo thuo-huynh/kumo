@@ -56,7 +56,7 @@ const vi = {
   tagEditor: { note: "Chỉ ghi vào file khi bạn lưu." },
   shelf: { back: "Lùi", forward: "Xem tiếp" },
   homePage: {
-    daylist: "Danh sách theo giờ", shortcuts: "Mở nhanh từ thư viện", now: "Đang phát", unplayable: "Không mở được {{name}} để phát.", next: "Nghe tiếp từ hàng đợi", hello: { morning: "Chào buổi sáng,", afternoon: "Chào buổi chiều,", evening: "Chào buổi tối,", night: "Khuya rồi," }, whatToPlay: "nghe gì nhỉ?", holds: "{{playlists}} playlist · {{albums}} album", quick: "Nghe nhanh", albums: "Album mới cho bạn", continue: "Nghe tiếp", morning: "Sáng {{weekday}}", afternoon: "Chiều {{weekday}}", evening: "Tối {{weekday}}", night: "Đêm {{weekday}}",
+    daylist: "Danh sách theo giờ", shortcuts: "Mở nhanh từ thư viện", now: "Đang phát", unplayable: "Không mở được {{name}} để phát.", next: "Nghe tiếp từ hàng đợi", hello: { morning: "Chào buổi sáng,", afternoon: "Chào buổi chiều,", evening: "Chào buổi tối,", night: "Khuya rồi," }, whatToPlay: "nghe gì nhỉ?", holds: "{{playlists}} playlist · {{albums}} album", quick: "Nghe nhanh", albums: "Album mới cho bạn", continue: "Nghe tiếp", recent: "Nghe gần đây", similar: "Nghệ sĩ giống {{name}}", morning: "Sáng {{weekday}}", afternoon: "Chiều {{weekday}}", evening: "Tối {{weekday}}", night: "Đêm {{weekday}}",
     save: "Lưu playlist", whole: "Xem cả danh sách", playAll: "Phát tất cả", failed: "Không hỏi được MusicBrainz lúc này.",
     edit: "Sắp lại Trang chủ", reset: "Về mặc định", sections: "Các mục", unpin: "Bỏ ghim {{name}}", howToPin: "Mở một album, playlist hoặc nghệ sĩ rồi bấm nút ghim để đưa lên Trang chủ.", pinMore: "Ghim thêm",
   },
@@ -142,7 +142,7 @@ const en: typeof vi = {
   tagEditor: { note: "Nothing is written to the file before you save." },
   shelf: { back: "Back", forward: "Forward" },
   homePage: {
-    daylist: "Daylist", shortcuts: "Quick access to your Library", now: "Now playing", unplayable: "{{name}} could not be opened to play.", next: "Go on with your queue", hello: { morning: "Good morning,", afternoon: "Good afternoon,", evening: "Good evening,", night: "Up late," }, whatToPlay: "what should we play?", holds: "Playlists: {{playlists}} · Albums: {{albums}}", quick: "Quick picks", albums: "New albums for you", continue: "Keep listening", morning: "{{weekday}} morning", afternoon: "{{weekday}} afternoon", evening: "{{weekday}} evening", night: "{{weekday}} night",
+    daylist: "Daylist", shortcuts: "Quick access to your Library", now: "Now playing", unplayable: "{{name}} could not be opened to play.", next: "Go on with your queue", hello: { morning: "Good morning,", afternoon: "Good afternoon,", evening: "Good evening,", night: "Up late," }, whatToPlay: "what should we play?", holds: "Playlists: {{playlists}} · Albums: {{albums}}", quick: "Quick picks", albums: "New albums for you", continue: "Keep listening", recent: "Recently played", similar: "Artists like {{name}}", morning: "{{weekday}} morning", afternoon: "{{weekday}} afternoon", evening: "{{weekday}} evening", night: "{{weekday}} night",
     save: "Save as playlist", whole: "See the whole list", playAll: "Play all", failed: "MusicBrainz could not be asked just now.",
     edit: "Arrange Home", reset: "Back to default", sections: "Sections", unpin: "Unpin {{name}}", howToPin: "Open an Album, playlist or Artist and press its pin button to bring it to Home.", pinMore: "Pin more",
   },
