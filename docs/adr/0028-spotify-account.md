@@ -7,7 +7,7 @@ Người dùng muốn đưa thư viện Spotify về Kumo mà không phải xin 
 ## Quyết định
 
 - Đăng nhập trên trang của Spotify trong một cửa sổ InPrivate riêng, hoặc dán cookie. Chỉ giữ `sp_dc`, mã hoá bằng DPAPI, không vào log hay bản sao lưu, và chỉ gửi tới `open.spotify.com` và `api-partner.spotify.com`. Phiên được thử trước khi lưu.
-- Chỉ đọc bài đã thích, playlist, album và nghệ sĩ. Không ghi gì lên tài khoản. Catalog và nguồn phát vẫn là YouTube Music.
+- Chỉ đọc bài đã thích, playlist, album và nghệ sĩ; từ [ADR-0035](0035-home-source.md) đọc thêm trang chủ và playlist gợi ý. Không ghi gì lên tài khoản. Catalog và nguồn phát vẫn là YouTube Music.
 - Đồng bộ tự chạy (người dùng yêu cầu ngày 23/12/2026): ngay sau khi đăng nhập, 20 giây sau khi mở Kumo và cứ 6 giờ một lần.
 - Đồng bộ không tìm gì trên YouTube Music. Mọi thứ vào Library ngay với tên, ảnh bìa và địa chỉ của Spotify (`spotify:…`, ADR-0019), theo thứ tự của Spotify, và hiện trên Trang chủ. ShadeTube 0.17 cũng làm vậy; khác ở chỗ Kumo lưu xuống đĩa nên mất mạng vẫn thấy.
 - Bản trong Catalog chỉ được tìm khi cần: phát bài (và chuẩn bị bài kế tiếp trong Queue), mở album hay nghệ sĩ, tải offline, xuất M3U8, hoặc mở radio, credits, "Sai bài?" từ menu. Bản khớp nhất được dùng luôn, không hỏi, và được nhớ theo URI trong `spotify_matches`.

@@ -1,8 +1,10 @@
 //! Real YouTube requests, run by hand: `cargo test --test live -- --ignored --nocapture`.
 
-use kumo_lib::catalog::{CatalogService, Filter, YtMusicSource};
+use kumo_lib::browse::Page;
+use kumo_lib::catalog::{CatalogService, CatalogSource, Filter, YtMusicSource};
 use kumo_lib::lyrics::{parse_lrc, pick, Lrclib, LyricsSource, Query};
 use kumo_lib::model::CatalogItem;
+use kumo_lib::settings::Language;
 use kumo_lib::stream::{InnertubeResolver, StreamResolver};
 
 #[tokio::test]
@@ -10,7 +12,7 @@ use kumo_lib::stream::{InnertubeResolver, StreamResolver};
 async fn catalog_pages_and_stream() {
     let catalog = CatalogService::new(YtMusicSource::new().unwrap());
 
-    let home = catalog.home().await.expect("home");
+    let home = catalog.home(Language::En).await.expect("home");
     for shelf in &home {
         println!("home shelf {:?}: {} items", shelf.title, shelf.items.len());
     }
@@ -356,7 +358,9 @@ async fn shows_from_apple_and_librivox() {
 async fn stations_from_the_directory() {
     use kumo_lib::{spoken::web, stations};
     let client = web::client().unwrap();
-    let found = stations::search(&client, "jazz", "", "", 0).await.unwrap();
+    let found = stations::search(&client, "jazz", "", "", stations::Order::Clicks, 0)
+        .await
+        .unwrap();
     println!("{} {:?}", found.len(), found.first());
     assert!(found.len() > 10);
     let again = stations::look_up(&client, &found[0].id).await.unwrap();
@@ -524,4 +528,117 @@ async fn lyrics_are_fitted_to_music_videos() {
             }
         }
     }
+}
+
+/// Each part of Home by itself, in both languages, then the pages that open from it.
+#[tokio::test]
+#[ignore = "needs network access to YouTube"]
+async fn home_in_each_language() {
+    let source = YtMusicSource::new().unwrap();
+    for language in [Language::Vi, Language::En] {
+        for page in Page::ALL {
+            let shelves = source.shelves(page, language).await.expect("page");
+            println!("{page:?} {}: {} shelves", language.code(), shelves.len());
+        }
+    }
+    let catalog = CatalogService::new(source);
+    for language in [Language::Vi, Language::En] {
+        let home = catalog.home(language).await.expect("home");
+        println!("Home {}: {} shelves", language.code(), home.len());
+        for shelf in &home {
+            let first = serde_json::to_string(&shelf.items[0]).unwrap();
+            println!(
+                "  {:?}: {} items, {first:.260}",
+                shelf.title,
+                shelf.items.len()
+            );
+        }
+        assert!(home.len() > 8);
+    }
+    let similar = catalog
+        .similar("UCRr1xG_2WIDs18a6cIiCxeA")
+        .await
+        .expect("similar");
+    println!("similar: {}", similar.len());
+    for id in ["UCAiwgUGb0MVz0NZeKcNvyVw", "UC-l1GAYzCSb8TtWqGxU2K5Q"] {
+        let page = catalog.artist(id).await.expect("channel");
+        println!(
+            "{:?}: {} videos, {} playlists",
+            page.artist,
+            page.videos.len(),
+            page.playlists.len()
+        );
+        assert!(!page.videos.is_empty() || !page.playlists.is_empty());
+    }
+    let gone = catalog
+        .artist("UCAAAAAAAAAAAAAAAAAAAAAA")
+        .await
+        .unwrap_err();
+    assert_eq!(gone.code, kumo_lib::error::Code::NotFound);
+}
+
+/// The lists that podcasts, Stations and audiobooks start with.
+#[tokio::test]
+#[ignore = "needs network access to Apple and radio-browser.info"]
+async fn popular_podcasts_and_stations() {
+    use kumo_lib::spoken::{directory, web};
+    use kumo_lib::stations::{self, Order};
+
+    let client = web::client().unwrap();
+    for country in ["VN", "US"] {
+        let chart = web::text(&client, &directory::chart_address(country))
+            .await
+            .unwrap();
+        let numbers = directory::parse_chart(&chart).unwrap();
+        let answer = web::text(&client, &directory::lookup_address(&numbers))
+            .await
+            .unwrap();
+        let found = directory::in_order(&numbers, &answer);
+        println!(
+            "{country}: {} in the chart, {} with a feed: {:?}",
+            numbers.len(),
+            found.len(),
+            found[0]
+        );
+        assert!(found.len() > 15);
+        for order in [Order::Clicks, Order::Votes] {
+            let found = stations::search(&client, "", "", country, order, 0)
+                .await
+                .unwrap();
+            println!(
+                "  {order:?}: {} stations, first {:?}",
+                found.len(),
+                found[0].name
+            );
+            assert!(found.len() > 10);
+        }
+    }
+    let none = web::text(&client, &directory::chart_address("KP"))
+        .await
+        .unwrap_err();
+    assert_eq!(none.code, kumo_lib::error::Code::NotFound);
+}
+
+#[tokio::test]
+#[ignore = "needs network access to archive.org"]
+async fn popular_and_new_audiobooks() {
+    use kumo_lib::spoken::{archive, books, web};
+
+    let client = web::client().unwrap();
+    for order in [archive::Order::Popular, archive::Order::Recent] {
+        for language in [1, 3, 98] {
+            let address = archive::address(order, language, 1).unwrap();
+            let found = archive::parse(&web::text(&client, &address).await.unwrap()).unwrap();
+            println!(
+                "{order:?} {language}: {} books, {:?}",
+                found.len(),
+                found.first()
+            );
+        }
+    }
+    let address = archive::address(archive::Order::Popular, 1, 1).unwrap();
+    let found = archive::parse(&web::text(&client, &address).await.unwrap()).unwrap();
+    let book = web::text(&client, &found[0].source).await.unwrap();
+    println!("{:?}", books::page_of(&book));
+    assert!(!books::parse_book(&book).unwrap().episodes.is_empty());
 }

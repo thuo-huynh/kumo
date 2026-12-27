@@ -34,7 +34,7 @@ const SECRETS_URL: &str =
 
 /// The web player names a query by the hash of its text. When Spotify retires one, the new
 /// one is read from the web player's script.
-const QUERIES: [(&str, &str); 4] = [
+const QUERIES: [(&str, &str); 5] = [
     (
         "profileAttributes",
         "08ffb4730af3746e04a8301396f20875dbbce10c75243803091a9274eacc8ac0",
@@ -51,9 +51,13 @@ const QUERIES: [(&str, &str); 4] = [
         "fetchLibraryTracks",
         "087278b20b743578a6262c2b0b4bcd20d879c503cc359a2285baf083ef944240",
     ),
+    (
+        "home",
+        "76243c78b0e20ecdbe41b794dec8cbe73f75e585b0a7201b8d2e84578412847a",
+    ),
 ];
 
-const SONGS_AT_ONCE: usize = 100;
+pub(super) const SONGS_AT_ONCE: usize = 100;
 const LISTS_AT_ONCE: usize = 50;
 /// How often to wait and ask again when Spotify says it is too much.
 const WAITS: u32 = 3;
@@ -70,7 +74,14 @@ pub struct Reply {
 #[async_trait]
 pub trait Wire: Send + Sync {
     async fn get(&self, url: &str, sp_dc: Option<&str>) -> Result<Reply>;
-    async fn query(&self, token: &str, sp_dc: &str, body: &Value) -> Result<Reply>;
+    /// `languages` is what names come in, where Spotify makes them up.
+    async fn query(
+        &self,
+        token: &str,
+        sp_dc: &str,
+        body: &Value,
+        languages: Option<&str>,
+    ) -> Result<Reply>;
 }
 
 /// What is kept, sealed. The cookie opens the whole account, so it is never printed.
@@ -85,6 +96,10 @@ pub struct Session {
 impl Session {
     pub fn user(&self) -> &str {
         &self.user
+    }
+
+    pub(super) fn sp_dc(&self) -> &str {
+        &self.sp_dc
     }
 }
 
@@ -134,11 +149,11 @@ pub fn live() -> reqwest::Result<Live> {
     Live::new()
 }
 
-fn signed_out() -> AppError {
+pub(super) fn signed_out() -> AppError {
     AppError::new(Code::SignedOut, "Spotify does not take this session")
 }
 
-fn changed(what: &str) -> AppError {
+pub(super) fn changed(what: &str) -> AppError {
     AppError::new(Code::Parse, format!("Spotify answers differently: {what}"))
 }
 
@@ -362,7 +377,17 @@ impl<W: Wire> Account<W> {
         Err(lost(query))
     }
 
-    async fn query(&self, sp_dc: &str, query: &str, variables: Value) -> Result<Value> {
+    pub(super) async fn query(&self, sp_dc: &str, query: &str, variables: Value) -> Result<Value> {
+        self.query_in(sp_dc, query, variables, None).await
+    }
+
+    pub(super) async fn query_in(
+        &self,
+        sp_dc: &str,
+        query: &str,
+        variables: Value,
+        languages: Option<&str>,
+    ) -> Result<Value> {
         let mut hash = self.hash(query);
         let (mut learned, mut renewed, mut waits) = (false, false, 0);
         loop {
@@ -372,7 +397,7 @@ impl<W: Wire> Account<W> {
                 "operationName": query,
                 "extensions": { "persistedQuery": { "version": 1, "sha256Hash": hash } },
             });
-            let reply = self.wire.query(&token, sp_dc, &body).await?;
+            let reply = self.wire.query(&token, sp_dc, &body, languages).await?;
             let answer: Value = serde_json::from_str(&reply.body).unwrap_or_default();
             let errors = answer["errors"].as_array().is_some_and(|e| !e.is_empty());
             let retired = reply.status == 412
@@ -613,7 +638,7 @@ impl Reading {
     }
 }
 
-fn names(artists: &Value) -> Vec<String> {
+pub(super) fn names(artists: &Value) -> Vec<String> {
     let artists = artists["items"].as_array().into_iter().flatten();
     artists
         .map(|a| text(&a["profile"], "name"))
@@ -622,7 +647,7 @@ fn names(artists: &Value) -> Vec<String> {
 }
 
 /// The smallest picture that is large enough for a card, else the first there is.
-fn picture(image: &Value) -> Option<String> {
+pub(super) fn picture(image: &Value) -> Option<String> {
     let sources = image["sources"].as_array()?;
     let width = |s: &&Value| s["width"].as_u64().unwrap_or(0);
     let enough = sources.iter().filter(|s| width(s) >= 300).min_by_key(width);
@@ -647,7 +672,7 @@ fn named(
 }
 
 /// `uri` is the entry's own, where the song does not carry one.
-fn song(data: &Value, uri: &str) -> Option<(String, Item)> {
+pub(super) fn song(data: &Value, uri: &str) -> Option<(String, Item)> {
     let own = Some(text(data, "uri")).filter(|u| !u.is_empty());
     let title = text(data, "name");
     let uri = own.unwrap_or_else(|| uri.to_string());

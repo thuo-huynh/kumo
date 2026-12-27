@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { Link, useParams } from "react-router";
 import SparkleIcon from "../assets/icons/sparkle.svg?react";
-import { CardBody, cardGrid } from "../components/Card";
+import { cardGrid, ListCard } from "../components/Card";
 import { ListArt } from "../components/ListArt";
 import { Empty, ErrorState, Skeleton } from "../components/PageState";
 import { PlayButtons, TrackList } from "../components/TrackList";
@@ -42,15 +42,6 @@ function Hero({ to, over, name, sub, tracks }: { to: string; over: string; name:
   );
 }
 
-function ListCard({ list, name }: { list: List; name: string }) {
-  const { t } = useTranslation();
-  return (
-    <Link to={`/smart-lists/${list.id}`} className="group/card min-w-0">
-      <CardBody title={name} sub={lengthOf(list.tracks, t)} art={<ListArt tracks={list.tracks} />} />
-    </Link>
-  );
-}
-
 export default function SmartLists() {
   const { t } = useTranslation();
   const title = useListTitle();
@@ -66,7 +57,7 @@ export default function SmartLists() {
         <SectionTitle>{heading}</SectionTitle>
         <div className={cardGrid}>
           {items.map((list) => (
-            <ListCard key={list.id} list={list} name={title(list.id)} />
+            <ListCard key={list.id} to={`/smart-lists/${list.id}`} title={title(list.id)} sub={lengthOf(list.tracks, t)} art={<ListArt tracks={list.tracks} />} />
           ))}
         </div>
       </section>

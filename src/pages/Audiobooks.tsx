@@ -2,11 +2,12 @@ import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useSearchParams } from "react-router";
+import { AskedSection, Pages } from "../components/Asked";
 import { Empty, ErrorState, Skeleton } from "../components/PageState";
 import { ShowGrid } from "../components/ShowGrid";
-import { chip, PageTitle, SearchField, SectionTitle, select, smallButton } from "../components/ui";
+import { chip, moreLink, PageTitle, SearchField, SectionTitle, select, smallButton } from "../components/ui";
 import { toApiError } from "../lib/api";
-import { showsApi } from "../lib/shows";
+import { showsApi, type BookOrder } from "../lib/shows";
 import { ShelfView } from "./Podcasts";
 
 /** LibriVox's own numbers, and what the languages are called in code. */
@@ -56,6 +57,58 @@ const GENRES: [number, string, string][] = [
   [103, "Khoa học", "Science"],
 ];
 
+const ENGLISH = LANGUAGES.en;
+const SHORT = 12;
+/** A page is 40 books, less the few that LibriVox gave no number. */
+const FULL = 30;
+const ORDERS = ["popular", "recent"] as const;
+
+const useBookList = (order: BookOrder, language: number, page = 1, enabled = true) =>
+  useQuery({
+    queryKey: ["shows", "bookList", order, language, page],
+    queryFn: () => showsApi.bookList(order, language, page),
+    staleTime: 60 * 60 * 1000,
+    enabled,
+    retry: false,
+  });
+
+/** The one chosen, else the interface's where there are books enough, else English. Undefined until that is known. */
+function useBookLanguage(chosen: number) {
+  const { i18n } = useTranslation();
+  const own = LANGUAGES[i18n.language] ?? ENGLISH;
+  const unsure = !chosen && own !== ENGLISH;
+  const { data, isError } = useBookList("popular", own, 1, unsure);
+  if (!unsure) return chosen || ENGLISH;
+  if (isError) return own;
+  return data && (data.length >= SHORT ? own : ENGLISH);
+}
+
+/** The start of one list, or with `page` all of it. */
+function BookList({ order, language, name, page, change }: { order: BookOrder; language?: number; name: string; page?: number; change: (next: Record<string, string>) => void }) {
+  const { t } = useTranslation();
+  const found = useBookList(order, language ?? 0, page, language !== undefined);
+  const title = t(order === "popular" ? "showsPage.popularBooks" : "showsPage.recentBooks", { language: name });
+  return (
+    <AskedSection
+      title={title}
+      asked={found}
+      cards
+      more={
+        <button type="button" className={moreLink} aria-label={page ? undefined : t("searchPage.allOf", { name: title })} onClick={() => change({ list: page ? "" : order })}>
+          {t(page ? "stations.overview" : "artist.showAll")}
+        </button>
+      }
+    >
+      {(books) => (
+        <>
+          <ShowGrid shows={page ? books : books.slice(0, SHORT)} />
+          {page && <Pages page={page - 1} last={books.length < FULL} busy={found.isFetching} turn={(by) => change({ page: String(page + by) })} />}
+        </>
+      )}
+    </AskedSection>
+  );
+}
+
 export default function Audiobooks() {
   const { t, i18n } = useTranslation();
   const [params, setParams] = useSearchParams();
@@ -64,7 +117,10 @@ export default function Audiobooks() {
   const language = Number(params.get("language") ?? 0);
   const page = Number(params.get("page") ?? 1);
   const [text, setText] = useState(query);
-  const looking = query !== "" || genre > 0 || language > 0;
+  // A language alone is not a search: it changes the two lists.
+  const looking = query !== "" || genre > 0;
+  const list = ORDERS.find((order) => order === params.get("list"));
+  const shown = useBookLanguage(language);
   const found = useQuery({
     queryKey: ["shows", "books", query, genre, language, page],
     queryFn: () => showsApi.searchBooks(query, genre, language, page),
@@ -83,6 +139,7 @@ export default function Audiobooks() {
   const languages = Object.entries(LANGUAGES)
     .map(([code, number]) => [number, names.of(code) ?? code] as const)
     .sort((a, b) => a[1].localeCompare(b[1], i18n.language));
+  const nameOf = (number?: number) => languages.find(([n]) => n === number)?.[1] ?? "";
   const genres = GENRES.map(([n, vi, en]) => [n, i18n.language === "vi" ? vi : en] as const);
   return (
     <>
@@ -131,8 +188,15 @@ export default function Audiobooks() {
           ))}
         </select>
       </div>
-      {!looking ? (
-        <ShelfView kind="book" />
+      {!looking && list ? (
+        <BookList order={list} language={shown} name={nameOf(shown)} page={page} change={change} />
+      ) : !looking ? (
+        <>
+          <ShelfView kind="book" />
+          {ORDERS.map((order) => (
+            <BookList key={order} order={order} language={shown} name={nameOf(shown)} change={change} />
+          ))}
+        </>
       ) : found.isError ? (
         <ErrorState error={toApiError(found.error)} retry={() => void found.refetch()} />
       ) : !found.data ? (
@@ -141,24 +205,7 @@ export default function Audiobooks() {
         <section aria-label={t("shows.results")}>
           <SectionTitle>{t("shows.results")}</SectionTitle>
           {found.data.length ? <ShowGrid shows={found.data} /> : <Empty text={t("shows.nothing")} />}
-          <div className="mt-6 flex gap-2">
-            <button
-              type="button"
-              className={smallButton}
-              disabled={page <= 1 || found.isFetching}
-              onClick={() => change({ page: String(page - 1) })}
-            >
-              {t("shows.previous")}
-            </button>
-            <button
-              type="button"
-              className={smallButton}
-              disabled={!found.data.length || found.isFetching}
-              onClick={() => change({ page: String(page + 1) })}
-            >
-              {t("shows.next")}
-            </button>
-          </div>
+          <Pages page={page - 1} last={!found.data.length} busy={found.isFetching} turn={(by) => change({ page: String(page + by) })} />
         </section>
       )}
     </>

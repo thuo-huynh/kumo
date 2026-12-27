@@ -67,7 +67,7 @@ const vi = {
     moveDown: "Chuyển xuống",
     remove: "Bỏ khỏi playlist",
   },
-  artist: { topSongs: "Bài hát hàng đầu", albums: "Album", singles: "Đĩa đơn & EP", showAll: "Xem tất cả" },
+  artist: { topSongs: "Bài hát hàng đầu", albums: "Album", singles: "Đĩa đơn & EP", videos: "Video", playlists: "Playlist", showAll: "Xem tất cả" },
   player: {
     empty: "Chưa phát gì",
     loading: "Đang tải…",
@@ -320,7 +320,7 @@ const en: typeof vi = {
     moveDown: "Move down",
     remove: "Remove from playlist",
   },
-  artist: { topSongs: "Top songs", albums: "Albums", singles: "Singles & EPs", showAll: "Show all" },
+  artist: { topSongs: "Top songs", albums: "Albums", singles: "Singles & EPs", videos: "Videos", playlists: "Playlists", showAll: "Show all" },
   player: {
     empty: "Nothing playing",
     loading: "Loading…",

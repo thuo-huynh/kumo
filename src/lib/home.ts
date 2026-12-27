@@ -1,8 +1,10 @@
+import { useMemo } from "react";
 import type { CatalogItem, HomeShelf } from "./api";
+import i18n from "./i18n";
 import { updateSettings, useSettings } from "../stores/settings";
 
 export interface HomeLayout {
-  /** Shelves by title, Kumo's own sections by key. */
+  /** Shelves by key (`shelfKey`), Kumo's own sections by theirs. */
   hidden: string[];
   /** In the order wanted. What is not listed keeps its usual place. */
   order: string[];
@@ -14,14 +16,36 @@ export interface HomeLayout {
 export const EMPTY_HOME: HomeLayout = { hidden: [], order: [], pins: [] };
 
 /** Kumo's own sections, in the order they start in. The other shelves come after them. */
-export const SECTIONS = ["shortcuts", "daylist", "quick", "albums", "continue", "pinned", "upcoming"].map((name) => `kumo:${name}`);
+export const SECTIONS = ["shortcuts", "daylist", "quick", "albums", "continue", "recent", "forYou", "similar", "pinned", "upcoming"].map(
+  (name) => `kumo:${name}`,
+);
 /** Off until asked for: it sends the names of Followed artists out. */
 export const UPCOMING = "kumo:upcoming";
 const OFF_AT_FIRST = [UPCOMING];
 
-export const useHomeLayout = () => useSettings((s) => s.home) ?? EMPTY_HOME;
+/** The shelves of the Library, by the names their titles have in `i18n`. */
+export const LIBRARY_SHELVES = ["playlists", "albums", "artists"] as const;
+export const libraryKey = (name: (typeof LIBRARY_SHELVES)[number]) => `library:${name}`;
 
-const layout = () => useSettings.getState().home ?? EMPTY_HOME;
+/** Spotify's shelves go by their address, since a title can change with the hour; those of YouTube Music have only a title. */
+export const shelfKey = (shelf: HomeShelf) => shelf.id ?? shelf.title;
+
+/** Orders saved before went by the title of a Library shelf, in the language of then. */
+function renamed(layout: HomeLayout | null): HomeLayout {
+  if (!layout) return EMPTY_HOME;
+  const names = new Map(
+    LIBRARY_SHELVES.flatMap((name) => ["vi", "en"].map((lng) => [String(i18n.getResource(lng, "translation", `home.${name}`)), libraryKey(name)] as const)),
+  );
+  const keys = (list: string[]) => list.map((key) => names.get(key) ?? key);
+  return { ...layout, hidden: keys(layout.hidden), order: keys(layout.order) };
+}
+
+export function useHomeLayout() {
+  const saved = useSettings((s) => s.home);
+  return useMemo(() => renamed(saved), [saved]);
+}
+
+const layout = () => renamed(useSettings.getState().home);
 const save = (change: Partial<HomeLayout>) => updateSettings({ home: { ...layout(), ...change } });
 
 /** Sections new to a saved order go where they start, the rest after what was ordered. */
@@ -42,7 +66,7 @@ export function arrange(keys: string[], order: string[]): string[] {
 
 /** The first shelf of a kind leads the page, unless the user has put it somewhere or away. */
 export function promote(shelves: HomeShelf[], type: "track" | "album", { order, hidden }: HomeLayout): HomeShelf | undefined {
-  return shelves.find((s) => s.items.length > 0 && s.items.every((i) => i.type === type) && !order.includes(s.title) && !hidden.includes(s.title));
+  return shelves.find((s) => s.items.length > 0 && s.items.every((i) => i.type === type) && !order.includes(shelfKey(s)) && !hidden.includes(shelfKey(s)));
 }
 
 export const isHidden = (key: string, { hidden, shown }: HomeLayout) =>

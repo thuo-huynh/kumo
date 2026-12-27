@@ -11,12 +11,12 @@ const STALE = 5 * 60 * 1000;
  * A Catalog page: the copy saved on disk shows at once, the network refreshes it.
  * `stale` is true when the refresh failed and only the saved copy is on screen.
  */
-export function useCatalog<T>(key: string, fetch: () => Promise<T>) {
-  const live = useQuery({ queryKey: ["catalog", key], queryFn: fetch, staleTime: STALE, retry: 1 });
+export function useCatalog<T>(key: string, fetch: () => Promise<T>, enabled = true) {
+  const live = useQuery({ queryKey: ["catalog", key], queryFn: fetch, staleTime: STALE, retry: 1, enabled });
   const saved = useQuery({
     queryKey: ["cached", key],
     queryFn: () => api.catalogCached<T>(key).catch(() => null),
-    enabled: live.data === undefined,
+    enabled: enabled && live.data === undefined,
     staleTime: Infinity,
     gcTime: 0,
   });
@@ -26,12 +26,16 @@ export function useCatalog<T>(key: string, fetch: () => Promise<T>) {
     loading: data === undefined && !live.isError,
     error: data === undefined && live.error ? toApiError(live.error) : null,
     stale: data !== undefined && live.isError,
+    /** Why the network did not refresh it, also while the saved copy shows. */
+    failed: live.error ? toApiError(live.error).code : null,
     retry: () => void live.refetch(),
   };
 }
 
 export const catalogKeys = {
-  home: "home",
+  home: (language: string) => `home:${language}`,
+  spotifyHome: (language: string) => `home:spotify:${language}`,
+  similar: (id: string) => `similar:${id}`,
   album: (id: string) => `album:${id}`,
   artist: (id: string) => `artist:${id}`,
   playlist: (id: string) => `playlist:${id}`,
@@ -44,7 +48,7 @@ export function prefetchItem(client: QueryClient, item: CatalogItem) {
     query(catalogKeys.album(item.browseId), () => api.album(item.browseId));
   if (item.type === "artist" && isYoutube(item.channelId))
     query(catalogKeys.artist(item.channelId), () => api.artist(item.channelId));
-  if (item.type === "playlist")
+  if (item.type === "playlist" && isYoutube(item.playlistId))
     query(catalogKeys.playlist(item.playlistId), () => api.catalogPlaylist(item.playlistId));
 }
 

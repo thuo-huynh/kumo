@@ -45,10 +45,13 @@ pub(crate) fn allowed(url: &str) -> bool {
     let Some(host) = parsed.host_str() else {
         return false;
     };
+    // The mixes of YouTube Music have a picture drawn for them there.
+    let drawn = host == "music.youtube.com" && parsed.path().starts_with("/image/");
     parsed.scheme() == "https"
-        && [".googleusercontent.com", ".ggpht.com", ".ytimg.com"]
-            .iter()
-            .any(|suffix| host.ends_with(suffix))
+        && (drawn
+            || [".googleusercontent.com", ".ggpht.com", ".ytimg.com"]
+                .iter()
+                .any(|suffix| host.ends_with(suffix)))
 }
 
 /// Addresses of covers in the last answers of a directory. The WebView may have these
@@ -57,7 +60,7 @@ pub(crate) fn allowed(url: &str) -> bool {
 pub struct Shown(std::sync::Mutex<std::collections::VecDeque<String>>);
 
 impl Shown {
-    const MOST: usize = 500;
+    const MOST: usize = 2000;
 
     pub fn add<'a>(&self, urls: impl IntoIterator<Item = &'a String>) {
         let mut shown = self.0.lock().unwrap_or_else(|e| e.into_inner());
@@ -432,7 +435,9 @@ pub(crate) mod tests {
     async fn rejects_other_hosts_and_reports_failures() {
         let dir = tempfile::tempdir().unwrap();
         let cache = CoverCache::new(dir.path().into(), 1000, Fake::default());
+        assert!(allowed("https://music.youtube.com/image/mixart?r=ENgE"));
         for url in [
+            "https://music.youtube.com/youtubei/v1/browse",
             "http://lh3.googleusercontent.com/a",
             "https://evil.test/a",
             "nonsense",

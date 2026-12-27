@@ -285,3 +285,55 @@ async fn without_a_network_nothing_is_lost() {
     assert_eq!(failed.unwrap_err().code, Code::Network);
     assert_eq!(ids(&library), ["spotify:track:A"]);
 }
+
+#[tokio::test]
+async fn finds_what_was_only_shown_and_forgets_the_pages() {
+    let (_dir, library) = repo();
+    let songbook = Songbook::default();
+    let uri = "spotify:track:mix";
+    let unknown = find(&library, &songbook, uri).await.unwrap_err();
+    assert_eq!(unknown.code, Code::NotFound);
+    let ana = ["Ana".to_string()];
+    library
+        .remember_seen([
+            (uri, "Mix", &ana[..], 60),
+            ("spotify:album:new", "New", &ana[..], 0),
+        ])
+        .unwrap();
+    let song = find(&library, &songbook, uri).await.unwrap();
+    assert_eq!(song.video_id, "id-Mix");
+    let album = find(&library, &songbook, "spotify:album:new")
+        .await
+        .unwrap();
+    assert_eq!(album.video_id, "id-New");
+
+    for key in [
+        "home:spotify:vi",
+        "playlist:spotify:playlist:1",
+        "home:vi",
+        "album:1",
+    ] {
+        library.cache_put(key, "[]").unwrap();
+    }
+    library.forget_spotify_pages().unwrap();
+    let kept = |key: &str| library.cache_get(key, 60_000).unwrap().is_some();
+    assert!(!kept("home:spotify:vi") && !kept("playlist:spotify:playlist:1"));
+    assert!(kept("home:vi") && kept("album:1"));
+}
+
+#[test]
+fn knows_which_of_spotifys_lists_the_library_has() {
+    let (_dir, library) = repo();
+    let read = spotify(&[
+        (Kind::Playlist, "Road", true, &["One"]),
+        (Kind::Albums, "", true, &["Tides"]),
+    ]);
+    bring_in(&library, read).unwrap();
+    let copy = library.copy_of("Playlist Road").unwrap().unwrap();
+    assert_eq!(library.playlist(&copy).unwrap().playlist.name, "Road");
+    assert!(library.has_from_spotify("spotify:Albums:Tides").unwrap());
+    // A song of a playlist is not something the Library shows by itself.
+    assert!(!library.has_from_spotify("spotify:track:One").unwrap());
+    library.delete_playlist(&copy).unwrap();
+    assert_eq!(library.copy_of("Playlist Road").unwrap(), None);
+}

@@ -6,7 +6,7 @@ import CheckIcon from "../assets/icons/check.svg?react";
 import PlusIcon from "../assets/icons/plus.svg?react";
 import { api, type AlbumSummary, type More } from "../lib/api";
 import { catalogKeys, useCatalog, useFollowedArtists, useToggleFollowed } from "../lib/queries";
-import { Card, Grid } from "../components/Card";
+import { Card, Grid, Shelf } from "../components/Card";
 import { isSpotify } from "../lib/origin";
 import { Matched } from "../components/Matched";
 import { PinButton } from "../components/PinButton";
@@ -55,6 +55,10 @@ function CatalogArtist() {
   const followed = useFollowedArtists().data?.find((a) => a.channelId === id);
   const toggle = useToggleFollowed();
   const artist = data?.artist ?? followed;
+  const songs = data?.topSongs ?? [];
+  // An ordinary channel has these in place of songs. A saved copy may be older than both.
+  const videos = data?.videos ?? [];
+  const playlists = data?.playlists ?? [];
   const newest = [...(data?.albums ?? []), ...(data?.singles ?? [])].reduce<AlbumSummary | undefined>(
     (best, a) => (Number(a.year ?? 0) > Number(best?.year ?? 0) ? a : best),
     undefined,
@@ -64,7 +68,7 @@ function CatalogArtist() {
       {stale && <StaleNotice />}
       {artist && (
         <CollectionHeader kind="artist" title={artist.name} cover={artist.thumbnailUrl} over={t("kind.artist")}>
-          <PlayButtons tracks={data?.topSongs ?? []} />
+          <PlayButtons tracks={songs.length ? songs : videos} />
           <button
             type="button"
             className={secondaryButton}
@@ -96,6 +100,8 @@ function CatalogArtist() {
       )}
       {data && <Releases title={t("artist.albums")} albums={data.albums} more={data.moreAlbums} />}
       {data && <Releases title={t("artist.singles")} albums={data.singles} more={data.moreSingles} />}
+      {videos.length > 0 && <Shelf title={t("artist.videos")} items={videos.map((v) => ({ type: "track", ...v }))} />}
+      {playlists.length > 0 && <Shelf title={t("artist.playlists")} items={playlists.map((p) => ({ type: "playlist", ...p }))} />}
     </>
   );
 }

@@ -2,6 +2,7 @@
 //! tables, the page and the place where listening stopped. A part is a Track whose id
 //! starts with `pod:` or `book:` (ADR-0019, ADR-0025).
 
+pub mod archive;
 pub mod books;
 pub mod captions;
 pub mod directory;

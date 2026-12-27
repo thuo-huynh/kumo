@@ -2,6 +2,16 @@
 import i18n from "./i18n";
 
 const vi = {
+  homeSource: {
+    title: "Gợi ý trên Trang chủ",
+    syncing: "đang đồng bộ Spotify",
+    offline: "mất kết nối Spotify",
+    ended: "phiên Spotify đã hết",
+    manage: "Quản lý tài khoản",
+    useYoutube: "Dùng YouTube Music",
+    closed: "Playlist này không còn hoặc Spotify không cho xem.",
+    save: "Lưu vào thư viện",
+  },
   spotify: {
     fromAccount: "Từ tài khoản Spotify",
     about:
@@ -30,6 +40,16 @@ const vi = {
 };
 
 const en: typeof vi = {
+  homeSource: {
+    title: "Suggestions on Home",
+    syncing: "syncing Spotify",
+    offline: "Spotify is offline",
+    ended: "Spotify session ended",
+    manage: "Manage accounts",
+    useYoutube: "Use YouTube Music",
+    closed: "This playlist is gone, or Spotify does not let it be seen.",
+    save: "Save to Library",
+  },
   spotify: {
     fromAccount: "From a Spotify account",
     about:

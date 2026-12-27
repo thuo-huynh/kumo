@@ -110,7 +110,7 @@ const openMenu = async (name: string) => {
 describe("api facade", () => {
   it("turns IPC failures into typed errors", async () => {
     replies.catalog_home = { code: "network", message: "offline" };
-    await expect(api.home()).rejects.toMatchObject({ code: "network", message: "offline" });
+    await expect(api.home("en")).rejects.toMatchObject({ code: "network", message: "offline" });
     expect(toApiError("boom")).toBeInstanceOf(ApiError);
     expect(toApiError("boom").code).toBe("internal");
   });
@@ -1212,7 +1212,8 @@ describe("Visualizer", () => {
 
   it("lies behind the title bar and lends it the stage's colours", async () => {
     useSettings.setState({ theme: "light" });
-    const bar = render(<TitleBar />).container.querySelector("header")!;
+    const wrapper = ({ children }: { children: React.ReactNode }) => <QueryClientProvider client={new QueryClient()}>{children}</QueryClientProvider>;
+    const bar = render(<TitleBar />, { wrapper }).container.querySelector("header")!;
     const view = await openVisualizer();
     // Now Playing underneath must not show at the top of the window.
     expect(view).toHaveClass("inset-0");

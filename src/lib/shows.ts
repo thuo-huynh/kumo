@@ -7,6 +7,7 @@ import { call, type Track } from "./api";
 import { originOf } from "./origin";
 
 export type ShowKind = "podcast" | "book";
+export type BookOrder = "popular" | "recent";
 
 export interface FoundShow {
   kind: ShowKind;
@@ -65,6 +66,11 @@ export const showsApi = {
   searchPodcasts: (query: string) => call<FoundShow[]>("spoken_search", { query }),
   searchBooks: (query: string, genre: number, language: number, page: number) =>
     call<FoundShow[]>("spoken_books", { query, genre, language, page }),
+  /** Apple's chart. Not found where Apple has none. */
+  chart: (country: string) => call<FoundShow[]>("spoken_chart", { country }).then((found) => found ?? []),
+  /** Books of LibriVox in one language by how often they were taken, or the newest; pages start at 1. */
+  bookList: (order: BookOrder, language: number, page: number) =>
+    call<FoundShow[]>("spoken_book_list", { order, language, page }).then((found) => found ?? []),
   /** Reads a feed or a book; gives the id of its page. */
   open: (kind: ShowKind, source: string) => call<string>("spoken_open", { kind, source }),
   show: (id: string, refresh = false) => call<ShowPage>("spoken_show", { id, refresh }),

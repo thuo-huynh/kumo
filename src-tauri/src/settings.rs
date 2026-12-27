@@ -14,6 +14,15 @@ pub enum Language {
     En,
 }
 
+impl Language {
+    pub fn code(self) -> &'static str {
+        match self {
+            Language::Vi => "vi",
+            Language::En => "en",
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "lowercase")]
 pub enum Theme {
@@ -119,6 +128,17 @@ pub enum SongPreview {
     Off,
 }
 
+/// Whose suggestions Home shows (ADR-0035).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum HomeSource {
+    /// Spotify while signed in to it, else YouTube Music.
+    #[default]
+    Auto,
+    Youtube,
+    Spotify,
+}
+
 /// Equalizer gains the user saved under a name.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct EqPreset {
@@ -177,6 +197,9 @@ pub struct Settings {
     pub sidebar_width: u16,
     /// Hidden and ordered Home shelves, and pins.
     pub home: Option<Value>,
+    pub home_source: HomeSource,
+    /// Two letters, for the charts of podcasts and Stations; empty follows Windows.
+    pub country: String,
     pub library_view: String,
     pub library_sort: String,
     pub sponsor_block: bool,

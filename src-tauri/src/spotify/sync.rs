@@ -24,6 +24,15 @@ pub const SCHEMA: &str = "
 /// Schema step: the pictures of Spotify's playlists.
 pub const COVERS: &str = "ALTER TABLE spotify_lists ADD COLUMN cover TEXT;";
 
+/// Schema step: what was shown of Spotify's outside the Library, so that it can still be
+/// looked for from a Queue or a pin after Kumo starts again.
+pub const SEEN: &str = "
+    CREATE TABLE spotify_seen (
+        uri TEXT PRIMARY KEY, title TEXT NOT NULL, artists_json TEXT NOT NULL,
+        duration_sec INTEGER NOT NULL, seen_at INTEGER NOT NULL);";
+/// The oldest go first.
+const MOST_SEEN: usize = 20_000;
+
 /// Puts everything in `read` where it belongs, by Spotify's own names and covers. Asks the
 /// Catalog nothing: that is for when something is played, opened or downloaded (`find`).
 /// Returns how much of the Library changed.
@@ -62,15 +71,20 @@ pub async fn find(library: &LibraryRepo, songs: &dyn Songs, uri: &str) -> Result
         return Ok(track);
     }
     let known = library.unmatched()?;
-    let (kind, item) = known
+    let known = known
         .into_iter()
-        .find(|(_, item)| item.uri.as_deref() == Some(uri))
-        .ok_or_else(|| AppError::new(Code::NotFound, "Kumo does not know this"))?;
+        .find(|(_, item)| item.uri.as_deref() == Some(uri));
+    let known = match known {
+        Some(known) => Some(known),
+        None => library.seen(uri)?,
+    };
+    let (kind, item) =
+        known.ok_or_else(|| AppError::new(Code::NotFound, "Kumo does not know this"))?;
     look_up(library, songs, uri, kind, item).await
 }
 
 /// What the Library shows for an entry: the Catalog's copy, or Spotify's until it is found.
-fn shown(item: &Item, uri: &str) -> Track {
+pub(super) fn shown(item: &Item, uri: &str) -> Track {
     let found = item.choice.and_then(|c| item.candidates.get(c));
     found.cloned().unwrap_or_else(|| Track {
         video_id: uri.to_string(),
@@ -160,6 +174,85 @@ impl LibraryRepo {
             Ok((kind, item))
         })?;
         Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    /// Something shown that the Library does not have.
+    fn seen(&self, uri: &str) -> Result<Option<(Kind, Item)>> {
+        let kind = match uri.split(':').nth(1) {
+            Some("album") => Kind::Albums,
+            Some("artist") => Kind::Artists,
+            _ => Kind::Playlist,
+        };
+        let row = self.db().query_row(
+            "SELECT title, artists_json, duration_sec FROM spotify_seen WHERE uri = ?1",
+            [uri],
+            |r| {
+                let artists: String = r.get(1)?;
+                Ok(Item {
+                    uri: Some(uri.to_string()),
+                    title: r.get(0)?,
+                    artists: serde_json::from_str(&artists).unwrap_or_default(),
+                    duration_sec: r.get(2)?,
+                    ..Item::default()
+                })
+            },
+        );
+        Ok(row.optional()?.map(|item| (kind, item)))
+    }
+
+    /// Remembers the names of songs, Albums and Artists that are about to be shown.
+    pub fn remember_seen<'a>(
+        &self,
+        entries: impl IntoIterator<Item = (&'a str, &'a str, &'a [String], u32)>,
+    ) -> Result<()> {
+        let mut db = self.db();
+        let tx = db.transaction()?;
+        for (uri, title, artists, duration_sec) in entries {
+            tx.execute(
+                "INSERT OR REPLACE INTO spotify_seen VALUES (?1, ?2, ?3, ?4, ?5)",
+                params![uri, title, artists_json(artists), duration_sec, now()],
+            )?;
+        }
+        tx.execute(
+            "DELETE FROM spotify_seen WHERE uri NOT IN
+             (SELECT uri FROM spotify_seen ORDER BY seen_at DESC LIMIT ?1)",
+            [MOST_SEEN],
+        )?;
+        tx.commit()?;
+        Ok(())
+    }
+
+    /// Kumo's own copy of a playlist of Spotify's, unless the user deleted it.
+    pub fn copy_of(&self, address: &str) -> Result<Option<String>> {
+        let copy = self.db().query_row(
+            "SELECT playlist_id FROM spotify_lists
+             WHERE address = ?1 AND playlist_id IN (SELECT id FROM playlists)",
+            [address],
+            |r| r.get(0),
+        );
+        Ok(copy.optional()?)
+    }
+
+    /// Whether an Album, an Artist or a playlist of Spotify's is in the Library.
+    pub fn has_from_spotify(&self, uri: &str) -> Result<bool> {
+        if uri.starts_with("spotify:playlist:") {
+            return Ok(self.copy_of(uri)?.is_some());
+        }
+        Ok(self.db().query_row(
+            "SELECT EXISTS (
+                SELECT 1 FROM spotify_placed WHERE uri = ?1
+                AND (kumo_id IN (SELECT browse_id FROM saved_albums)
+                     OR kumo_id IN (SELECT channel_id FROM followed_artists)))",
+            [uri],
+            |r| r.get(0),
+        )?)
+    }
+
+    /// Forgets the pages made for a Spotify account.
+    pub fn forget_spotify_pages(&self) -> Result<()> {
+        self.db()
+            .execute("DELETE FROM catalog_cache WHERE key LIKE '%:spotify:%'", [])?;
+        Ok(())
     }
 
     /// What an address of Spotify's was matched with.

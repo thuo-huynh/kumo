@@ -4,7 +4,7 @@
 use std::time::Duration;
 
 use async_trait::async_trait;
-use reqwest::header::{HeaderValue, AUTHORIZATION, COOKIE, RETRY_AFTER};
+use reqwest::header::{HeaderValue, ACCEPT_LANGUAGE, AUTHORIZATION, COOKIE, RETRY_AFTER};
 use reqwest::{Client, RequestBuilder};
 use serde_json::Value;
 
@@ -65,12 +65,21 @@ impl Wire for Live {
         self.send(self.0.get(url), sp_dc).await
     }
 
-    async fn query(&self, token: &str, sp_dc: &str, body: &Value) -> Result<Reply> {
-        let request = self
+    async fn query(
+        &self,
+        token: &str,
+        sp_dc: &str,
+        body: &Value,
+        languages: Option<&str>,
+    ) -> Result<Reply> {
+        let mut request = self
             .0
             .post(QUERY_URL)
             .header(AUTHORIZATION, secret(format!("Bearer {token}"))?)
             .json(body);
+        if let Some(languages) = languages {
+            request = request.header(ACCEPT_LANGUAGE, languages);
+        }
         self.send(request, Some(sp_dc)).await
     }
 }

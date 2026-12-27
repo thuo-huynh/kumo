@@ -1,7 +1,9 @@
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use super::*;
+use crate::model::{CatalogItem, HomeShelf};
 use crate::premium::Vault;
+use crate::settings::Language;
 
 const COOKIE: &str = "AQAabcdefghijklmnopqrstuvwxyz0123456789-_AQAx";
 const NEW_HASH: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
@@ -120,12 +122,28 @@ impl Fake {
             "fetchPlaylist" if self.closed && variables["uri"] == "spotify:playlist:theirs" => {
                 json!({ "playlistV2": { "__typename": "NotFound" } })
             }
+            "fetchPlaylist" if variables["uri"] == "spotify:playlist:long" => {
+                let entries = (0..250).map(|n| json!({ "itemV2": { "data": track(n) } }));
+                json!({ "playlistV2": {
+                    "__typename": "Playlist", "name": "Daily Mix 1",
+                    "ownerV2": { "data": { "name": "Spotify" } },
+                    "images": { "items": [{ "sources": [{ "url": "https://dailymix-images.scdn.co/1", "width": null }] }] },
+                    "content": page(entries.collect()),
+                } })
+            }
             "fetchPlaylist" => {
                 let entry = |data: Value| json!({ "itemV2": { "data": data } });
                 let episode =
                     json!({ "__typename": "Episode", "uri": "spotify:episode:1", "name": "E" });
                 let entries = vec![entry(track(500)), entry(episode), entry(track(3))];
                 json!({ "playlistV2": { "content": page(entries) } })
+            }
+            "home" => {
+                assert_eq!(variables["timeZone"], "Asia/Ho_Chi_Minh");
+                let answer: Value =
+                    serde_json::from_str(include_str!("../../tests/fixtures/spotify/home.json"))
+                        .unwrap();
+                answer["data"].clone()
             }
             other => panic!("{other}"),
         }
@@ -169,13 +187,19 @@ impl Wire for Fake {
                 text(r#"<script src="https://evil.example/cdn/build/web-player/web-player.1a.js">"#)
             }
             "https://open.spotifycdn.com/cdn/build/web-player/web-player.1a.js" => text(&format!(
-                r#"x=new a.l("libraryV3","query","{NEW_HASH}",null)"#
+                r#"x=new a.l("libraryV3","query","{NEW_HASH}",null),y=new a.l("home","query","{NEW_HASH}",null)"#
             )),
             _ => panic!("{url}"),
         }
     }
 
-    async fn query(&self, token: &str, sp_dc: &str, body: &Value) -> Result<Reply> {
+    async fn query(
+        &self,
+        token: &str,
+        sp_dc: &str,
+        body: &Value,
+        languages: Option<&str>,
+    ) -> Result<Reply> {
         assert_eq!((token, sp_dc), ("t", COOKIE));
         if take(&self.ended) {
             return reply(401, json!({}));
@@ -184,7 +208,11 @@ impl Wire for Fake {
             return reply(429, json!({}));
         }
         let hash = &body["extensions"]["persistedQuery"]["sha256Hash"];
-        if self.retired && body["operationName"] == "libraryV3" && hash != NEW_HASH {
+        let retired = ["libraryV3", "home"].contains(&body["operationName"].as_str().unwrap());
+        // Only what Spotify names itself is asked for in a language.
+        let home = body["operationName"] == "home";
+        assert_eq!(languages, home.then_some("vi-VN,vi;q=0.9,en;q=0.5"));
+        if self.retired && retired && hash != NEW_HASH {
             return reply(412, json!("Invalid query hash"));
         }
         reply(200, json!({ "data": self.answer(body) }))
@@ -363,4 +391,81 @@ async fn a_playlist_that_is_closed_does_not_stop_the_rest() {
     let library = account.library().await.unwrap();
     assert_eq!(library.skipped, ["Hits"]);
     assert_eq!(library.lists.len(), 4);
+}
+
+#[tokio::test]
+async fn home_has_spotifys_sections_with_what_kumo_can_open() {
+    let (_dir, account) = account(Fake {
+        retired: true,
+        ..Fake::default()
+    });
+    account.sign_in(COOKIE).await.unwrap();
+    let home = account
+        .home(Language::Vi, "Asia/Ho_Chi_Minh")
+        .await
+        .unwrap();
+    let ids = |shelf: &HomeShelf| -> Vec<String> {
+        shelf.items.iter().map(|i| i.id().to_string()).collect()
+    };
+    // Without the untitled section, the one with only podcasts and the one named by a template.
+    let sections: Vec<_> = home.iter().map(|s| s.id.as_deref().unwrap()).collect();
+    assert_eq!(
+        sections,
+        [
+            "spotify:section:madeforyou",
+            "spotify:section:recent",
+            "spotify:section:topmixes"
+        ]
+    );
+    // The third card repeats the first.
+    assert_eq!(
+        ids(&home[0]),
+        [
+            "spotify:playlist:37i9dQZEVXcDiscoverWkly",
+            "spotify:playlist:37i9dQZF1E37DailyMix01"
+        ]
+    );
+    assert!(matches!(&home[0].items[1], CatalogItem::Playlist(p)
+        if p.title == "Günlük Mix" && p.author.as_deref() == Some("Spotify")));
+    // Liked songs and the episode are gone.
+    assert_eq!(
+        ids(&home[1]),
+        [
+            "spotify:album:1El3k8dU3sKyoGUeuyrolH",
+            "spotify:artist:mve",
+            "spotify:track:6habFhsOp2NvshLv26DqMb"
+        ]
+    );
+    assert!(matches!(&home[1].items[2], CatalogItem::Track(t)
+        if t.artists == ["Duman"] && t.duration_sec == 245));
+    // An Artist whose data does not say what it is, and nothing for the closed playlist.
+    assert_eq!(home[2].items.len(), 2);
+}
+
+#[tokio::test]
+async fn opens_a_long_playlist_whole() {
+    let (_dir, account) = account(Fake::default());
+    account.sign_in(COOKIE).await.unwrap();
+    let page = account.open("spotify:playlist:long").await.unwrap();
+    assert_eq!(page.playlist.title, "Daily Mix 1");
+    assert_eq!(page.playlist.author.as_deref(), Some("Spotify"));
+    assert_eq!(page.tracks.len(), 250);
+    assert_eq!(page.tracks[249].video_id, "spotify:track:249");
+}
+
+#[tokio::test]
+async fn a_closed_playlist_and_a_session_that_ended_are_told_apart() {
+    let (_dir, mut account) = account(Fake {
+        closed: true,
+        ..Fake::default()
+    });
+    account.sign_in(COOKIE).await.unwrap();
+    let closed = account.open("spotify:playlist:theirs").await.unwrap_err();
+    assert_eq!(closed.code, Code::NotFound);
+    assert!(account.session().is_some());
+    account.wire.refuses = Some(401);
+    *lock(&account.token) = None;
+    let ended = account.open("spotify:playlist:long").await.unwrap_err();
+    assert_eq!(ended.code, Code::SignedOut);
+    assert!(account.session().is_none());
 }

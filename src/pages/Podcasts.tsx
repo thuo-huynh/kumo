@@ -2,6 +2,8 @@ import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useSearchParams } from "react-router";
+import { AskedSection } from "../components/Asked";
+import { CountrySelect } from "../components/CountrySelect";
 import { Cover } from "../components/Cover";
 import { Empty, ErrorState, Skeleton } from "../components/PageState";
 import { ShowGrid, useOpenShow } from "../components/ShowGrid";
@@ -10,6 +12,7 @@ import { PlayCircle } from "../components/TrackList";
 import { formatTime } from "../lib/formatTime";
 import { caps, PageTitle, SearchField, SectionTitle, smallButton } from "../components/ui";
 import { toApiError } from "../lib/api";
+import { countryNames, useCountry } from "../lib/country";
 import { showsApi, useHeard, useShelf, type Part, type ShowKind } from "../lib/shows";
 import { useCoverWash } from "../lib/useCoverColor";
 import { usePlayer } from "../player/store";
@@ -78,6 +81,32 @@ export function ShelfView({ kind }: { kind: ShowKind }) {
   );
 }
 
+/** Where to begin for who follows nothing yet. */
+function Chart() {
+  const { t, i18n } = useTranslation();
+  const country = useCountry();
+  const chart = useQuery({
+    queryKey: ["shows", "chart", country],
+    queryFn: () => showsApi.chart(country!),
+    enabled: !!country,
+    staleTime: 60 * 60 * 1000,
+    retry: false,
+  });
+  const name = country ? countryNames(i18n.language)(country) : "";
+  return (
+    <AskedSection
+      title={t("showsPage.popularPodcasts")}
+      about={t("showsPage.appleChart", { country: name })}
+      more={<CountrySelect />}
+      asked={chart}
+      cards
+      missing={t("showsPage.noChart", { country: name })}
+    >
+      {(shows) => <ShowGrid shows={shows} />}
+    </AskedSection>
+  );
+}
+
 const isAddress = (text: string) => /^(https?|feed|itpc|podcast):\/\/\S+$/.test(text.trim());
 
 export default function Podcasts() {
@@ -124,7 +153,10 @@ export default function Podcasts() {
         {t("shows.podcasts")}
       </PageTitle>
       {query === "" ? (
-        <ShelfView kind="podcast" />
+        <>
+          <ShelfView kind="podcast" />
+          <Chart />
+        </>
       ) : found.isError ? (
         <ErrorState error={toApiError(found.error)} retry={() => void found.refetch()} />
       ) : !found.data ? (

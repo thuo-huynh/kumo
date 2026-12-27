@@ -100,14 +100,27 @@ async fn ask(client: &Client, path: &str) -> Result<String> {
     Err(failed.unwrap_or_else(|| AppError::new(Code::Network, "No directory server")))
 }
 
-/// The most listened to come first. HLS is left out: WebView2 cannot play it.
-fn search_path(name: &str, tag: &str, country: &str, page: u32) -> String {
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Order {
+    /// Tuned in to by the most in the last day.
+    Clicks,
+    /// Liked by the most.
+    Votes,
+}
+
+/// The first in `order` come first. HLS is left out: WebView2 cannot play it.
+fn search_path(name: &str, tag: &str, country: &str, order: Order, page: u32) -> String {
+    let order = match order {
+        Order::Clicks => "clickcount",
+        Order::Votes => "votes",
+    };
     let query = url::form_urlencoded::Serializer::new(String::new())
         .append_pair("name", name)
         .append_pair("tag", tag)
         .append_pair("countrycode", country)
         .append_pair("hidebroken", "true")
-        .append_pair("order", "clickcount")
+        .append_pair("order", order)
         .append_pair("reverse", "true")
         .append_pair("limit", &PAGE.to_string())
         .append_pair("offset", &(page * PAGE).to_string())
@@ -120,9 +133,10 @@ pub async fn search(
     name: &str,
     tag: &str,
     country: &str,
+    order: Order,
     page: u32,
 ) -> Result<Vec<Station>> {
-    let found = list(&ask(client, &search_path(name, tag, country, page)).await?)?;
+    let found = list(&ask(client, &search_path(name, tag, country, order, page)).await?)?;
     Ok(found
         .iter()
         .filter(|s| s["hls"] != 1)
@@ -312,8 +326,8 @@ mod tests {
         assert_eq!(found.cover_url, None);
         let file = serde_json::json!({ "stationuuid": "1", "name": "x", "url": "file:///etc" });
         assert!(station(&file).is_none());
-        assert!(search_path("a&b", "", "VN", 1).contains("name=a%26b"));
-        assert!(search_path("", "", "", 2).contains("offset=200"));
+        assert!(search_path("a&b", "", "VN", Order::Votes, 1).contains("name=a%26b"));
+        assert!(search_path("", "", "", Order::Clicks, 2).contains("offset=200"));
     }
 
     #[test]

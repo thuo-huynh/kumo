@@ -1,13 +1,14 @@
 /** The Spotify account: signing in, and how the sync that runs by itself is doing. */
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { api, toApiError, type SpotifyStatus } from "../lib/api";
+import { setSpotifyStatus, useSpotifyStatus } from "../lib/homeSource";
 import { toast } from "../stores/ui";
 import { input, Row, smallButton } from "./ui";
 
-const KEY = ["spotify"];
-const REASONS: Record<string, string> = {
+/** What went wrong with the account, in words of its own. */
+export const REASONS: Record<string, string> = {
   signed_out: "spotify.refused",
   invalid_input: "spotify.badCookie",
   parse: "spotify.changed",
@@ -16,12 +17,7 @@ const REASONS: Record<string, string> = {
 export function Spotify() {
   const { t, i18n } = useTranslation();
   const client = useQueryClient();
-  const { data: status } = useQuery({
-    queryKey: KEY,
-    queryFn: () => api.spotifyStatus().catch(() => null),
-    staleTime: 0,
-    refetchInterval: ({ state }) => (state.data?.sync.running ? 2000 : 30_000),
-  });
+  const status = useSpotifyStatus();
   const sync = status?.sync;
   const [busy, setBusy] = useState<"window" | "other" | null>(null);
   const [cookie, setCookie] = useState("");
@@ -29,7 +25,7 @@ export function Spotify() {
   const change = async (kind: "window" | "other", call: () => Promise<SpotifyStatus>) => {
     setBusy(kind);
     try {
-      client.setQueryData(KEY, await call());
+      setSpotifyStatus(client, await call());
       setCookie("");
     } catch (error) {
       const { code } = toApiError(error);

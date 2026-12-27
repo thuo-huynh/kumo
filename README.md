@@ -56,6 +56,7 @@ Kumo chưa có chứng chỉ ký mã của Windows, nên SmartScreen có thể c
 
 - Podcast có chapter, và có lời thoại nếu feed hoặc YouTube có phụ đề. Cắt khoảng lặng, làm rõ giọng nói (engine Native).
 - Sách nói miễn phí từ LibriVox, nhớ chỗ đang nghe. Đài radio internet trên khắp thế giới.
+- Podcast và đài phổ biến ở nước bạn, sách nói nghe nhiều nhất và mới thêm theo ngôn ngữ.
 - File MP3, FLAC, M4A và WAV trên máy: duyệt theo thư mục, album, nghệ sĩ, sửa tag và bìa.
 
 ### Thư viện
@@ -67,6 +68,7 @@ Kumo chưa có chứng chỉ ký mã của Windows, nên SmartScreen có thể c
 
 ### Hiểu gu của bạn, ngay trên máy
 
+- Trang chủ theo YouTube Music, hoặc theo Spotify khi bạn đăng nhập; đổi ngay trên thanh tiêu đề.
 - Danh sách theo buổi trong ngày, daily mix, bài thích đã lâu không nghe, khám phá bài mới.
 - Thống kê nghe, giờ hay nghe, lịch sử từng ngày, nhìn lại năm. Nhập được lịch sử từ Spotify, Last.fm và ListenBrainz.
 - Chặn bài hoặc nghệ sĩ, tạm ẩn một bài 30 ngày, phiên riêng tư không ghi lịch sử.
@@ -98,14 +100,14 @@ Danh sách đầy đủ, kể cả phần chưa làm: [`docs/FEATURES.md`](docs/
 
 - **Engine âm thanh**: mặc định là **Native**. Nếu nhạc lỗi hoặc không ra tiếng, chọn WebView2 trong Cài đặt. Máy đã dùng 0.1.0 giữ engine đang chọn.
 - **Hiệu ứng chuyển động** tốn khoảng 30 đến 60% một nhân CPU khi đang phát. Muốn nhẹ máy, chọn ánh nền Đứng yên, thanh tua thẳng và tắt viền sáng trong Cài đặt: còn khoảng 5%.
-- **Chưa thử với thiết bị, dịch vụ hoặc tài khoản thật**: vào Jam từ Discord, gửi lịch sử YouTube Music, mô tả từ Genius, cast, WASAPI exclusive, 256 kbps bằng tài khoản Premium, nhập file zip của Spotify.
+- **Chưa thử với thiết bị, dịch vụ hoặc tài khoản thật**: vào Jam từ Discord, gửi lịch sử YouTube Music, mô tả từ Genius, cast, WASAPI exclusive, 256 kbps bằng tài khoản Premium, nhập file zip của Spotify, Trang chủ theo Spotify, danh sách sách nói từ archive.org.
 - **YouTube Music**: Kumo dùng API không chính thức, nên có thể hỏng khi YouTube thay đổi. Nếu có `yt-dlp` trong PATH, Kumo dùng nó làm đường dự phòng.
 
 ## Dữ liệu và quyền riêng tư
 
 Kumo không có tài khoản riêng và không gửi thống kê sử dụng. Thư viện, lịch sử nghe và cài đặt nằm ở `%LOCALAPPDATA%\Kumo`.
 
-Để hoạt động, Kumo gọi thẳng tới YouTube Music và các dịch vụ của tính năng bạn dùng, ví dụ LRCLIB cho lời bài hát hay Apple cho danh mục podcast, và Genius, MusicBrainz khi bạn mở “Về bài hát này”. Đăng nhập YouTube Music, Spotify, Last.fm và ListenBrainz là tuỳ chọn.
+Để hoạt động, Kumo gọi thẳng tới YouTube Music và các dịch vụ của tính năng bạn dùng, ví dụ LRCLIB cho lời bài hát hay Apple cho danh mục podcast, radio-browser.info cho đài, LibriVox và archive.org cho sách nói, và Genius, MusicBrainz khi bạn mở “Về bài hát này”. Đăng nhập YouTube Music, Spotify, Last.fm và ListenBrainz là tuỳ chọn.
 
 ## Phím tắt chính
 

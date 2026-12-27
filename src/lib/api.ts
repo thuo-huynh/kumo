@@ -130,6 +130,8 @@ export type CatalogItem =
 export type ShelfItem = CatalogItem | ({ type: "library" } & Playlist);
 
 export interface HomeShelf {
+  /** Spotify's address of the shelf. */
+  id?: string | null;
   title: string;
   items: ShelfItem[];
 }
@@ -147,6 +149,9 @@ export interface ArtistPage {
   topSongs: Track[];
   albums: AlbumSummary[];
   singles: AlbumSummary[];
+  /** What an ordinary channel has in place of songs. A saved copy may be from before these. */
+  videos?: Track[];
+  playlists?: CatalogPlaylistSummary[];
   moreAlbums?: More;
   moreSingles?: More;
 }
@@ -169,6 +174,11 @@ export interface AlbumPage {
 export interface CatalogPlaylistPage {
   playlist: CatalogPlaylistSummary;
   tracks: Track[];
+}
+
+/** A playlist by Spotify's address. `libraryId` is set where the Library has a copy. */
+export interface SpotifyPlaylistPage extends CatalogPlaylistPage {
+  libraryId?: string | null;
 }
 
 export type SearchFilter = "songs" | "albums" | "artists" | "playlists";
@@ -303,6 +313,10 @@ export interface Settings {
   downloadsPaused: boolean;
   /** Megabytes of played songs to keep; 0 keeps none. */
   songCacheMb: number;
+  /** Where the suggestions of Home come from; "auto" is Spotify while signed in to it. */
+  homeSource: "auto" | "youtube" | "spotify";
+  /** Whose charts of podcasts and Stations are shown; empty follows Windows. */
+  country: string;
 }
 
 export type Loudness = "quiet" | "normal" | "loud" | "veryLoud";
@@ -393,6 +407,8 @@ export const DEFAULT_SETTINGS: Settings = {
   downloadDir: "",
   downloadsPaused: false,
   songCacheMb: 0,
+  homeSource: "auto",
+  country: "",
 };
 
 export interface Accent {
@@ -542,7 +558,10 @@ export async function call<T>(command: string, args?: Record<string, unknown>): 
 
 export const api = {
   catalogCached: <T>(key: string) => call<T | null>("catalog_cached", { key }),
-  home: () => call<HomeShelf[]>("catalog_home"),
+  home: (language: Settings["language"]) => call<HomeShelf[]>("catalog_home", { language }),
+  /** Artists the listeners of this one also like. */
+  similar: (channelId: string) => call<ArtistSummary[]>("catalog_similar", { channelId }).then((found) => found ?? []),
+  region: () => call<string>("region").then((code) => code ?? "US"),
   search: (query: string, filter?: SearchFilter) => call<SearchResults>("catalog_search", { query, filter }),
   videos: (query: string) => call<Track[]>("catalog_videos", { query }).then((found) => found ?? []),
   category: (params: string) => call<HomeShelf[]>("catalog_category", { params }).then((shelves) => shelves ?? []),
@@ -624,6 +643,8 @@ export const api = {
   /** The Catalog's copy; an Album or an Artist comes in the shape of a Track. */
   spotifyFind: (id: string) => call<Track>("spotify_find", { id }),
   spotifyFound: (ids: string[]) => call<Record<string, Track> | null>("spotify_found", { ids }),
+  spotifyHome: (language: Settings["language"], timeZone: string) => call<HomeShelf[]>("spotify_home", { language, timeZone }),
+  spotifyPlaylist: (id: string) => call<SpotifyPlaylistPage>("spotify_playlist", { id }),
   spotifySync: () => call<SpotifyStatus>("spotify_sync"),
   importSpotify: () => call<ImportJob | null>("import_spotify"),
   chooseImportLists: (id: string, on: boolean[]) => call<void>("import_lists", { id, on }),

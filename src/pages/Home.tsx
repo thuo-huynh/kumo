@@ -1,9 +1,10 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useNavigate } from "react-router";
 import PlayIcon from "../assets/icons/play.svg?react";
 import SlidersIcon from "../assets/icons/sliders.svg?react";
-import { playFrom, Shelf } from "../components/Card";
+import { CardRow, ListCard, playFrom, Shelf } from "../components/Card";
 import { Cover } from "../components/Cover";
 import { Empty, ErrorState, Skeleton, StaleNotice } from "../components/PageState";
 import { PlayingMark } from "../components/TrackList";
@@ -14,6 +15,7 @@ import { moreLink, SectionTitle, smallButton, Tip } from "../components/ui";
 import { api, type Track } from "../lib/api";
 import { dataApi, type SmartList } from "../lib/data";
 import { isHidden } from "../lib/home";
+import { askSpotifyStatus } from "../lib/homeSource";
 import { lengthOf } from "../lib/length";
 import { useFollowedArtists, useLibraryMutation } from "../lib/queries";
 import { currentTrack } from "../lib/queue";
@@ -21,9 +23,10 @@ import { useHeard } from "../lib/shows";
 import { Greeting, HeroCard, NowHero, Shortcuts } from "../components/HomeTop";
 import { useNowTrack } from "../lib/useNowTrack";
 import { ListArt } from "../components/ListArt";
-import { useHome, type Going, type Section } from "../lib/useHome";
+import { useHome, type Section } from "../lib/useHome";
 import { useListTitle } from "../lib/useSmartLists";
 import { usePlayer } from "../player/store";
+import { updateSettings } from "../stores/settings";
 import { toast } from "../stores/ui";
 
 function Customize() {
@@ -125,31 +128,53 @@ function Quick({ name, tracks }: { name: string; tracks: Track[] }) {
   );
 }
 
-function GoingCard({ going }: { going: Going }) {
+/** An episode or a chapter to go on with. */
+function GoingCard({ track }: { track: Track }) {
   const { t } = useTranslation();
-  const heard = useHeard((s) => (going.kind === "part" ? s[going.part.track.videoId] : undefined));
-  const box = "flex h-16 w-full items-center gap-4 overflow-hidden rounded-surface border border-hairline-control pr-4 text-left hover:bg-overlay-hover";
-  const body = (title: string, sub: string, cover?: string, artist?: boolean) => (
-    <>
-      <Cover url={cover} size={artist ? 46 : 62} alt="" kind={artist ? "artist" : "album"} className={artist ? "ml-2.5" : "!rounded-none"} />
-      <span className="min-w-0">
-        <span className="block truncate font-semibold">{title}</span>
-        <span className="block truncate text-[13px] text-fg-secondary">{sub}</span>
-      </span>
-    </>
-  );
-  if (going.kind === "place")
-    return (
-      <Link to={going.to} className={box}>
-        {body(going.title, going.sub || t("kind.artist"), going.cover, going.artist)}
-      </Link>
-    );
-  const { track } = going.part;
+  const heard = useHeard((s) => s[track.videoId]);
   const left = track.durationSec && heard ? t("shows.left", { time: formatTime(Math.max(track.durationSec - heard.positionSec, 0)) }) : track.artists.join(", ");
   return (
-    <button type="button" aria-label={t("track.play", { title: track.title })} className={box} onClick={() => usePlayer.getState().playQueue([track])}>
-      {body(track.title, left, track.thumbnailUrl)}
+    <button
+      type="button"
+      aria-label={t("track.play", { title: track.title })}
+      className="flex h-16 w-full items-center gap-4 overflow-hidden rounded-surface border border-hairline-control pr-4 text-left hover:bg-overlay-hover"
+      onClick={() => usePlayer.getState().playQueue([track])}
+    >
+      <Cover url={track.thumbnailUrl} size={62} alt="" className="!rounded-none" />
+      <span className="min-w-0">
+        <span className="block truncate font-semibold">{track.title}</span>
+        <span className="block truncate text-[13px] text-fg-secondary">{left}</span>
+      </span>
     </button>
+  );
+}
+
+/** The Smart lists, but for the one of this hour, which has a card of its own. */
+function Lists({ name, lists }: { name: string; lists: SmartList[] }) {
+  const { t } = useTranslation();
+  const title = useListTitle();
+  return (
+    <CardRow title={name} count={lists.length} more={<SeeAll to="/smart-lists" name={name} />}>
+      {lists.map((list) => (
+        <ListCard
+          key={list.id}
+          to={`/smart-lists/${list.id}`}
+          title={title(list.id, list.part)}
+          sub={lengthOf(list.tracks, t)}
+          art={<ListArt tracks={list.tracks} />}
+          onPlay={() => usePlayer.getState().playQueue(list.tracks, 0)}
+        />
+      ))}
+    </CardRow>
+  );
+}
+
+function SeeAll({ to, name }: { to: string; name: string }) {
+  const { t } = useTranslation();
+  return (
+    <Link to={to} className={moreLink} aria-label={t("searchPage.allOf", { name })}>
+      {t("artist.showAll")}
+    </Link>
   );
 }
 
@@ -191,23 +216,31 @@ function Part({ section }: { section: Section }) {
           <SectionTitle>{section.name}</SectionTitle>
           <div className="grid grid-cols-[repeat(auto-fit,minmax(220px,1fr))] gap-3.5">
             {section.items.map((going) => (
-              <GoingCard key={going.kind === "part" ? going.part.track.videoId : going.to} going={going} />
+              <GoingCard key={going.track.videoId} track={going.track} />
             ))}
           </div>
         </section>
       );
+    case "lists":
+      return <Lists name={section.name} lists={section.lists} />;
     case "upcoming":
       return <Coming name={section.name} />;
     case "shelf":
-      return <Shelf title={section.name} items={section.items} />;
+      return <Shelf title={section.name} items={section.items} more={section.more && <SeeAll to={section.more} name={section.name} />} />;
   }
 }
 
 export default function Home() {
   const { t } = useTranslation();
-  const { sections, layout, catalog } = useHome();
+  const { sections, layout, catalog, source } = useHome();
   const track = useNowTrack();
   const shown = sections.filter((s) => !isHidden(s.key, layout));
+  const client = useQueryClient();
+  // The menu in the title bar says so at once, and Home goes to YouTube Music.
+  const refused = source === "spotify" && catalog.failed === "signed_out";
+  useEffect(() => {
+    if (refused) askSpotifyStatus(client);
+  }, [client, refused]);
   return (
     <>
       <Greeting>{sections.length > 0 && <Customize />}</Greeting>
@@ -218,7 +251,15 @@ export default function Home() {
         <Part key={`${section.key} ${i}`} section={section} />
       ))}
       {catalog.loading && <Skeleton cards />}
-      {catalog.error && <ErrorState error={catalog.error} retry={catalog.retry} />}
+      {catalog.error && (
+        <ErrorState error={catalog.error} retry={catalog.retry}>
+          {source === "spotify" && (
+            <button type="button" className={smallButton} onClick={() => void updateSettings({ homeSource: "youtube" })}>
+              {t("homeSource.useYoutube")}
+            </button>
+          )}
+        </ErrorState>
+      )}
     </>
   );
 }

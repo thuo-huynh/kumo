@@ -97,6 +97,26 @@ pub fn number(page: &str) -> Option<u32> {
     digits.parse().ok()
 }
 
+/// The number of a book, out of the address `book_address` makes.
+pub fn number_in(source: &str) -> Option<u32> {
+    let number = source
+        .strip_prefix(SITE)?
+        .strip_prefix("api/feed/audiobooks/?id=")?;
+    number.split('&').next()?.parse().ok()
+}
+
+/// The page of a book, out of what the interface says of it.
+pub fn page_of(json: &str) -> Option<String> {
+    let value: Value = serde_json::from_str(json).ok()?;
+    let page = secure(first(&value["books"])?["url_librivox"].as_str()?.trim());
+    is_page(&page).then_some(page)
+}
+
+/// An object with numbers for names when it feels like it.
+fn first(books: &Value) -> Option<&Value> {
+    books.get(0).or_else(|| books.as_object()?.values().next())
+}
+
 pub fn book_address(number: u32) -> String {
     format!("{SITE}api/feed/audiobooks/?id={number}&format=json&extended=1&coverart=1")
 }
@@ -121,11 +141,7 @@ fn secure(address: &str) -> String {
 pub fn parse_book(json: &str) -> Result<Fetched> {
     let value: Value =
         serde_json::from_str(json).map_err(|e| AppError::new(Code::Parse, e.to_string()))?;
-    // An object with numbers for names when it feels like it.
-    let books = &value["books"];
-    let book = books
-        .get(0)
-        .or_else(|| books.as_object()?.values().next())
+    let book = first(&value["books"])
         .ok_or_else(|| AppError::new(Code::NotFound, "LibriVox does not have this book"))?;
     let name = |p: &Value| {
         [&p["first_name"], &p["last_name"]]
@@ -191,6 +207,18 @@ pub fn parse_book(json: &str) -> Result<Fetched> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_book_found_by_its_number_is_the_one_on_its_page() {
+        assert_eq!(number_in(&book_address(253)), Some(253));
+        assert_eq!(number_in("https://librivox.org/alice/"), None);
+        let book = |page: &str| format!(r#"{{"books":[{{"id":"253","url_librivox":"{page}"}}]}}"#);
+        assert_eq!(
+            page_of(&book("http://librivox.org/pride/")).as_deref(),
+            Some("https://librivox.org/pride/")
+        );
+        assert_eq!(page_of(&book("https://elsewhere.example/pride/")), None);
+    }
 
     #[test]
     fn reads_the_search_page() {
