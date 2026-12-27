@@ -58,7 +58,7 @@ impl Youtube for Pictures {
         self.0.connect().await
     }
 
-    async fn stream(&self, client: &Innertube, video_id: &str) -> Result<StreamInfo> {
+    async fn stream(&self, client: &Innertube, video_id: &str) -> Result<Option<StreamInfo>> {
         let info = client
             .get_basic_info(video_id, None)
             .await
@@ -82,12 +82,12 @@ impl Youtube for Pictures {
             .collect();
         let picture =
             choose(offers).ok_or_else(|| AppError::new(Code::NotFound, "This has no picture"))?;
-        Ok(StreamInfo {
+        Ok(Some(StreamInfo {
             url: picture.url,
             mime_type: picture.mime,
             bitrate: Some(picture.bitrate),
             max: None,
-        })
+        }))
     }
 
     async fn accepts(&self, url: &str) -> Result<bool> {
