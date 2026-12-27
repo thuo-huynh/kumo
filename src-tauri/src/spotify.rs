@@ -5,9 +5,10 @@
 
 pub mod account;
 pub mod commands;
+mod home;
 mod live;
 mod sync;
-pub use sync::{find, COVERS, SCHEMA as SYNC};
+pub use sync::{find, COVERS, SCHEMA as SYNC, SEEN};
 mod totp;
 
 use std::collections::{HashMap, HashSet};

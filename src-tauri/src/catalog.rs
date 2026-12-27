@@ -3,19 +3,21 @@
 
 use async_trait::async_trait;
 use serde_json::Value;
-use ytmusicapi::parsers::browsing::parse_mixed_content;
 use ytmusicapi::{Error as YtError, SearchFilter, YTMusic};
 
+use crate::browse::{self, Browser, Page};
 use crate::error::{AppError, Code, Result};
 use crate::model::*;
+use crate::settings::Language;
 
 #[async_trait]
 pub trait CatalogSource: Send + Sync {
-    async fn home(&self) -> Result<Vec<Value>>;
+    /// The shelves of one of the pages Home is made of, named in a language.
+    async fn shelves(&self, page: Page, language: Language) -> Result<Vec<Value>>;
     async fn search(&self, query: &str, filter: Option<Filter>) -> Result<Vec<Value>>;
     /// The artist header and top songs (`get_artist`).
     async fn artist(&self, channel_id: &str) -> Result<Value>;
-    /// The artist's channel carousels: `albums` and `singles` (`get_channel`).
+    /// The channel: its name, picture and carousels, such as `albums` and `videos`.
     async fn artist_releases(&self, channel_id: &str) -> Result<Value>;
     /// Every release behind a section's "more" link.
     async fn all_releases(&self, browse_id: &str, params: &str) -> Result<Vec<Value>>;
@@ -37,12 +39,14 @@ pub enum Filter {
 
 pub struct YtMusicSource {
     client: YTMusic,
+    browser: Browser,
 }
 
 impl YtMusicSource {
     pub fn new() -> Result<Self> {
         Ok(Self {
             client: YTMusic::new().map_err(|e| map_error(e, false))?,
+            browser: Browser::new()?,
         })
     }
 }
@@ -67,28 +71,10 @@ fn map_error(error: YtError, lookup: bool) -> AppError {
 
 #[async_trait]
 impl CatalogSource for YtMusicSource {
-    /// Not `get_home`: ytmusic-rs 0.1.1 looks for `pageType` in the wrong place,
-    /// so its playlist and album cards come back without an id.
-    async fn home(&self) -> Result<Vec<Value>> {
-        let mut shelves = Vec::new();
-        let mut body = [("browseId".to_string(), Value::from("FEmusic_home"))];
-        loop {
-            let mut raw = self
-                .client
-                .debug_send_request("browse", body.into_iter().collect())
-                .await
-                .map_err(|e| map_error(e, false))?;
-            lift_page_types(&mut raw);
-            let (mut parsed, next) = home_page(&raw)?;
-            let done = parsed.is_empty();
-            shelves.append(&mut parsed);
-            match next {
-                Some(token) if !done && shelves.len() < HOME_SHELVES => {
-                    body = [("continuation".to_string(), Value::from(token))];
-                }
-                _ => return Ok(shelves),
-            }
-        }
+    /// Not `get_home`: ytmusic-rs 0.1.1 looks for `pageType` in the wrong place, so its
+    /// playlist and album cards come back without an id. It asks in English too.
+    async fn shelves(&self, page: Page, language: Language) -> Result<Vec<Value>> {
+        self.browser.shelves(page, language).await
     }
 
     async fn search(&self, query: &str, filter: Option<Filter>) -> Result<Vec<Value>> {
@@ -123,11 +109,15 @@ impl CatalogSource for YtMusicSource {
             .map_err(|e| map_error(e, true))
     }
 
+    /// Not `get_channel`: ytmusic-rs 0.1.1 finds no name on an ordinary channel.
     async fn artist_releases(&self, channel_id: &str) -> Result<Value> {
+        let body = [("browseId".to_string(), Value::from(channel_id))]
+            .into_iter()
+            .collect();
         self.client
-            .get_channel(channel_id)
+            .debug_send_request("browse", body)
             .await
-            .map(Value::Object)
+            .map(browse::channel)
             .map_err(|e| map_error(e, true))
     }
 
@@ -167,45 +157,6 @@ impl CatalogSource for YtMusicSource {
             .map(Value::Object)
             .map_err(|e| map_error(e, true))
     }
-}
-
-const HOME_SHELVES: usize = 6;
-
-/// Copies each `pageType` to where the crate's parser reads it.
-fn lift_page_types(value: &mut Value) {
-    match value {
-        Value::Object(map) => {
-            if let Some(endpoint) = map.get_mut("browseEndpoint") {
-                let page_type = endpoint
-                    .pointer("/browseEndpointContextSupportedConfigs/browseEndpointContextMusicConfig/pageType")
-                    .cloned();
-                if let (Some(page_type), Some(endpoint)) = (page_type, endpoint.as_object_mut()) {
-                    endpoint.insert("pageType".into(), page_type);
-                }
-            }
-            map.values_mut().for_each(lift_page_types);
-        }
-        Value::Array(items) => items.iter_mut().for_each(lift_page_types),
-        _ => {}
-    }
-}
-
-/// The shelves of one raw Home response and the token of the next one.
-fn home_page(raw: &Value) -> Result<(Vec<Value>, Option<String>)> {
-    let list = raw
-        .pointer("/contents/singleColumnBrowseResultsRenderer/tabs/0/tabRenderer/content/sectionListRenderer")
-        .or_else(|| raw.pointer("/continuationContents/sectionListContinuation"))
-        .ok_or_else(|| AppError::new(Code::Parse, "Unexpected Home response"))?;
-    let shelves = list
-        .get("contents")
-        .and_then(Value::as_array)
-        .map(parse_mixed_content)
-        .unwrap_or_default();
-    let next = list
-        .pointer("/continuations/0/nextContinuationData/continuation")
-        .and_then(Value::as_str)
-        .map(String::from);
-    Ok((shelves, next))
 }
 
 /// The "Top result" card of a raw search response, in the crate's item shape.
@@ -415,7 +366,7 @@ fn release_cards(raw: &Value) -> Vec<Value> {
 
 fn release_kind(label: Option<String>) -> String {
     match label.map(|l| l.to_lowercase()).as_deref() {
-        Some("single") => "single",
+        Some("single" | "đĩa đơn") => "single",
         Some("ep") => "ep",
         _ => "album",
     }
@@ -493,6 +444,14 @@ fn search_item(value: &Value) -> Option<CatalogItem> {
     }
 }
 
+/// What a channel's carousel holds.
+fn section<'a>(channel: &'a Value, key: &str) -> &'a [Value] {
+    channel
+        .get(key)
+        .map(|section| list(section, "results"))
+        .unwrap_or_default()
+}
+
 pub struct CatalogService<S> {
     source: S,
 }
@@ -506,20 +465,49 @@ impl<S: CatalogSource> CatalogService<S> {
         &self.source
     }
 
-    pub async fn home(&self) -> Result<Vec<HomeShelf>> {
-        let shelves = self.source.home().await?;
-        Ok(shelves
-            .iter()
-            .filter_map(|shelf| {
+    /// Explore, YouTube Music's Home, then its Charts. What answers is shown without the
+    /// rest; of two shelves with one name the first stays.
+    pub async fn home(&self, language: Language) -> Result<Vec<HomeShelf>> {
+        let pages = Page::ALL.map(|page| self.source.shelves(page, language));
+        let answers = futures_util::future::join_all(pages).await;
+        if answers.iter().all(Result::is_err) {
+            return Err(answers
+                .into_iter()
+                .find_map(Result::err)
+                .unwrap_or_else(|| AppError::new(Code::Internal, "Home has no pages")));
+        }
+        let mut home: Vec<HomeShelf> = Vec::new();
+        for (page, answer) in Page::ALL.into_iter().zip(answers) {
+            let shelves = answer.unwrap_or_else(|e| {
+                tracing::warn!("{page:?} is left off Home: {e}");
+                Vec::new()
+            });
+            for shelf in &shelves {
+                let title = text(shelf, "title").unwrap_or_default();
                 let items: Vec<_> = list(shelf, "contents")
                     .iter()
                     .filter_map(home_item)
                     .collect();
-                (!items.is_empty()).then(|| HomeShelf {
-                    title: text(shelf, "title").unwrap_or_default(),
-                    items,
-                })
-            })
+                let same = |other: &HomeShelf| other.title.to_lowercase() == title.to_lowercase();
+                if !items.is_empty() && !home.iter().any(same) {
+                    home.push(HomeShelf {
+                        id: None,
+                        title,
+                        items,
+                    });
+                }
+            }
+        }
+        Ok(home)
+    }
+
+    /// Whom the listeners of an Artist also like, as YouTube Music has it.
+    pub async fn similar(&self, channel_id: &str) -> Result<Vec<ArtistSummary>> {
+        let channel = self.source.artist_releases(channel_id).await?;
+        Ok(section(&channel, "related")
+            .iter()
+            .filter_map(artist_summary)
+            .filter(|artist| artist.channel_id != channel_id)
             .collect())
     }
 
@@ -605,15 +593,17 @@ impl<S: CatalogSource> CatalogService<S> {
             self.source.artist_releases(channel_id)
         );
         let page = page?;
-        let name =
-            text(&page, "name").ok_or_else(|| AppError::new(Code::NotFound, "Artist not found"))?;
+        let name = match (text(&page, "name"), &releases) {
+            (Some(name), _) => name,
+            // An ordinary channel has its name only there.
+            (None, Ok(channel)) => text(channel, "title")
+                .ok_or_else(|| AppError::new(Code::NotFound, "Artist not found"))?,
+            (None, Err(e)) => return Err(e.clone()),
+        };
         // Releases are a bonus: the header and top songs still render without them.
         let releases = releases.unwrap_or(Value::Null);
         let release_list = |key: &str, kind: &str| -> Vec<AlbumSummary> {
-            releases
-                .get(key)
-                .map(|section| list(section, "results"))
-                .unwrap_or_default()
+            section(&releases, key)
                 .iter()
                 .filter_map(|value| {
                     let mut album = album_summary(value)?;
@@ -637,17 +627,26 @@ impl<S: CatalogSource> CatalogService<S> {
         let (more_albums, more_singles) = (more("albums"), more("singles"));
         let albums = release_list("albums", "album");
         let singles = release_list("singles", "single");
-        let top_songs = page
-            .get("songs")
-            .map(|songs| list(songs, "results"))
-            .unwrap_or_default()
+        let top_songs = section(&page, "songs").iter().filter_map(track).collect();
+        let videos = section(&releases, "videos")
             .iter()
             .filter_map(track)
+            .map(|mut video| {
+                if video.artists.is_empty() {
+                    video.artists = vec![name.clone()];
+                    video.artist_id = Some(channel_id.to_string());
+                }
+                video
+            })
+            .collect();
+        let playlists = section(&releases, "playlists")
+            .iter()
+            .filter_map(playlist_summary)
             .collect();
         Ok(ArtistPage {
             artist: ArtistSummary {
                 channel_id: channel_id.to_string(),
-                thumbnail_url: thumbnail(&page),
+                thumbnail_url: thumbnail(&page).or_else(|| thumbnail(&releases)),
                 name,
             },
             more_albums,
@@ -655,6 +654,8 @@ impl<S: CatalogSource> CatalogService<S> {
             top_songs,
             albums,
             singles,
+            videos,
+            playlists,
         })
     }
 
@@ -715,6 +716,9 @@ pub(crate) mod tests {
     #[derive(Default)]
     pub struct Fake {
         pub home: Vec<Value>,
+        /// A page that fails, or what it answers in place of nothing.
+        pub explore: Option<Result<Vec<Value>>>,
+        pub charts: Option<Result<Vec<Value>>>,
         pub search: Vec<Value>,
         pub artist: Value,
         pub releases: Value,
@@ -734,9 +738,14 @@ pub(crate) mod tests {
 
     #[async_trait]
     impl CatalogSource for Fake {
-        async fn home(&self) -> Result<Vec<Value>> {
+        async fn shelves(&self, page: Page, _: Language) -> Result<Vec<Value>> {
             self.check()?;
-            Ok(self.home.clone())
+            let other = match page {
+                Page::Home => return Ok(self.home.clone()),
+                Page::Explore => &self.explore,
+                Page::Charts => &self.charts,
+            };
+            other.clone().unwrap_or_else(|| Ok(Vec::new()))
         }
         async fn search(&self, _: &str, _: Option<Filter>) -> Result<Vec<Value>> {
             self.check()?;
@@ -779,28 +788,6 @@ pub(crate) mod tests {
                 "thumbnails": [{ "url": "small" }, { "url": "big" }], "duration": "3:05" })
     }
 
-    #[test]
-    fn raw_home_keeps_playlist_cards_and_the_next_page() {
-        let mut raw = json!({ "continuationContents": { "sectionListContinuation": {
-            "contents": [{ "musicCarouselShelfRenderer": {
-                "header": { "musicCarouselShelfBasicHeaderRenderer": {
-                    "title": { "runs": [{ "text": "Today's Hits" }] } } },
-                "contents": [{ "musicTwoRowItemRenderer": { "title": { "runs": [{
-                    "text": "Hits",
-                    "navigationEndpoint": { "browseEndpoint": {
-                        "browseId": "VLPL123",
-                        "browseEndpointContextSupportedConfigs": {
-                            "browseEndpointContextMusicConfig": {
-                                "pageType": "MUSIC_PAGE_TYPE_PLAYLIST" } } } } }] } } }]
-            } }],
-            "continuations": [{ "nextContinuationData": { "continuation": "next" } }]
-        } } });
-        lift_page_types(&mut raw);
-        let (shelves, next) = home_page(&raw).unwrap();
-        assert_eq!(shelves[0]["contents"][0]["playlistId"], "PL123");
-        assert_eq!(next.as_deref(), Some("next"));
-    }
-
     #[tokio::test]
     async fn home_maps_each_item_type_and_drops_broken_items() {
         let service = CatalogService::new(Fake {
@@ -817,7 +804,7 @@ pub(crate) mod tests {
             ],
             ..Default::default()
         });
-        let home = service.home().await.unwrap();
+        let home = service.home(Language::En).await.unwrap();
         assert_eq!(home.len(), 1);
         let items = &home[0].items;
         assert_eq!(items.len(), 4);
@@ -826,6 +813,225 @@ pub(crate) mod tests {
         assert!(matches!(&items[1], CatalogItem::Album(a) if a.kind == "single"));
         assert!(matches!(&items[2], CatalogItem::Artist(a) if a.channel_id == "UC9"));
         assert!(matches!(&items[3], CatalogItem::Playlist(p) if p.track_count == Some(12)));
+    }
+
+    fn fixture(json: &str) -> Vec<Value> {
+        browse::read(serde_json::from_str(json).unwrap()).unwrap().0
+    }
+
+    const EXPLORE: &str = include_str!("../tests/fixtures/ytmusic/explore.json");
+    const HOME: &str = include_str!("../tests/fixtures/ytmusic/home.json");
+    const CHARTS: &str = include_str!("../tests/fixtures/ytmusic/charts.json");
+
+    fn titles(home: &[HomeShelf]) -> Vec<&str> {
+        home.iter().map(|s| s.title.as_str()).collect()
+    }
+
+    #[tokio::test]
+    async fn home_puts_explore_first_and_the_charts_last() {
+        let service = CatalogService::new(Fake {
+            explore: Some(Ok(fixture(EXPLORE))),
+            home: fixture(HOME),
+            charts: Some(Ok(fixture(CHARTS))),
+            ..Default::default()
+        });
+        let home = service.home(Language::En).await.unwrap();
+        let titles = titles(&home);
+        // Moods, and shelves without anything that opens, are left out.
+        assert_eq!(
+            titles[..3],
+            ["New albums & singles", "Trending", "New music videos"]
+        );
+        assert_eq!(titles[3], "#throwback");
+        assert_eq!(titles[titles.len() - 2..], ["Video charts", "Top artists"]);
+        assert!(matches!(&home[0].items[0], CatalogItem::Album(a)
+            if a.title == "Bul Beni" && a.kind == "single" && a.artists == ["Emre Aydin"]));
+        assert!(matches!(&home[1].items[0], CatalogItem::Track(t)
+            if t.video_id == "zb_jvGxKKWc" && t.artists == ["Shawty", "Ebru Yaşar"]));
+        assert!(matches!(&home[2].items[0], CatalogItem::Track(t)
+            if t.video_id == "tzCUaUrEY54" && t.artists == ["Machiot Official"]));
+        let artists = &home[home.len() - 1].items;
+        assert!(matches!(&artists[0], CatalogItem::Artist(a)
+            if a.name == "Blok3" && a.channel_id == "UCZpmeLoLLb3vmxgscRyLPgw"));
+        assert!(
+            matches!(&home[home.len() - 2].items[0], CatalogItem::Playlist(p)
+            if p.playlist_id == "OLAK5uy_mFBgHnPi7PIkt7vlG84rCduzVjFtuHnpM")
+        );
+    }
+
+    #[tokio::test]
+    async fn of_two_shelves_with_one_name_the_first_stays() {
+        let shelf = |title: &str, id: &str| json!({ "title": title, "contents": [song(id)] });
+        let service = CatalogService::new(Fake {
+            explore: Some(Ok(vec![
+                shelf("Trending", "explore"),
+                json!({ "title": "Mine" }),
+            ])),
+            home: vec![shelf("trending", "home"), shelf("Mine", "mine")],
+            ..Default::default()
+        });
+        let home = service.home(Language::En).await.unwrap();
+        assert_eq!(titles(&home), ["Trending", "Mine"]);
+        assert!(matches!(&home[0].items[0], CatalogItem::Track(t) if t.video_id == "explore"));
+    }
+
+    #[tokio::test]
+    async fn home_shows_what_answers_and_fails_only_without_any() {
+        let down = || Some(Err(AppError::new(Code::Network, "down")));
+        let service = CatalogService::new(Fake {
+            explore: down(),
+            home: fixture(HOME),
+            charts: down(),
+            ..Default::default()
+        });
+        let home = service.home(Language::En).await.unwrap();
+        assert_eq!(home[0].title, "#throwback");
+    }
+
+    #[tokio::test]
+    async fn home_reads_cards_in_vietnamese() {
+        let run = |text: &str, id: Option<&str>| match id {
+            Some(id) => {
+                json!({ "text": text, "navigationEndpoint": { "browseEndpoint": { "browseId": id } } })
+            }
+            None => json!({ "text": text }),
+        };
+        let link = |id: &str, page: &str| {
+            json!({ "browseEndpoint": { "browseId": id, "browseEndpointContextSupportedConfigs": {
+                "browseEndpointContextMusicConfig": { "pageType": page } } } })
+        };
+        let column = |runs: Value| json!({ "musicResponsiveListItemFlexColumnRenderer": { "text": { "runs": runs } } });
+        let shelf = |title: &str, items: Value| {
+            json!({ "musicCarouselShelfRenderer": {
+                "header": { "musicCarouselShelfBasicHeaderRenderer": { "title": { "runs": [run(title, None)] } } },
+                "contents": items,
+            } })
+        };
+        let raw = json!({ "contents": { "singleColumnBrowseResultsRenderer": { "tabs": [{ "tabRenderer": {
+            "content": { "sectionListRenderer": { "contents": [
+                shelf("Đĩa đơn và đĩa nhạc mới", json!([{ "musicTwoRowItemRenderer": {
+                    "title": { "runs": [{ "text": "Mới", "navigationEndpoint": link("MPREb_1", "MUSIC_PAGE_TYPE_ALBUM") }] },
+                    "subtitle": { "runs": [run("Đĩa đơn", None), run(" • ", None), run("Ca sĩ", Some("UC1")), run(" và ", None), run("Bạn", Some("UC2"))] },
+                } }])),
+                shelf("Thịnh hành", json!([{ "musicResponsiveListItemRenderer": { "flexColumns": [
+                    column(json!([{ "text": "Bài", "navigationEndpoint": { "watchEndpoint": { "videoId": "v1" } } }])),
+                    column(json!([run("Ca sĩ", Some("UC1")), run(" • ", None), run("1,1\u{a0}Tr lượt xem", None)])),
+                ] } }])),
+                shelf("Đĩa nhạc được nghe nhiều nhất", json!([{ "musicResponsiveListItemRenderer": {
+                    "navigationEndpoint": link("MPREb_2", "MUSIC_PAGE_TYPE_ALBUM"),
+                    "flexColumns": [
+                        column(json!([run("Hay", None)])),
+                        column(json!([run("Ca sĩ", Some("UC1")), run(" • ", None), run("2026", None)])),
+                    ],
+                } }])),
+                shelf("Chương trình podcast hàng đầu", json!([{ "musicResponsiveListItemRenderer": {
+                    "navigationEndpoint": link("MPSPP1", "MUSIC_PAGE_TYPE_PODCAST_SHOW_DETAIL_PAGE"),
+                    "flexColumns": [column(json!([run("Nói", None)]))],
+                } }])),
+            ] } } } }] } } });
+        let service = CatalogService::new(Fake {
+            home: browse::read(raw).unwrap().0,
+            ..Default::default()
+        });
+        let home = service.home(Language::Vi).await.unwrap();
+        assert_eq!(home.len(), 3);
+        assert!(matches!(&home[0].items[0], CatalogItem::Album(a)
+            if a.kind == "single" && a.artists == ["Ca sĩ", "Bạn"]));
+        assert!(matches!(&home[1].items[0], CatalogItem::Track(t) if t.artists == ["Ca sĩ"]));
+        assert!(matches!(&home[2].items[0], CatalogItem::Album(a)
+            if a.title == "Hay" && a.artists == ["Ca sĩ"] && a.year.as_deref() == Some("2026")));
+    }
+
+    /// The page of an ordinary channel, as YouTube Music sends it.
+    fn channel(shelves: Value) -> Value {
+        browse::channel(json!({
+            "header": { "musicVisualHeaderRenderer": {
+                "title": { "runs": [{ "text": "Lofi Music" }] },
+                "thumbnail": { "musicThumbnailRenderer": { "thumbnail": { "thumbnails": [{ "url": "banner" }] } } },
+                "foregroundThumbnail": { "musicThumbnailRenderer": { "thumbnail": { "thumbnails": [{ "url": "face" }] } } },
+            } },
+            "contents": { "singleColumnBrowseResultsRenderer": { "tabs": [{ "tabRenderer": {
+                "content": { "sectionListRenderer": { "contents": shelves } } } }] } },
+        }))
+    }
+
+    fn carousel(title: &str, card: Value) -> Value {
+        json!({ "musicCarouselShelfRenderer": {
+            "header": { "musicCarouselShelfBasicHeaderRenderer": { "title": { "runs": [{ "text": title }] } } },
+            "contents": [{ "musicTwoRowItemRenderer": card }],
+        } })
+    }
+
+    #[tokio::test]
+    async fn an_ordinary_channel_has_a_name_videos_and_playlists() {
+        let service = CatalogService::new(Fake {
+            artist: json!({ "name": null, "songs": { "browseId": null } }),
+            releases: channel(json!([
+                carousel(
+                    "Videos",
+                    json!({
+                        "title": { "runs": [{ "text": "Raining in Osaka" }] },
+                        "subtitle": { "runs": [{ "text": "Lofi Music" }, { "text": " • " }, { "text": "4.3M views" }] },
+                        "navigationEndpoint": { "watchEndpoint": { "videoId": "q55" } },
+                    })
+                ),
+                carousel(
+                    "Playlists by Lofi Music",
+                    json!({
+                        "title": { "runs": [{ "text": "Rain", "navigationEndpoint": {
+                            "browseEndpoint": { "browseId": "VLPL9" } } }] },
+                    })
+                ),
+            ])),
+            ..Default::default()
+        });
+        let page = service.artist("UC1").await.unwrap();
+        assert_eq!(page.artist.name, "Lofi Music");
+        assert_eq!(page.artist.thumbnail_url.as_deref(), Some("face"));
+        assert_eq!(page.videos[0].video_id, "q55");
+        assert_eq!(page.videos[0].artists, ["Lofi Music"]);
+        assert_eq!(page.playlists[0].playlist_id, "PL9");
+        assert!(page.top_songs.is_empty());
+    }
+
+    #[tokio::test]
+    async fn a_channel_with_the_header_of_an_artist_still_shows_its_playlists() {
+        let service = CatalogService::new(Fake {
+            artist: json!({ "name": "Lofi Everyday", "thumbnails": [{ "url": "own" }] }),
+            releases: channel(json!([carousel(
+                "Playlists by Lofi Everyday",
+                json!({
+                    "title": { "runs": [{ "text": "Rain", "navigationEndpoint": {
+                        "browseEndpoint": { "browseId": "VLPL9" } } }] },
+                })
+            )])),
+            ..Default::default()
+        });
+        let page = service.artist("UC1").await.unwrap();
+        assert_eq!(page.artist.name, "Lofi Everyday");
+        assert_eq!(page.artist.thumbnail_url.as_deref(), Some("own"));
+        assert_eq!(page.playlists.len(), 1);
+    }
+
+    #[tokio::test]
+    async fn artists_that_fans_also_like_leave_out_the_one_asked_about() {
+        let card = |name: &str, id: &str| {
+            json!({ "musicTwoRowItemRenderer": { "title": { "runs": [{ "text": name,
+                "navigationEndpoint": { "browseEndpoint": { "browseId": id } } }] } } })
+        };
+        let mut related = carousel("Fans might also like", json!({}));
+        related["musicCarouselShelfRenderer"]["contents"] =
+            json!([card("Me", "UC1"), card("Them", "UC2")]);
+        let service = CatalogService::new(Fake {
+            releases: channel(json!([related])),
+            ..Default::default()
+        });
+        let similar = service.similar("UC1").await.unwrap();
+        assert_eq!(similar.len(), 1);
+        assert_eq!(
+            (similar[0].name.as_str(), similar[0].channel_id.as_str()),
+            ("Them", "UC2")
+        );
     }
 
     #[tokio::test]
@@ -965,7 +1171,10 @@ pub(crate) mod tests {
             error: Some(Code::Network),
             ..Default::default()
         });
-        assert_eq!(service.home().await.unwrap_err().code, Code::Network);
+        assert_eq!(
+            service.home(Language::En).await.unwrap_err().code,
+            Code::Network
+        );
     }
 
     #[tokio::test]

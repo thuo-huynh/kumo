@@ -22,7 +22,7 @@ use crate::origin::{is_music, is_youtube, Origin};
 use crate::publish;
 use crate::romanize;
 use crate::settings::LyricsOrder;
-use crate::settings::Settings;
+use crate::settings::{Language, Settings};
 use crate::sponsor::{self, Segment};
 use crate::stream::StreamInfo;
 use crate::titles::OnYouTube;
@@ -65,9 +65,20 @@ fn catalog_cached(state: State<AppState>, key: String) -> Option<serde_json::Val
 }
 
 #[tauri::command]
-async fn catalog_home(state: State<'_, AppState>) -> Result<Vec<HomeShelf>> {
-    let page = state.catalog.home().await;
-    remember(&state, "home", page)
+async fn catalog_home(state: State<'_, AppState>, language: Language) -> Result<Vec<HomeShelf>> {
+    let page = state.catalog.home(language).await;
+    remember(&state, &format!("home:{}", language.code()), page)
+}
+
+/// Artists that the listeners of one also like.
+#[tauri::command]
+async fn catalog_similar(
+    state: State<'_, AppState>,
+    channel_id: String,
+) -> Result<Vec<ArtistSummary>> {
+    let id = required(&channel_id, "channelId")?;
+    let page = state.catalog.similar(id).await;
+    remember(&state, &format!("similar:{id}"), page)
 }
 
 #[tauri::command]
@@ -762,6 +773,7 @@ pub fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static 
         app_info,
         catalog_cached,
         catalog_home,
+        catalog_similar,
         catalog_search,
         catalog_artist,
         catalog_videos,
@@ -816,6 +828,9 @@ pub fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static 
         crate::station_commands::station_leave,
         crate::spoken_commands::spoken_search,
         crate::spoken_commands::spoken_books,
+        crate::spoken_commands::spoken_chart,
+        crate::spoken_commands::spoken_book_list,
+        crate::region::region,
         crate::spoken_commands::spoken_open,
         crate::spoken_commands::spoken_show,
         crate::spoken_commands::spoken_save,
@@ -956,5 +971,7 @@ pub fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static 
         crate::spotify::commands::spotify_sync,
         crate::spotify::commands::spotify_find,
         crate::spotify::commands::spotify_found,
+        crate::spotify::commands::spotify_home,
+        crate::spotify::commands::spotify_playlist,
     ]
 }

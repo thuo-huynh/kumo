@@ -75,8 +75,22 @@ pub enum CatalogItem {
     Playlist(CatalogPlaylistSummary),
 }
 
+impl CatalogItem {
+    pub fn id(&self) -> &str {
+        match self {
+            Self::Track(track) => &track.video_id,
+            Self::Album(album) => &album.browse_id,
+            Self::Artist(artist) => &artist.channel_id,
+            Self::Playlist(playlist) => &playlist.playlist_id,
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct HomeShelf {
+    /// What Spotify calls it whatever the language; YouTube Music has only the title.
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub id: Option<String>,
     pub title: String,
     pub items: Vec<CatalogItem>,
 }
@@ -98,6 +112,11 @@ pub struct ArtistPage {
     pub top_songs: Vec<Track>,
     pub albums: Vec<AlbumSummary>,
     pub singles: Vec<AlbumSummary>,
+    /// Of a channel that is no Artist mostly; YouTube Music does not say how long they are.
+    #[serde(default)]
+    pub videos: Vec<Track>,
+    #[serde(default)]
+    pub playlists: Vec<CatalogPlaylistSummary>,
     /// Present when the Artist has more albums than shown.
     #[serde(skip_serializing_if = "Option::is_none", default)]
     pub more_albums: Option<More>,

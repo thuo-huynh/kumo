@@ -10,10 +10,11 @@ use tauri_plugin_opener::OpenerExt;
 use crate::error::{AppError, Code, Result};
 use crate::origin::is_spoken;
 use crate::playback::Shows;
+use crate::region;
 use crate::spoken::transcript::{self, Said};
 use crate::spoken::{
-    books, captions, directory, feed, notes, web, Chapter, Found, Heard, Kind, Page, Part, Show,
-    Texts,
+    archive, books, captions, directory, feed, notes, web, Chapter, Found, Heard, Kind, Page, Part,
+    Show, Texts,
 };
 use crate::AppState;
 
@@ -39,6 +40,42 @@ pub async fn spoken_search(app: AppHandle, query: String) -> Result<Vec<Found>> 
     Ok(shown(&app.state::<AppState>(), directory::parse(&answer)))
 }
 
+/// The podcasts most listened to in a country; `NotFound` where Apple has no chart.
+#[tauri::command]
+pub async fn spoken_chart(app: AppHandle, country: String) -> Result<Vec<Found>> {
+    if !region::is_code(&country) {
+        return Err(AppError::new(Code::InvalidInput, "Not a country"));
+    }
+    let client = &app.state::<Shows>().web;
+    let chart = web::text(client, &directory::chart_address(&country)).await?;
+    let numbers = directory::parse_chart(&chart)?;
+    if numbers.is_empty() {
+        return Err(AppError::new(
+            Code::NotFound,
+            "Apple has no chart for this country",
+        ));
+    }
+    let answer = web::text(client, &directory::lookup_address(&numbers)).await?;
+    Ok(shown(
+        &app.state::<AppState>(),
+        directory::in_order(&numbers, &answer),
+    ))
+}
+
+/// Audiobooks the most have listened to, or the newest, in a language by the site's number.
+#[tauri::command]
+pub async fn spoken_book_list(
+    app: AppHandle,
+    order: archive::Order,
+    language: u32,
+    page: u32,
+) -> Result<Vec<Found>> {
+    let address = archive::address(order, language, page.max(1))
+        .ok_or_else(|| AppError::new(Code::InvalidInput, "Not a language"))?;
+    let answer = web::text(&app.state::<Shows>().web, &address).await?;
+    Ok(shown(&app.state::<AppState>(), archive::parse(&answer)?))
+}
+
 /// Audiobooks by the site's own numbers for genre and language; 0 is any.
 #[tauri::command]
 pub async fn spoken_books(
@@ -55,18 +92,24 @@ pub async fn spoken_books(
 
 async fn fetch(app: &AppHandle, kind: Kind, source: &str) -> Result<String> {
     let client = &app.state::<Shows>().web;
+    let mut source = source.to_string();
     let fetched = match kind {
-        Kind::Podcast => feed::parse(&web::text(client, source).await?)?,
+        Kind::Podcast => feed::parse(&web::text(client, &source).await?)?,
         Kind::Book => {
-            let page = web::text(client, source).await?;
-            let number = books::number(&page)
-                .ok_or_else(|| AppError::new(Code::Parse, "This page is not of a book"))?;
-            books::parse_book(&web::text(client, &books::book_address(number)).await?)?
+            let number = match books::number_in(&source) {
+                Some(number) => number,
+                None => books::number(&web::text(client, &source).await?)
+                    .ok_or_else(|| AppError::new(Code::Parse, "This page is not of a book"))?,
+            };
+            let book = web::text(client, &books::book_address(number)).await?;
+            // However it was found, it is one book, known by its page.
+            source = books::page_of(&book).unwrap_or(source);
+            books::parse_book(&book)?
         }
     };
     app.state::<AppState>()
         .library
-        .keep_show(kind, source, &fetched)
+        .keep_show(kind, &source, &fetched)
 }
 
 /// Reads a feed or a book and gives the id its page is under.

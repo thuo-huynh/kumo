@@ -13,7 +13,8 @@ use super::account::session_in;
 use super::sync;
 use crate::error::{AppError, Code, Result};
 use crate::library::now;
-use crate::model::Track;
+use crate::model::{CatalogItem, CatalogPlaylistPage, CatalogPlaylistSummary, HomeShelf, Track};
+use crate::settings::Language;
 use crate::sign_in::Page;
 use crate::AppState;
 
@@ -128,6 +129,9 @@ pub async fn keep_up(app: AppHandle) {
             }
             Err(e) => {
                 tracing::warn!("Spotify not synced: {e}");
+                if e.code == Code::SignedOut {
+                    forget_pages(&app);
+                }
                 if e.code == Code::Network {
                     wait = AGAIN;
                 }
@@ -201,6 +205,7 @@ pub async fn spotify_sign_out(app: AppHandle) -> Result<Status> {
     PAGE.close(&app);
     let state = app.state::<AppState>();
     state.spotify.sign_out().await?;
+    forget_pages(&app);
     *app.state::<Syncing>().progress() = Progress::default();
     Ok(status(&app))
 }
@@ -226,4 +231,104 @@ pub fn spotify_found(app: AppHandle, ids: Vec<String>) -> Result<HashMap<String,
         }
     }
     Ok(found)
+}
+
+fn forget_pages(app: &AppHandle) {
+    if let Err(e) = app.state::<AppState>().library.forget_spotify_pages() {
+        tracing::warn!("pages of Spotify kept: {e}");
+    }
+}
+
+/// Lets the title bar say it when Spotify ended the session.
+fn noticed<T>(app: &AppHandle, answer: Result<T>) -> Result<T> {
+    if answer.as_ref().is_err_and(|e| e.code == Code::SignedOut) {
+        forget_pages(app);
+        app.state::<Syncing>().progress().error = Some(Code::SignedOut);
+    }
+    answer
+}
+
+/// The sections Spotify makes for the user, without those the Library shows already.
+#[tauri::command]
+pub async fn spotify_home(
+    app: AppHandle,
+    language: Language,
+    time_zone: String,
+) -> Result<Vec<HomeShelf>> {
+    let state = app.state::<AppState>();
+    let mut home = noticed(&app, state.spotify.home(language, &time_zone).await)?;
+    let library = &state.library;
+    home.retain(|shelf| {
+        let held = |item: &CatalogItem| library.has_from_spotify(item.id()).unwrap_or(false);
+        !shelf.items.iter().all(held)
+    });
+    let items = home.iter().flat_map(|shelf| &shelf.items);
+    library.remember_seen(items.filter_map(|item| match item {
+        CatalogItem::Track(t) => {
+            Some((t.video_id.as_str(), &*t.title, &*t.artists, t.duration_sec))
+        }
+        CatalogItem::Album(a) => Some((a.browse_id.as_str(), &*a.title, &*a.artists, 0)),
+        CatalogItem::Artist(a) => Some((a.channel_id.as_str(), &*a.name, &[][..], 0)),
+        CatalogItem::Playlist(_) => None,
+    }))?;
+    keep_page(&state, &format!("home:spotify:{}", language.code()), &home);
+    Ok(home)
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Opened {
+    /// Kumo's own copy, where the playlist is in the Library.
+    library_id: Option<String>,
+    #[serde(flatten)]
+    page: CatalogPlaylistPage,
+}
+
+/// A playlist by Spotify's address. The copy in the Library comes in its place.
+#[tauri::command]
+pub async fn spotify_playlist(app: AppHandle, id: String) -> Result<Opened> {
+    let state = app.state::<AppState>();
+    if !id.starts_with("spotify:playlist:") || id.len() > 100 {
+        return Err(AppError::new(
+            Code::InvalidInput,
+            "Not a playlist of Spotify",
+        ));
+    }
+    if let Some(library_id) = state.library.copy_of(&id)? {
+        let copy = state.library.playlist(&library_id)?;
+        return Ok(Opened {
+            page: CatalogPlaylistPage {
+                playlist: CatalogPlaylistSummary {
+                    playlist_id: id,
+                    title: copy.playlist.name,
+                    author: None,
+                    thumbnail_url: copy.playlist.thumbnail_url,
+                    track_count: Some(copy.playlist.track_count),
+                },
+                tracks: copy.tracks,
+            },
+            library_id: Some(library_id),
+        });
+    }
+    let page = noticed(&app, state.spotify.open(&id).await)?;
+    let songs = page.tracks.iter();
+    state
+        .library
+        .remember_seen(songs.map(|t| (&*t.video_id, &*t.title, &*t.artists, t.duration_sec)))?;
+    keep_page(&state, &format!("playlist:{id}"), &page);
+    Ok(Opened {
+        library_id: None,
+        page,
+    })
+}
+
+/// Keeps a page for the next start, unless the user signed out while it was read.
+fn keep_page<T: Serialize>(state: &AppState, key: &str, page: &T) {
+    if state.spotify.session().is_none() {
+        return;
+    }
+    let kept = serde_json::to_string(page).map(|json| state.library.cache_put(key, &json));
+    if !matches!(kept, Ok(Ok(()))) {
+        tracing::warn!("a page of Spotify was not kept");
+    }
 }

@@ -284,6 +284,7 @@ const MIGRATIONS: &[&str] = &[
     crate::spoken::CAPTIONS,
     "ALTER TABLE lyrics ADD COLUMN credit TEXT;
      ALTER TABLE lyrics ADD COLUMN other_json TEXT;",
+    crate::spotify::SEEN,
 ];
 
 /// A database as an older Kumo left it, with only the first `steps` of the schema.

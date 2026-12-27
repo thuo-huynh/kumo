@@ -15,10 +15,11 @@ pub async fn station_search(
     name: String,
     tag: String,
     country: String,
+    order: stations::Order,
     page: u32,
 ) -> Result<Vec<Station>> {
     let client = &app.state::<Shows>().web;
-    let found = stations::search(client, name.trim(), tag.trim(), &country, page).await?;
+    let found = stations::search(client, name.trim(), tag.trim(), &country, order, page).await?;
     app.state::<AppState>()
         .shown
         .add(found.iter().filter_map(|s| s.cover_url.as_ref()));
