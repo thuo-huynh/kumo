@@ -26,7 +26,7 @@ Cột **Kumo** ghi mốc dự kiến:
 | Trang chủ (Home feed), ẩn/hiện & sắp xếp shelf, ghim album/playlist/artist | **M1** feed / **M2** tuỳ biến | |
 | Trang chủ gồm Khám phá và Bảng xếp hạng, tên mục theo ngôn ngữ, nghe gần đây, dành cho bạn, nghệ sĩ tương tự (#232 đến #235) | **0.3.2** | |
 | Trang chủ theo Spotify, menu nguồn trên thanh tiêu đề, mở và lưu playlist gợi ý của Spotify (#236 đến #238) | **0.3.2** | ADR-0035 |
-| Bảng xếp hạng theo nơi người dùng sống cùng Hoa Kỳ và Vương quốc Anh; ẩn mục theo vùng của Spotify khi tài khoản thuộc nước khác | **Sau 0.3.2** | ADR-0036 |
+| Bảng xếp hạng theo nơi người dùng sống cùng Hoa Kỳ và Vương quốc Anh; ẩn mục theo vùng của Spotify khi tài khoản thuộc nước khác | **0.3.3** | ADR-0036 |
 | Phát hiện bài sai (Wrong match?), đổi nguồn YouTube, nhớ lựa chọn | **M2** | M5 thêm ô tìm tự do, tìm cả video và dán link (#134) |
 | Song credits (performer, writer, producer, label) | **M2** | |
 | Upcoming releases (album sắp phát hành, đếm ngược) | **M2** | Tắt mặc định trên Trang chủ từ M5, vì phải gửi tên nghệ sĩ ra ngoài |
