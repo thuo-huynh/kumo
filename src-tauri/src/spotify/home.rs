@@ -134,11 +134,46 @@ fn sections(answer: &Value) -> Result<Vec<HomeShelf>> {
                 .collect();
             (!title.is_empty() && !items.is_empty()).then(|| HomeShelf {
                 id: Some(text(section, "uri")).filter(|uri| !uri.is_empty()),
+                regional: regional(section, &items),
                 title,
                 items,
             })
         })
         .collect())
+}
+
+/// What Spotify calls its sections for everybody in a country, in the languages Kumo asks in.
+const FOR_ALL: [&str; 8] = [
+    "popular",
+    "trending",
+    "charts",
+    "featured charts",
+    "phổ biến",
+    "nổi tiếng",
+    "thịnh hành",
+    "bảng xếp hạng",
+];
+
+/// Whether a section is made for the country of the account and not for its user: it has
+/// such a name, or holds only playlists of Spotify's editors.
+fn regional(section: &Value, items: &[CatalogItem]) -> bool {
+    let data = &section["data"];
+    // The name in English before anything was put in it, as `More like {0}`.
+    let base = text(&data["title"], "translatedBaseText").to_lowercase();
+    if data["__typename"] != "HomeGenericSectionData" || base.contains('{') {
+        return false;
+    }
+    let ids = || items.iter().map(CatalogItem::id);
+    if ids().any(|id| id.starts_with("spotify:playlist:37i9dQZF1E")) {
+        return false;
+    }
+    let shown = text(&data["title"], "transformedLabel").to_lowercase();
+    let named = |name: &str| {
+        FOR_ALL
+            .iter()
+            .any(|all| name.starts_with(all) || name.ends_with(all))
+    };
+    named(&base) || named(&shown) || ids().all(|id| id.starts_with("spotify:playlist:37i9dQZF1D"))
 }
 
 /// Podcasts, audiobooks and what the account may not open have no card.
@@ -184,4 +219,65 @@ fn card(entry: &Value) -> Option<CatalogItem> {
         }
         _ => return None,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn is_regional(kind: &str, title: &str, base: Value, ids: &[&str]) -> bool {
+        let playlist = |id: &&str| {
+            let uri = format!("spotify:playlist:{id}");
+            json!({ "uri": uri, "content": { "data": {
+                "__typename": "Playlist", "name": "P", "uri": uri } } })
+        };
+        let answer = json!({ "home": { "sectionContainer": { "sections": { "items": [{
+            "uri": "spotify:section:1",
+            "data": { "__typename": kind,
+                      "title": { "transformedLabel": title, "translatedBaseText": base } },
+            "sectionItems": { "items": ids.iter().map(playlist).collect::<Vec<_>>() },
+        }] } } } });
+        sections(&answer).unwrap()[0].regional
+    }
+
+    #[test]
+    fn tells_what_is_for_a_country_from_what_is_for_the_user() {
+        let generic = "HomeGenericSectionData";
+        let editors = ["37i9dQZF1DX1", "37i9dQZF1DW2"];
+        let brazil = "Bom dia com os maiores hits do Brasil!";
+        assert!(is_regional(generic, brazil, Value::Null, &editors));
+        assert!(is_regional(
+            generic,
+            "Bảng xếp hạng",
+            Value::Null,
+            &["viral"]
+        ));
+        assert!(is_regional(
+            generic,
+            "Nghệ sĩ",
+            json!("Popular artists"),
+            &["x"]
+        ));
+        // Made for the user, though an editors' playlist is among them.
+        let mixed = ["37i9dQZF1E37DailyMix01", "37i9dQZF1DX1"];
+        assert!(!is_regional(generic, "Dành cho bạn", Value::Null, &mixed));
+        assert!(!is_regional(
+            generic,
+            "Giống Ana",
+            json!("More like {0}"),
+            &editors
+        ));
+        assert!(!is_regional(
+            "HomeRecentlyPlayedSectionData",
+            "Gần đây",
+            Value::Null,
+            &editors
+        ));
+        assert!(!is_regional(
+            generic,
+            "Của Bo",
+            Value::Null,
+            &["own", "37i9dQZF1DX1"]
+        ));
+    }
 }

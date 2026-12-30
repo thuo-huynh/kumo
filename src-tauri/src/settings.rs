@@ -198,8 +198,10 @@ pub struct Settings {
     /// Hidden and ordered Home shelves, and pins.
     pub home: Option<Value>,
     pub home_source: HomeSource,
-    /// Two letters, for the charts of podcasts and Stations; empty follows Windows.
+    /// Two letters, for the charts of music, podcasts and Stations; empty follows Windows.
     pub country: String,
+    /// The country Spotify last showed the charts of, which is that of the account.
+    pub spotify_country: String,
     pub library_view: String,
     pub library_sort: String,
     pub sponsor_block: bool,

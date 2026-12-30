@@ -27,6 +27,9 @@ const OFF_AT_FIRST = [UPCOMING];
 export const LIBRARY_SHELVES = ["playlists", "albums", "artists"] as const;
 export const libraryKey = (name: (typeof LIBRARY_SHELVES)[number]) => `library:${name}`;
 
+/** What a country listens to, whatever the language and the source. */
+export const chartKey = (country: string) => `chart:${country}`;
+
 /** Spotify's shelves go by their address, since a title can change with the hour; those of YouTube Music have only a title. */
 export const shelfKey = (shelf: HomeShelf) => shelf.id ?? shelf.title;
 

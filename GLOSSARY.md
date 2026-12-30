@@ -31,6 +31,14 @@ _Avoid_: Playlist (khi nói về playlist của YouTube Music), YT playlist
 Nơi các mục gợi ý của Trang chủ được lấy: YouTube Music hoặc Spotify. Không đổi Catalog, tìm kiếm hay nguồn phát.
 _Avoid_: Nguồn nhạc, provider, chế độ Spotify
 
+**Quốc gia nghe nhạc** (Listening country):
+Nơi người dùng sống, theo Windows hoặc do họ chọn; quyết định bảng xếp hạng nhạc, podcast và Station được gợi ý. Không phải quốc gia của tài khoản Spotify.
+_Avoid_: Vùng, region, market
+
+**Mục theo vùng** (Regional shelf):
+Mục mà Spotify hiện cho mọi người ở quốc gia của tài khoản, khác với mục làm riêng cho người dùng.
+_Avoid_: Mục Brazil, mục chung
+
 ### Library
 
 **Library** (Thư viện):

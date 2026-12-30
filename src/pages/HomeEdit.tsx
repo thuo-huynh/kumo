@@ -9,6 +9,7 @@ import PinIcon from "../assets/icons/pin.svg?react";
 import PlusIcon from "../assets/icons/plus.svg?react";
 import RefreshIcon from "../assets/icons/refresh.svg?react";
 import { describe } from "../components/Card";
+import { CountrySelect } from "../components/CountrySelect";
 import { Cover } from "../components/Cover";
 import { IconButton, PageTitle, primaryButton, secondaryButton, SectionTitle, smallButton, Switch, Tip } from "../components/ui";
 import { isHidden, itemId, moveShelf, resetHome, toggleHidden, togglePin, UPCOMING } from "../lib/home";
@@ -105,31 +106,38 @@ export default function HomeEdit() {
             ))}
           </ul>
         </section>
-        <section aria-label={t("home.pinned")}>
-          <SectionTitle>{t("home.pinned")}</SectionTitle>
-          <ul>
-            {layout.pins.map((pin) => {
-              const { title, sub } = describe(pin, t);
-              return (
-                <li key={itemId(pin)} className="flex items-center gap-4 py-2">
-                  <Cover url={pin.thumbnailUrl ?? undefined} size={52} alt="" kind={pin.type === "artist" ? "artist" : "album"} />
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate font-semibold">{title}</span>
-                    <span className="block truncate text-[13px] text-fg-secondary">{sub}</span>
-                  </span>
-                  <IconButton label={t("homePage.unpin", { name: title })} active onClick={() => void togglePin(pin)}>
-                    <PinIcon className="size-[18px]" />
-                  </IconButton>
-                </li>
-              );
-            })}
-          </ul>
-          <p className="mt-2 mb-4 text-fg-secondary">{t("homePage.howToPin")}</p>
-          <Link to="/library/albums" className={smallButton}>
-            <PlusIcon className="size-4" />
-            {t("homePage.pinMore")}
-          </Link>
-        </section>
+        <div className="flex flex-col gap-9">
+          <section aria-label={t("homePage.music")}>
+            <SectionTitle>{t("homePage.music")}</SectionTitle>
+            <CountrySelect />
+            <p className="mt-3 text-fg-secondary">{t("homePage.musicAbout")}</p>
+          </section>
+          <section aria-label={t("home.pinned")}>
+            <SectionTitle>{t("home.pinned")}</SectionTitle>
+            <ul>
+              {layout.pins.map((pin) => {
+                const { title, sub } = describe(pin, t);
+                return (
+                  <li key={itemId(pin)} className="flex items-center gap-4 py-2">
+                    <Cover url={pin.thumbnailUrl ?? undefined} size={52} alt="" kind={pin.type === "artist" ? "artist" : "album"} />
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate font-semibold">{title}</span>
+                      <span className="block truncate text-[13px] text-fg-secondary">{sub}</span>
+                    </span>
+                    <IconButton label={t("homePage.unpin", { name: title })} active onClick={() => void togglePin(pin)}>
+                      <PinIcon className="size-[18px]" />
+                    </IconButton>
+                  </li>
+                );
+              })}
+            </ul>
+            <p className="mt-2 mb-4 text-fg-secondary">{t("homePage.howToPin")}</p>
+            <Link to="/library/albums" className={smallButton}>
+              <PlusIcon className="size-4" />
+              {t("homePage.pinMore")}
+            </Link>
+          </section>
+        </div>
       </div>
     </>
   );

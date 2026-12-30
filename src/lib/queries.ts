@@ -33,7 +33,8 @@ export function useCatalog<T>(key: string, fetch: () => Promise<T>, enabled = tr
 }
 
 export const catalogKeys = {
-  home: (language: string) => `home:${language}`,
+  home: (language: string, country: string) => `home:${language}:${country}`,
+  country: (language: string, country: string) => `country:${language}:${country}`,
   spotifyHome: (language: string) => `home:spotify:${language}`,
   similar: (id: string) => `similar:${id}`,
   album: (id: string) => `album:${id}`,

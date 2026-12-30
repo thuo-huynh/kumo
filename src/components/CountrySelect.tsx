@@ -4,7 +4,7 @@ import { COUNTRIES, countryNames, useCountry } from "../lib/country";
 import { updateSettings } from "../stores/settings";
 import { select } from "./ui";
 
-/** Chooses whose charts are shown, for podcasts and Stations alike. */
+/** Chooses whose charts are shown, for music, podcasts and Stations alike. */
 export function CountrySelect() {
   const { t, i18n } = useTranslation();
   const country = useCountry();

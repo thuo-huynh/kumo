@@ -187,6 +187,7 @@ pub fn category_shelves(raw: &Value) -> Vec<HomeShelf> {
             .filter_map(category_item)
             .collect();
         (!items.is_empty()).then(|| HomeShelf {
+            regional: false,
             id: None,
             title: title.unwrap_or_default().into(),
             items,

@@ -65,9 +65,37 @@ fn catalog_cached(state: State<AppState>, key: String) -> Option<serde_json::Val
 }
 
 #[tauri::command]
-async fn catalog_home(state: State<'_, AppState>, language: Language) -> Result<Vec<HomeShelf>> {
-    let page = state.catalog.home(language).await;
-    remember(&state, &format!("home:{}", language.code()), page)
+async fn catalog_home(
+    state: State<'_, AppState>,
+    language: Language,
+    country: String,
+) -> Result<Vec<HomeShelf>> {
+    let country = country_code(&country)?;
+    let page = state.catalog.home(language, country).await;
+    remember(&state, &format!("home:{}:{country}", language.code()), page)
+}
+
+/// What a country listens to; empty where YouTube Music has no Charts for it.
+#[tauri::command]
+async fn catalog_country(
+    state: State<'_, AppState>,
+    language: Language,
+    country: String,
+) -> Result<Vec<CatalogItem>> {
+    let country = country_code(&country)?;
+    let page = state.catalog.country(country, language).await;
+    remember(
+        &state,
+        &format!("country:{}:{country}", language.code()),
+        page,
+    )
+}
+
+fn country_code(country: &str) -> Result<&str> {
+    if crate::region::is_code(country) {
+        return Ok(country);
+    }
+    Err(AppError::new(Code::InvalidInput, "Not a country"))
 }
 
 /// Artists that the listeners of one also like.
@@ -773,6 +801,7 @@ pub fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static 
         app_info,
         catalog_cached,
         catalog_home,
+        catalog_country,
         catalog_similar,
         catalog_search,
         catalog_artist,

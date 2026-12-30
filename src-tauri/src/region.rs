@@ -1,4 +1,4 @@
-//! The country the charts of podcasts and Stations start with.
+//! The country the charts of music, podcasts and Stations start with.
 
 /// Two capital letters.
 pub fn is_code(code: &str) -> bool {

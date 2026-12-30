@@ -110,7 +110,7 @@ const openMenu = async (name: string) => {
 describe("api facade", () => {
   it("turns IPC failures into typed errors", async () => {
     replies.catalog_home = { code: "network", message: "offline" };
-    await expect(api.home("en")).rejects.toMatchObject({ code: "network", message: "offline" });
+    await expect(api.home("en", "US")).rejects.toMatchObject({ code: "network", message: "offline" });
     expect(toApiError("boom")).toBeInstanceOf(ApiError);
     expect(toApiError("boom").code).toBe("internal");
   });
