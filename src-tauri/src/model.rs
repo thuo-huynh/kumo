@@ -93,6 +93,9 @@ pub struct HomeShelf {
     pub id: Option<String>,
     pub title: String,
     pub items: Vec<CatalogItem>,
+    /// What Spotify shows to everybody in the country of the account.
+    #[serde(skip_serializing_if = "std::ops::Not::not", default)]
+    pub regional: bool,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]

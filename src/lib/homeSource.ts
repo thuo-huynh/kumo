@@ -1,7 +1,7 @@
 /** Where the suggestions of Home come from (ADR-0035), and how the Spotify account is doing. */
 import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
-import { useSettings } from "../stores/settings";
+import { updateSettings, useSettings } from "../stores/settings";
 import { api, type SpotifyStatus } from "./api";
 
 export type HomeSource = "youtube" | "spotify";
@@ -33,7 +33,10 @@ export function useSpotifyStatus(): SpotifyStatus | null | undefined {
   });
   const out = data?.signedIn === false;
   useEffect(() => {
-    if (out) forgetPages(client);
+    if (!out) return;
+    forgetPages(client);
+    // The next account can be from elsewhere.
+    if (useSettings.getState().spotifyCountry) void updateSettings({ spotifyCountry: "" });
   }, [client, out]);
   return data;
 }

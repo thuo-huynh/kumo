@@ -35,6 +35,7 @@ beforeEach(async () => {
       shelf("Mixes", list("PL2", "Focus")),
     ],
     spotify_home: [{ id: "spotify:section:1", ...shelf("Made for Bo", list(MIX, "Daily Mix 1")) }],
+    region: "VN",
     spotify_status: out,
     library_liked_list: [],
     library_playlists_list: [],
@@ -94,7 +95,10 @@ describe("Home from YouTube Music", () => {
     });
     await heading("Thịnh hành");
     expect(screen.queryByRole("heading", { name: "Trending" })).toBeNull();
-    expect(called("catalog_home")).toEqual([{ language: "en" }, { language: "vi" }]);
+    expect(called("catalog_home")).toEqual([
+      { language: "en", country: "VN" },
+      { language: "vi", country: "VN" },
+    ]);
     expect(called("spotify_home")).toEqual([]);
   });
 
@@ -117,6 +121,64 @@ describe("Home from YouTube Music", () => {
     await screen.findByRole("link", { name: /Ana/ });
     expect(screen.queryByRole("link", { name: /Loud/ })).toBeNull();
     expect(screen.queryByText("Song l")).toBeNull();
+  });
+});
+
+describe("Music where the user lives", () => {
+  const chart = (country: string) => list(`PL-${country}`, `Top of ${country}`);
+  const brazil = [
+    { id: "s:1", ...shelf("Made for Bo", list(MIX, "Daily Mix 1")) },
+    { id: "s:2", regional: true, ...shelf("Charts", { ...list("spotify:playlist:br", "50 bài hát hàng đầu tại Brazil"), author: "Spotify" }) },
+    { id: "s:3", regional: true, ...shelf("Bom dia", list("spotify:playlist:funk", "Funk Hits")) },
+  ];
+  beforeEach(() => {
+    replies.catalog_country = ({ country }: { country: string }) => [chart(country)];
+  });
+
+  it("puts the country's charts and those of music in English in place of the account's country", async () => {
+    replies.spotify_status = signedIn;
+    replies.spotify_home = brazil;
+    open();
+    await heading("Popular in Vietnam");
+    await heading("Popular in United Kingdom");
+    expect(headings()).toEqual(["Made for Bo", "Popular in Vietnam", "Popular in United States", "Popular in United Kingdom"]);
+    // At another hour Spotify shows no chart to tell the country by.
+    expect(called("settings_set").at(-1).settings.spotifyCountry).toBe("BR");
+    cleanup();
+    replies.spotify_home = [brazil[0], brazil[2]];
+    open();
+    await heading("Made for Bo");
+    expect(screen.queryByRole("heading", { name: "Bom dia" })).toBeNull();
+  });
+
+  it("keeps what Spotify shows to everybody when the account is from the same country", async () => {
+    replies.spotify_status = signedIn;
+    replies.spotify_home = brazil;
+    useSettings.setState({ country: "BR" });
+    open();
+    await heading("Bom dia");
+    await heading("Popular in Brazil");
+    expect(screen.getByRole("heading", { name: "Charts" })).toBeInTheDocument();
+  });
+
+  it("adds only music in English to YouTube Music, whose own charts are the country's", async () => {
+    open();
+    await heading("Popular in United States");
+    await heading("Popular in United Kingdom");
+    expect(screen.queryByRole("heading", { name: "Popular in Vietnam" })).toBeNull();
+    expect(called("catalog_country").map((args) => args.country)).toEqual(["US", "GB"]);
+  });
+
+  it("changes the country where Home is arranged, and turns a country off", async () => {
+    replies.spotify_status = signedIn;
+    replies.spotify_home = brazil;
+    open("/home");
+    fireEvent.click(await screen.findByRole("switch", { name: "Popular in United Kingdom" }));
+    fireEvent.change(screen.getByRole("combobox", { name: "Country of the popular lists" }), { target: { value: "JP" } });
+    await screen.findByRole("switch", { name: "Popular in Japan" });
+    await go("/");
+    await heading("Popular in Japan");
+    for (const name of ["Popular in Vietnam", "Popular in United Kingdom"]) expect(screen.queryByRole("heading", { name })).toBeNull();
   });
 });
 

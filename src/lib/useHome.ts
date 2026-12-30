@@ -1,15 +1,17 @@
 /** What Home has to show, in the user's order. */
 import { useTranslation } from "react-i18next";
-import { useMemo } from "react";
-import { api, type AlbumSummary, type HomeShelf, type Playlist, type ShelfItem, type Track } from "./api";
+import { useQueries } from "@tanstack/react-query";
+import { useEffect, useMemo } from "react";
+import { api, type AlbumSummary, type CatalogItem, type HomeShelf, type Playlist, type ShelfItem, type Track } from "./api";
 import { dataApi, type SmartList } from "./data";
 import { isUnwanted, useBlocks } from "./blocks";
-import { arrange, isHidden, libraryKey, promote, SECTIONS, shelfKey, UPCOMING, useHomeLayout } from "./home";
+import { arrange, chartKey, isHidden, libraryKey, type HomeLayout, promote, SECTIONS, shelfKey, UPCOMING, useHomeLayout } from "./home";
+import { accountCountry, chartCountries, countryNames, useCountry } from "./country";
 import { useHomeSource } from "./homeSource";
 import { isMusic, isSpotify, isYoutube } from "./origin";
 import { catalogKeys, useCatalog, useFollowedArtists, usePlaylists, useSavedAlbums } from "./queries";
 import { useShelf, type Part } from "./shows";
-import { useSettings } from "../stores/settings";
+import { updateSettings, useSettings } from "../stores/settings";
 import { useHistoryQuery, useStats } from "./useHistory";
 import { useSmartLists } from "./useSmartLists";
 
@@ -98,15 +100,55 @@ function useSuggestions(unwanted: (item: ShelfItem) => boolean) {
   const source = useHomeSource();
   const language = i18n.language === "vi" ? "vi" : "en";
   const spotify = source === "spotify";
+  const country = useCountry();
   const catalog = useCatalog(
-    spotify ? catalogKeys.spotifyHome(language) : catalogKeys.home(language),
-    () => (spotify ? api.spotifyHome(language, Intl.DateTimeFormat().resolvedOptions().timeZone) : api.home(language)),
-    source !== undefined,
+    spotify ? catalogKeys.spotifyHome(language) : catalogKeys.home(language, country ?? ""),
+    () => (spotify ? api.spotifyHome(language, Intl.DateTimeFormat().resolvedOptions().timeZone) : api.home(language, country!)),
+    source !== undefined && (spotify || country !== undefined),
   );
+  // Its charts are not there at every hour, so what they told is remembered.
+  const told = useMemo(() => (spotify && country ? accountCountry(catalog.data ?? [], country) : undefined), [spotify, country, catalog.data]);
+  const known = useSettings((s) => s.spotifyCountry);
+  useEffect(() => {
+    if (told && told !== known) void updateSettings({ spotifyCountry: told });
+  }, [told, known]);
+  const account = told ?? known;
+  const elsewhere = spotify && !!account && !!country && account !== country;
   const shelves = (catalog.data ?? [])
+    .filter((shelf) => !(elsewhere && shelf.regional))
     .map((shelf) => ({ ...shelf, items: shelf.items.filter((item) => !unwanted(item)) }))
     .filter((shelf) => shelf.items.length);
   return { source, catalog, shelves };
+}
+
+/** What the country listens to, and those music in English comes from. YouTube Music's own page has the first already. */
+function useCharts(source: string | undefined, layout: HomeLayout, unwanted: (item: ShelfItem) => boolean): Section[] {
+  const { t, i18n } = useTranslation();
+  const language = i18n.language === "vi" ? "vi" : "en";
+  const country = useCountry();
+  const countries = country && source ? chartCountries(country).filter((code) => source === "spotify" || code !== country) : [];
+  const answers = useQueries({
+    queries: countries.map((code) => ({
+      queryKey: ["catalog", catalogKeys.country(language, code)],
+      // The copy on disk is for when the network is not there.
+      queryFn: () =>
+        api.countryCharts(language, code).catch(async (error) => {
+          const kept = await api.catalogCached<CatalogItem[]>(catalogKeys.country(language, code)).catch(() => null);
+          if (kept) return kept;
+          throw error;
+        }),
+      staleTime: 60 * 60 * 1000,
+      retry: 1,
+      enabled: !isHidden(chartKey(code), layout),
+    })),
+  });
+  const name = countryNames(language);
+  return countries.flatMap((code, i): Section[] => {
+    const key = chartKey(code);
+    const items = (answers[i].data ?? []).filter((item) => !unwanted(item));
+    // One that is off is still listed where Home is arranged.
+    return items.length || isHidden(key, layout) ? [{ key, name: t("homePage.chart", { country: name(code) }), kind: "shelf", items }] : [];
+  });
 }
 
 export function useHome() {
@@ -117,6 +159,7 @@ export function useHome() {
   // eslint-disable-next-line react-hooks/exhaustive-deps -- it reads these two by itself
   const unwanted = useMemo(() => (item: ShelfItem) => isUnwanted(item), [blocks, explicit]);
   const { source, catalog, shelves } = useSuggestions(unwanted);
+  const charts = useCharts(source, layout, unwanted);
   const own = useOwnShelves();
   const shortcuts = shortcutsOf(usePlaylists().data ?? [], useSavedAlbums().data ?? []);
   const lists = useSmartLists().data?.lists ?? [];
@@ -149,6 +192,8 @@ export function useHome() {
   if (following.length) sections.push({ key: UPCOMING, name: t("upcoming.title"), kind: "upcoming" });
   for (const shelf of [...own, ...shelves])
     if (shelf !== quick && shelf !== albums) sections.push({ key: shelfKey(shelf), name: shelf.title, kind: "shelf", items: shelf.items });
+
+  sections.push(...charts);
 
   // Two shelves of the Catalog can have the same title; they stay together.
   const order = arrange([...new Set(sections.map((s) => s.key))], layout.order);

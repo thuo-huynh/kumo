@@ -58,6 +58,7 @@ const vi = {
   homePage: {
     daylist: "Danh sách theo giờ", shortcuts: "Mở nhanh từ thư viện", now: "Đang phát", unplayable: "Không mở được {{name}} để phát.", next: "Nghe tiếp từ hàng đợi", hello: { morning: "Chào buổi sáng,", afternoon: "Chào buổi chiều,", evening: "Chào buổi tối,", night: "Khuya rồi," }, whatToPlay: "nghe gì nhỉ?", holds: "{{playlists}} playlist · {{albums}} album", quick: "Nghe nhanh", albums: "Album mới cho bạn", continue: "Nghe tiếp", recent: "Nghe gần đây", similar: "Nghệ sĩ giống {{name}}", morning: "Sáng {{weekday}}", afternoon: "Chiều {{weekday}}", evening: "Tối {{weekday}}", night: "Đêm {{weekday}}",
     save: "Lưu playlist", whole: "Xem cả danh sách", playAll: "Phát tất cả", failed: "Không hỏi được MusicBrainz lúc này.",
+    chart: "Đang nghe nhiều ở {{country}}", music: "Nhạc theo nơi bạn sống", musicAbout: "Trang chủ có bảng xếp hạng của quốc gia này, cùng Hoa Kỳ và Vương quốc Anh. Podcast và Đài cũng theo quốc gia này. Khi tài khoản Spotify thuộc nước khác, các mục Spotify làm chung cho nước đó được ẩn.",
     edit: "Sắp lại Trang chủ", reset: "Về mặc định", sections: "Các mục", unpin: "Bỏ ghim {{name}}", howToPin: "Mở một album, playlist hoặc nghệ sĩ rồi bấm nút ghim để đưa lên Trang chủ.", pinMore: "Ghim thêm",
   },
   searchPage: { recent: "Tìm gần đây", forgetAll: "Xoá hết", forget: "Xoá “{{query}}” khỏi tìm gần đây", browse: "Tâm trạng và thể loại", kinds: "Loại kết quả", allOf: "Xem tất cả {{name}}" },
@@ -144,6 +145,7 @@ const en: typeof vi = {
   homePage: {
     daylist: "Daylist", shortcuts: "Quick access to your Library", now: "Now playing", unplayable: "{{name}} could not be opened to play.", next: "Go on with your queue", hello: { morning: "Good morning,", afternoon: "Good afternoon,", evening: "Good evening,", night: "Up late," }, whatToPlay: "what should we play?", holds: "Playlists: {{playlists}} · Albums: {{albums}}", quick: "Quick picks", albums: "New albums for you", continue: "Keep listening", recent: "Recently played", similar: "Artists like {{name}}", morning: "{{weekday}} morning", afternoon: "{{weekday}} afternoon", evening: "{{weekday}} evening", night: "{{weekday}} night",
     save: "Save as playlist", whole: "See the whole list", playAll: "Play all", failed: "MusicBrainz could not be asked just now.",
+    chart: "Popular in {{country}}", music: "Music where you live", musicAbout: "Home has the charts of this country, with those of the United States and the United Kingdom. Podcasts and Stations follow it too. When the Spotify account is from another country, what Spotify shows to everybody there is hidden.",
     edit: "Arrange Home", reset: "Back to default", sections: "Sections", unpin: "Unpin {{name}}", howToPin: "Open an Album, playlist or Artist and press its pin button to bring it to Home.", pinMore: "Pin more",
   },
   searchPage: { recent: "Recent searches", forgetAll: "Clear all", forget: "Remove “{{query}}” from recent searches", browse: "Moods and genres", kinds: "Kinds of results", allOf: "See all {{name}}" },

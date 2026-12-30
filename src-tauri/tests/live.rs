@@ -12,7 +12,7 @@ use kumo_lib::stream::{InnertubeResolver, StreamResolver};
 async fn catalog_pages_and_stream() {
     let catalog = CatalogService::new(YtMusicSource::new().unwrap());
 
-    let home = catalog.home(Language::En).await.expect("home");
+    let home = catalog.home(Language::En, "").await.expect("home");
     for shelf in &home {
         println!("home shelf {:?}: {} items", shelf.title, shelf.items.len());
     }
@@ -537,13 +537,13 @@ async fn home_in_each_language() {
     let source = YtMusicSource::new().unwrap();
     for language in [Language::Vi, Language::En] {
         for page in Page::ALL {
-            let shelves = source.shelves(page, language).await.expect("page");
+            let shelves = source.shelves(page, language, "").await.expect("page");
             println!("{page:?} {}: {} shelves", language.code(), shelves.len());
         }
     }
     let catalog = CatalogService::new(source);
     for language in [Language::Vi, Language::En] {
-        let home = catalog.home(language).await.expect("home");
+        let home = catalog.home(language, "").await.expect("home");
         println!("Home {}: {} shelves", language.code(), home.len());
         for shelf in &home {
             let first = serde_json::to_string(&shelf.items[0]).unwrap();
@@ -641,4 +641,21 @@ async fn popular_and_new_audiobooks() {
     let book = web::text(&client, &found[0].source).await.unwrap();
     println!("{:?}", books::page_of(&book));
     assert!(!books::parse_book(&book).unwrap().episodes.is_empty());
+}
+
+/// Each country has its own Charts wherever this runs, and one without any has none.
+#[tokio::test]
+#[ignore = "needs network access to YouTube"]
+async fn charts_of_a_country() {
+    let catalog = CatalogService::new(YtMusicSource::new().unwrap());
+    for country in ["VN", "US", "GB"] {
+        let items = catalog
+            .country(country, Language::Vi)
+            .await
+            .expect("charts");
+        println!("{country}: {}", serde_json::to_string(&items).unwrap());
+        assert!(items.len() > 10);
+    }
+    let none = catalog.country("LA", Language::Vi).await.expect("charts");
+    assert!(none.is_empty());
 }

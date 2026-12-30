@@ -13,7 +13,10 @@ use crate::settings::Language;
 #[async_trait]
 pub trait CatalogSource: Send + Sync {
     /// The shelves of one of the pages Home is made of, named in a language.
-    async fn shelves(&self, page: Page, language: Language) -> Result<Vec<Value>>;
+    /// `country` is whose Charts to give; empty is where the network is.
+    async fn shelves(&self, page: Page, language: Language, country: &str) -> Result<Vec<Value>>;
+    /// A country's own Charts; empty where YouTube Music has none for it.
+    async fn charts(&self, country: &str, language: Language) -> Result<Vec<Value>>;
     async fn search(&self, query: &str, filter: Option<Filter>) -> Result<Vec<Value>>;
     /// The artist header and top songs (`get_artist`).
     async fn artist(&self, channel_id: &str) -> Result<Value>;
@@ -73,8 +76,12 @@ fn map_error(error: YtError, lookup: bool) -> AppError {
 impl CatalogSource for YtMusicSource {
     /// Not `get_home`: ytmusic-rs 0.1.1 looks for `pageType` in the wrong place, so its
     /// playlist and album cards come back without an id. It asks in English too.
-    async fn shelves(&self, page: Page, language: Language) -> Result<Vec<Value>> {
-        self.browser.shelves(page, language).await
+    async fn shelves(&self, page: Page, language: Language, country: &str) -> Result<Vec<Value>> {
+        self.browser.shelves(page, language, country).await
+    }
+
+    async fn charts(&self, country: &str, language: Language) -> Result<Vec<Value>> {
+        self.browser.charts(country, language).await
     }
 
     async fn search(&self, query: &str, filter: Option<Filter>) -> Result<Vec<Value>> {
@@ -452,6 +459,9 @@ fn section<'a>(channel: &'a Value, key: &str) -> &'a [Value] {
         .unwrap_or_default()
 }
 
+/// Cards for each country on Home.
+const COUNTRY_ITEMS: usize = 20;
+
 pub struct CatalogService<S> {
     source: S,
 }
@@ -467,8 +477,8 @@ impl<S: CatalogSource> CatalogService<S> {
 
     /// Explore, YouTube Music's Home, then its Charts. What answers is shown without the
     /// rest; of two shelves with one name the first stays.
-    pub async fn home(&self, language: Language) -> Result<Vec<HomeShelf>> {
-        let pages = Page::ALL.map(|page| self.source.shelves(page, language));
+    pub async fn home(&self, language: Language, country: &str) -> Result<Vec<HomeShelf>> {
+        let pages = Page::ALL.map(|page| self.source.shelves(page, language, country));
         let answers = futures_util::future::join_all(pages).await;
         if answers.iter().all(Result::is_err) {
             return Err(answers
@@ -494,11 +504,29 @@ impl<S: CatalogSource> CatalogService<S> {
                         id: None,
                         title,
                         items,
+                        regional: false,
                     });
                 }
             }
         }
         Ok(home)
+    }
+
+    /// What a country listens to: its playlists of videos, then its Artists. The Charts of
+    /// some also have genres, albums and podcasts, which would bury both.
+    pub async fn country(&self, country: &str, language: Language) -> Result<Vec<CatalogItem>> {
+        let shelves = self.source.charts(country, language).await?;
+        let mut items: Vec<CatalogItem> = Vec::new();
+        for (at, shelf) in shelves.iter().enumerate() {
+            let found = list(shelf, "contents").iter().filter_map(home_item);
+            items.extend(found.filter(|item| match item {
+                CatalogItem::Playlist(_) => at == 0,
+                CatalogItem::Artist(_) => true,
+                _ => false,
+            }));
+        }
+        items.truncate(COUNTRY_ITEMS);
+        Ok(items)
     }
 
     /// Whom the listeners of an Artist also like, as YouTube Music has it.
@@ -738,7 +766,10 @@ pub(crate) mod tests {
 
     #[async_trait]
     impl CatalogSource for Fake {
-        async fn shelves(&self, page: Page, _: Language) -> Result<Vec<Value>> {
+        async fn charts(&self, _: &str, _: Language) -> Result<Vec<Value>> {
+            self.charts.clone().unwrap_or_else(|| Ok(Vec::new()))
+        }
+        async fn shelves(&self, page: Page, _: Language, _: &str) -> Result<Vec<Value>> {
             self.check()?;
             let other = match page {
                 Page::Home => return Ok(self.home.clone()),
@@ -804,7 +835,7 @@ pub(crate) mod tests {
             ],
             ..Default::default()
         });
-        let home = service.home(Language::En).await.unwrap();
+        let home = service.home(Language::En, "").await.unwrap();
         assert_eq!(home.len(), 1);
         let items = &home[0].items;
         assert_eq!(items.len(), 4);
@@ -835,7 +866,7 @@ pub(crate) mod tests {
             charts: Some(Ok(fixture(CHARTS))),
             ..Default::default()
         });
-        let home = service.home(Language::En).await.unwrap();
+        let home = service.home(Language::En, "").await.unwrap();
         let titles = titles(&home);
         // Moods, and shelves without anything that opens, are left out.
         assert_eq!(
@@ -860,6 +891,27 @@ pub(crate) mod tests {
     }
 
     #[tokio::test]
+    async fn a_country_has_its_playlists_and_then_its_artists() {
+        let service = CatalogService::new(Fake {
+            charts: Some(Ok(fixture(CHARTS))),
+            ..Default::default()
+        });
+        let items = service.country("TR", Language::En).await.unwrap();
+        let artists = items
+            .iter()
+            .position(|item| matches!(item, CatalogItem::Artist(_)))
+            .unwrap();
+        assert!(artists > 0);
+        assert!(items[..artists]
+            .iter()
+            .all(|item| matches!(item, CatalogItem::Playlist(_))));
+        assert!(items[artists..]
+            .iter()
+            .all(|item| matches!(item, CatalogItem::Artist(_))));
+        assert!(items.len() <= COUNTRY_ITEMS);
+    }
+
+    #[tokio::test]
     async fn of_two_shelves_with_one_name_the_first_stays() {
         let shelf = |title: &str, id: &str| json!({ "title": title, "contents": [song(id)] });
         let service = CatalogService::new(Fake {
@@ -870,7 +922,7 @@ pub(crate) mod tests {
             home: vec![shelf("trending", "home"), shelf("Mine", "mine")],
             ..Default::default()
         });
-        let home = service.home(Language::En).await.unwrap();
+        let home = service.home(Language::En, "").await.unwrap();
         assert_eq!(titles(&home), ["Trending", "Mine"]);
         assert!(matches!(&home[0].items[0], CatalogItem::Track(t) if t.video_id == "explore"));
     }
@@ -884,7 +936,7 @@ pub(crate) mod tests {
             charts: down(),
             ..Default::default()
         });
-        let home = service.home(Language::En).await.unwrap();
+        let home = service.home(Language::En, "").await.unwrap();
         assert_eq!(home[0].title, "#throwback");
     }
 
@@ -933,7 +985,7 @@ pub(crate) mod tests {
             home: browse::read(raw).unwrap().0,
             ..Default::default()
         });
-        let home = service.home(Language::Vi).await.unwrap();
+        let home = service.home(Language::Vi, "").await.unwrap();
         assert_eq!(home.len(), 3);
         assert!(matches!(&home[0].items[0], CatalogItem::Album(a)
             if a.kind == "single" && a.artists == ["Ca sĩ", "Bạn"]));
@@ -1172,7 +1224,7 @@ pub(crate) mod tests {
             ..Default::default()
         });
         assert_eq!(
-            service.home(Language::En).await.unwrap_err().code,
+            service.home(Language::En, "").await.unwrap_err().code,
             Code::Network
         );
     }

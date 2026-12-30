@@ -134,6 +134,8 @@ export interface HomeShelf {
   id?: string | null;
   title: string;
   items: ShelfItem[];
+  /** What Spotify shows to everybody in the country of the account. */
+  regional?: boolean;
 }
 
 export interface SearchResults {
@@ -315,8 +317,10 @@ export interface Settings {
   songCacheMb: number;
   /** Where the suggestions of Home come from; "auto" is Spotify while signed in to it. */
   homeSource: "auto" | "youtube" | "spotify";
-  /** Whose charts of podcasts and Stations are shown; empty follows Windows. */
+  /** Whose charts of music, podcasts and Stations are shown; empty follows Windows. */
   country: string;
+  /** The country of the Spotify account, as its Home last told; empty while not known. */
+  spotifyCountry: string;
 }
 
 export type Loudness = "quiet" | "normal" | "loud" | "veryLoud";
@@ -409,6 +413,7 @@ export const DEFAULT_SETTINGS: Settings = {
   songCacheMb: 0,
   homeSource: "auto",
   country: "",
+  spotifyCountry: "",
 };
 
 export interface Accent {
@@ -558,7 +563,10 @@ export async function call<T>(command: string, args?: Record<string, unknown>): 
 
 export const api = {
   catalogCached: <T>(key: string) => call<T | null>("catalog_cached", { key }),
-  home: (language: Settings["language"]) => call<HomeShelf[]>("catalog_home", { language }),
+  home: (language: Settings["language"], country: string) => call<HomeShelf[]>("catalog_home", { language, country }),
+  /** Empty where YouTube Music has no charts for the country. */
+  countryCharts: (language: Settings["language"], country: string) =>
+    call<CatalogItem[]>("catalog_country", { language, country }).then((items) => items ?? []),
   /** Artists the listeners of this one also like. */
   similar: (channelId: string) => call<ArtistSummary[]>("catalog_similar", { channelId }).then((found) => found ?? []),
   region: () => call<string>("region").then((code) => code ?? "US"),

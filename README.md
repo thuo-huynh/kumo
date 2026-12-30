@@ -69,6 +69,7 @@ Kumo chưa có chứng chỉ ký mã của Windows, nên SmartScreen có thể c
 ### Hiểu gu của bạn, ngay trên máy
 
 - Trang chủ theo YouTube Music, hoặc theo Spotify khi bạn đăng nhập; đổi ngay trên thanh tiêu đề.
+- Bảng xếp hạng nhạc của nước bạn sống, cùng Mỹ và Anh, ngay trên Trang chủ.
 - Danh sách theo buổi trong ngày, daily mix, bài thích đã lâu không nghe, khám phá bài mới.
 - Thống kê nghe, giờ hay nghe, lịch sử từng ngày, nhìn lại năm. Nhập được lịch sử từ Spotify, Last.fm và ListenBrainz.
 - Chặn bài hoặc nghệ sĩ, tạm ẩn một bài 30 ngày, phiên riêng tư không ghi lịch sử.
@@ -100,7 +101,7 @@ Danh sách đầy đủ, kể cả phần chưa làm: [`docs/FEATURES.md`](docs/
 
 - **Engine âm thanh**: mặc định là **Native**. Nếu nhạc lỗi hoặc không ra tiếng, chọn WebView2 trong Cài đặt. Máy đã dùng 0.1.0 giữ engine đang chọn.
 - **Hiệu ứng chuyển động** tốn khoảng 30 đến 60% một nhân CPU khi đang phát. Muốn nhẹ máy, chọn ánh nền Đứng yên, thanh tua thẳng và tắt viền sáng trong Cài đặt: còn khoảng 5%.
-- **Chưa thử với thiết bị, dịch vụ hoặc tài khoản thật**: vào Jam từ Discord, gửi lịch sử YouTube Music, mô tả từ Genius, cast, WASAPI exclusive, 256 kbps bằng tài khoản Premium, nhập file zip của Spotify, Trang chủ theo Spotify, danh sách sách nói từ archive.org.
+- **Chưa thử với thiết bị, dịch vụ hoặc tài khoản thật**: vào Jam từ Discord, gửi lịch sử YouTube Music, mô tả từ Genius, cast, WASAPI exclusive, 256 kbps bằng tài khoản Premium, nhập file zip của Spotify, ẩn mục theo vùng trên Trang chủ Spotify, danh sách sách nói từ archive.org.
 - **YouTube Music**: Kumo dùng API không chính thức, nên có thể hỏng khi YouTube thay đổi. Nếu có `yt-dlp` trong PATH, Kumo dùng nó làm đường dự phòng.
 
 ## Dữ liệu và quyền riêng tư

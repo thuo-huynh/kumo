@@ -31,6 +31,19 @@ impl Page {
 /// How many times Home is asked for more after its first page.
 const MORE_PAGES: usize = 2;
 
+/// What every request has in it.
+fn request(language: Language, visitor: Option<&str>) -> Value {
+    let mut client = json!({
+        "clientName": "WEB_REMIX",
+        "clientVersion": format!("1.{}.01.00", chrono::Utc::now().format("%Y%m%d")),
+        "hl": language.code(),
+    });
+    if let Some(visitor) = visitor {
+        client["visitorData"] = visitor.into();
+    }
+    json!({ "context": { "client": client } })
+}
+
 /// Asks YouTube Music in a language. The crate always sends its own context, without `hl`.
 pub struct Browser(reqwest::Client);
 
@@ -59,20 +72,27 @@ impl Browser {
         answer.json().await.map_err(network)
     }
 
-    pub async fn shelves(&self, page: Page, language: Language) -> Result<Vec<Value>> {
-        let body = |visitor: Option<&str>| {
-            let mut client = json!({
-                "clientName": "WEB_REMIX",
-                "clientVersion": format!("1.{}.01.00", chrono::Utc::now().format("%Y%m%d")),
-                "hl": language.code(),
-            });
-            if let Some(visitor) = visitor {
-                client["visitorData"] = visitor.into();
-            }
-            json!({ "context": { "client": client } })
-        };
-        let mut first = body(None);
+    /// A country's own Charts.
+    pub async fn charts(&self, country: &str, language: Language) -> Result<Vec<Value>> {
+        let mut body = request(language, None);
+        body["browseId"] = Page::Charts.id().into();
+        body["formData"] = json!({ "selectedValues": [country] });
+        charts(self.ask(body).await?)
+    }
+
+    /// `country` picks whose Charts are asked for; empty follows the address of the network.
+    /// Where YouTube Music has none for it, those of the world come.
+    pub async fn shelves(
+        &self,
+        page: Page,
+        language: Language,
+        country: &str,
+    ) -> Result<Vec<Value>> {
+        let mut first = request(language, None);
         first["browseId"] = page.id().into();
+        if page == Page::Charts && !country.is_empty() {
+            first["formData"] = json!({ "selectedValues": [country] });
+        }
         let raw = self.ask(first).await?;
         let visitor = raw
             .pointer("/responseContext/visitorData")
@@ -81,7 +101,7 @@ impl Browser {
         let (mut shelves, mut next) = read(raw)?;
         for _ in 0..MORE_PAGES {
             let Some(token) = next else { break };
-            let mut more = body(visitor.as_deref());
+            let mut more = request(language, visitor.as_deref());
             more["continuation"] = token.into();
             // What came first is worth showing without the rest.
             match self.ask(more).await.and_then(read) {
@@ -97,6 +117,26 @@ impl Browser {
         }
         Ok(shelves)
     }
+}
+
+/// The name of the Charts of the whole world, which come where a country has none.
+const WORLD: &str = "ZZ";
+
+/// The country chosen in the menu of the Charts.
+fn chosen(raw: &Value) -> Option<&str> {
+    let choices = raw.pointer("/frameworkUpdates/entityBatchUpdate/mutations")?;
+    choices.as_array()?.iter().find_map(|change| {
+        let choice = change.pointer("/payload/musicFormBooleanChoice")?;
+        (choice["selected"] == true).then(|| choice["opaqueToken"].as_str())?
+    })
+}
+
+/// The shelves of a country's own Charts; none where those of the world came instead.
+pub fn charts(raw: Value) -> Result<Vec<Value>> {
+    if chosen(&raw) == Some(WORLD) {
+        return Ok(Vec::new());
+    }
+    Ok(read(raw)?.0)
 }
 
 /// Copies each `pageType` to where the crate's parser reads it.
@@ -289,6 +329,26 @@ mod tests {
         let (shelves, next) = read(raw).unwrap();
         assert_eq!(shelves[0]["contents"][0]["playlistId"], "PL123");
         assert_eq!(next.as_deref(), Some("next"));
+    }
+
+    #[test]
+    fn a_country_without_charts_of_its_own_has_none() {
+        let raw = |code: &str| {
+            json!({
+                "contents": { "singleColumnBrowseResultsRenderer": { "tabs": [{ "tabRenderer": {
+                    "content": { "sectionListRenderer": { "contents": [{ "musicCarouselShelfRenderer": {
+                        "header": { "musicCarouselShelfBasicHeaderRenderer": {
+                            "title": { "runs": [{ "text": "Video charts" }] } } },
+                        "contents": [] } }] } } } }] } },
+                "frameworkUpdates": { "entityBatchUpdate": { "mutations": [
+                    { "payload": {} },
+                    { "payload": { "musicFormBooleanChoice": { "selected": false, "opaqueToken": "ZZ" } } },
+                    { "payload": { "musicFormBooleanChoice": { "selected": true, "opaqueToken": code } } },
+                ] } },
+            })
+        };
+        assert_eq!(charts(raw("VN")).unwrap().len(), 1);
+        assert!(charts(raw("ZZ")).unwrap().is_empty());
     }
 
     #[test]

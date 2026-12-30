@@ -1,6 +1,6 @@
 # Nguồn Trang chủ: YouTube Music hoặc Spotify, không trộn
 
-**Status**: accepted (#231)
+**Status**: accepted (#231), sửa một phần bởi [ADR-0036](0036-music-by-country.md)
 
 Trang chủ của Kumo chỉ có vài mục, trong khi YouTube Music và Spotify đều có sẵn nhiều mục gợi ý. Người đã đăng nhập Spotify còn muốn thấy những mục Spotify làm riêng cho mình.
 
@@ -19,7 +19,7 @@ Trang chủ của Kumo chỉ có vài mục, trong khi YouTube Music và Spotify
 ## Hệ quả
 
 - Kumo đọc thêm trang chủ và playlist của tài khoản Spotify, rộng hơn ADR-0028, nhưng vẫn không ghi gì lên tài khoản. Rủi ro của API không chính thức ở đó cũng áp dụng ở đây.
-- Bảng xếp hạng của YouTube Music đi theo địa chỉ mạng của người dùng; gửi `gl` không đổi được, nên không có lựa chọn quốc gia cho phần này.
+- Bảng xếp hạng của YouTube Music đi theo quốc gia đã chọn ([ADR-0036](0036-music-by-country.md)); gửi `gl` không đổi được, phải gửi `formData`.
 - Đổi ngôn ngữ thì tên mục YouTube Music đổi theo, nên cách sắp của riêng các mục đó mất tác dụng.
 
 ## Đã cân nhắc

@@ -1,6 +1,6 @@
 [package]
 name = "kumo"
-version = "0.3.2"
+version = "0.3.3"
 description = "Kumo - YouTube Music desktop player"
 license = "MIT"
 edition = "2021"
